@@ -31,19 +31,30 @@ lines added and removed per changed file and in total. Files under lazarus/ coun
 .pas among them is one more entry in tycontrols.lpk. --patch FILE writes all of it as a unified diff
 against TyControls' tree: what would be committed back to TyControls.
 
-run proves that the copy changes nothing on Lazarus. Under the work folder it builds two trees, each
-a TyControls export of the baseline next to an export of this repository's HEAD (the chart as
-committed; the copy as it is in the working tree):
+run proves that the copy changes nothing on Lazarus. It first takes a snapshot of the copy into the
+work folder; the checks, the overlay, the diff and the new checksums all use that snapshot, so what
+it certifies is what it built. Under the work folder it builds two trees, each a TyControls export
+of the baseline next to an export of this repository's HEAD (the chart as committed):
 
     pristine/   the baseline as it is
-    overlay/    the baseline with units/ copied over its source/, lazarus/ added to it
+    overlay/    the baseline with the snapshot's units/ copied over its source/, lazarus/ added to it
 
 Each tree gets its own Lazarus configuration, builds tycontrols.lpk, tests/tytests.lpi,
 tyadvancechart.lpk and tests/tyadvchart_tests.lpi, and runs both test programs one process per suite.
-A suite that fails or errors runs once more alone and that second result counts; if it then passes it
-is printed as "flaky: <suite>". Both trees must have the same suites with the same three counts, and
-no errors or failures. run ends with CORE CHECK OK (exit code 0) or CORE CHECK FAILED (exit code 1);
---write then rewrites CHECKSUMS and CONDITIONALS, and only after CORE CHECK OK.
+Each suite gives four counts: tests run, errors, failures, and ignored tests (an ignored test counts
+as run, so without the fourth a test that stopped running would not show). A suite that fails or
+errors runs once more alone and that second result counts. So does an overlay suite whose ignored
+count differs from the pristine tree's, and a pristine suite that ignores anything, because a test
+can ignore itself when it does not get the focus under load. A suite settled that way is printed as
+"flaky: <tree> <program> <suite>".
+
+Both trees must have the same suites with the same four counts, no errors or failures, and as many
+tests run as the program lists. The copy must still equal the snapshot at the end. run ends with
+CORE CHECK OK (exit code 0), followed by "(N flaky on overlay only)" when N is not 0, or with
+CORE CHECK FAILED (exit code 1). --write then rewrites CHECKSUMS and CONDITIONALS from the snapshot,
+only after CORE CHECK OK. It may keep or lower the recorded number of conditional directives, never
+raise it: more directives than CONDITIONALS records stop run at the start, and raising the number is
+a deliberate edit of that file by hand.
 
 The pristine results are kept in <work>/cache/<baseline>-<digest>.json, the digest taken from the
 ids in HEAD of everything the chart's test runner is built from or reads (CHART_TEST_INPUTS), so a
@@ -51,7 +62,10 @@ commit that only touches delphi/ keeps them. --no-cache runs the pristine tree a
 tree always runs.
 
 --ty-repo defaults to ty-controls or TyControls next to this repository, --work to a folder in the
-system's temporary directory. The work folder must lie outside both repositories.
+system's temporary directory. The work folder must lie outside both repositories and hold neither of
+them nor the copy. It must be new, empty, or marked with .core-copy-check-work by an earlier run;
+nothing is deleted from a folder without that marker. .core-copy-check.lock keeps a second run out;
+one left behind by a run that died is reported, and only deleting it by hand clears it.
 
 --core DIR works on another copy of delphi/core (an experiment in a scratch folder); the Lazarus
 projects checked are always those of this repository.
@@ -71,6 +85,7 @@ import difflib
 import hashlib
 import io
 import json
+import locale
 import os
 import re
 import shutil
@@ -148,6 +163,9 @@ CHART_TEST_INPUTS = (
     "tyadvancechart_dt.lpk",
     "THIRD-PARTY-NOTICES.md",
 )
+WORK_MARKER = ".core-copy-check-work"
+WORK_LOCK = ".core-copy-check.lock"
+SNAPSHOT_FOLDER = "snapshot"
 DEFAULT_LAZBUILD = r"C:\lazarus\lazbuild.exe"
 DEFAULT_JOBS = 10
 SUITE_TIMEOUT = 15 * 60
@@ -164,6 +182,9 @@ COUNT_LINES = (
     ("errors", re.compile(rb"^Number of errors:\s*(\d+)", re.MULTILINE)),
     ("failures", re.compile(rb"^Number of failures:\s*(\d+)", re.MULTILINE)),
 )
+# The plain report's first line, for everything the process ran; only it gives the ignored tests.
+SUITE_TOTALS = re.compile(rb"^\S+ Time:\S+ N:\d+ E:\d+ F:\d+ I:(\d+)", re.MULTILINE)
+COUNT_KEYS = ("run", "errors", "failures", "ignored")
 BUILD_ERROR = re.compile(rb"(?:Error|Fatal):")
 MAX_BUILD_ERRORS = 20
 
@@ -340,14 +361,33 @@ def check_checksums(core):
     return problems
 
 
-def check_conditionals(core, sites):
+def recorded_conditionals(core):
+    """(the number in CONDITIONALS, None), or (None, what is wrong with the file)."""
     lines = list_lines(os.path.join(core, "CONDITIONALS"))
     if lines is None:
-        return ["CONDITIONALS: missing"]
+        return None, "CONDITIONALS: missing"
     if len(lines) != 1 or not re.fullmatch(r"[0-9]+", lines[0]):
-        return ["CONDITIONALS: must be one line holding an integer"]
-    if int(lines[0]) != len(sites):
-        return ["conditional directives: found %d, CONDITIONALS says %s" % (len(sites), lines[0])]
+        return None, "CONDITIONALS: must be one line holding an integer"
+    return int(lines[0]), None
+
+
+def check_conditionals(core, sites):
+    recorded, problem = recorded_conditionals(core)
+    if problem:
+        return [problem]
+    if recorded != len(sites):
+        return ["conditional directives: found %d, CONDITIONALS says %d" % (len(sites), recorded)]
+    return []
+
+
+def check_conditional_limit(core, sites):
+    """What run accepts: the same number as recorded, or fewer. More is never written by a tool."""
+    recorded, problem = recorded_conditionals(core)
+    if problem:
+        return [problem]
+    if len(sites) > recorded:
+        return ["conditional directives: found %d, CONDITIONALS allows %d; raising that number is a "
+                "deliberate edit of the file" % (len(sites), recorded)]
     return []
 
 
@@ -364,15 +404,33 @@ def check_projects():
     return problems
 
 
-def write_list_files(core):
-    """Writes CHECKSUMS and CONDITIONALS from the files as they are; returns the conditional count."""
-    lines = ["%s %s\n" % (checksum(os.path.join(core, rel)), rel) for rel in copied_files(core)]
-    count = len(conditional_sites(core))
-    with open(os.path.join(core, "CHECKSUMS"), "w", encoding="ascii", newline="\n") as f:
-        f.writelines(lines)
-    with open(os.path.join(core, "CONDITIONALS"), "w", encoding="ascii", newline="\n") as f:
-        f.write("%d\n" % count)
-    return count
+def replace_files(contents):
+    """Writes {path: text}: every new file is complete before the first old one is replaced."""
+    partials = {}
+    try:
+        for path, text in contents.items():
+            partials[path] = path + ".partial"
+            with open(partials[path], "w", encoding="ascii", newline="\n") as f:
+                f.write(text)
+        for path, partial in partials.items():
+            os.replace(partial, path)
+    finally:
+        for partial in partials.values():
+            if os.path.exists(partial):
+                os.remove(partial)
+
+
+def write_list_files(snapshot, core):
+    """Writes core's CHECKSUMS and CONDITIONALS from the snapshot; returns the conditional count."""
+    sites = conditional_sites(snapshot)
+    problems = check_conditional_limit(snapshot, sites)
+    if problems:
+        print_sites(sites)
+        raise CheckFailed("\n".join(problems))
+    lines = ["%s %s\n" % (checksum(os.path.join(snapshot, rel)), rel) for rel in copied_files(snapshot)]
+    replace_files({os.path.join(core, "CHECKSUMS"): "".join(lines),
+                   os.path.join(core, "CONDITIONALS"): "%d\n" % len(sites)})
+    return len(sites)
 
 
 def print_sites(sites):
@@ -607,15 +665,51 @@ def is_inside(path, folder):
         return False
 
 
-def check_work_folder(work, ty_repo):
+def check_work_folder(work, ty_repo, core):
     for name, folder in (("this repository", ROOT), ("this repository's main checkout", main_checkout()),
-                         ("the TyControls repository", ty_repo)):
+                         ("the TyControls repository", ty_repo), ("the copy", core)):
         if is_inside(work, folder):
             raise CheckFailed("the work folder %s is inside %s (%s)" % (work, name, folder))
+        if is_inside(folder, work):
+            raise CheckFailed("the work folder %s holds %s (%s)" % (work, name, folder))
+
+
+def prepare_work_folder(work):
+    """Makes the work folder ours: new, empty or already marked. Any other folder is left alone."""
+    marker = os.path.join(work, WORK_MARKER)
+    if os.path.isfile(marker):
+        return
+    if os.path.isdir(work) and os.listdir(work):
+        raise CheckFailed("the work folder %s is not empty and has no %s: this check did not make it"
+                          % (work, WORK_MARKER))
+    os.makedirs(work, exist_ok=True)
+    with open(marker, "w", encoding="ascii", newline="\n") as f:
+        f.write("made by scripts/core-copy-check.py; its subfolders may be deleted by it\n")
+
+
+@contextlib.contextmanager
+def work_lock(work):
+    """Keeps a second run out of the work folder, where it would delete this run's trees."""
+    path = os.path.join(work, WORK_LOCK)
+    try:
+        lock = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+    except FileExistsError:
+        with open(path, "r", encoding="ascii", errors="replace") as f:
+            holder = f.read().strip()
+        raise CheckFailed("the work folder is locked (%s). If no run is going, one died: delete %s"
+                          % (holder, path))
+    with os.fdopen(lock, "w", encoding="ascii") as f:
+        f.write("process %d, started %s\n" % (os.getpid(), time.strftime("%Y-%m-%d %H:%M:%S")))
+    try:
+        yield
+    finally:
+        os.remove(path)
 
 
 def remove_work_child(work, child):
-    """Deletes a folder the check made. Anything but a direct child of the work folder is refused."""
+    """Deletes a folder the check made: only a direct child of a work folder that carries the marker."""
+    if not os.path.isfile(os.path.join(work, WORK_MARKER)):
+        raise CheckFailed("refusing to delete %s: %s has no %s" % (child, work, WORK_MARKER))
     real_work = os.path.normcase(os.path.realpath(work))
     real_child = os.path.normcase(os.path.realpath(child))
     if os.path.dirname(real_child) != real_work or real_child == real_work:
@@ -625,6 +719,43 @@ def remove_work_child(work, child):
             shutil.rmtree(child)
         except OSError as error:
             raise CheckFailed("cannot delete %s: %s" % (child, error))
+
+
+def snapshot_copy(args):
+    """Copies the copy into the work folder and checks the result; only the snapshot is used from here on."""
+    remove_work_child(args.work, args.snapshot)
+    shutil.copytree(args.core, args.snapshot)
+    sites = conditional_sites(args.snapshot)
+    problems = (check_baseline(args.snapshot) + check_units(args.snapshot)
+                + check_conditional_limit(args.snapshot, sites) + check_projects())
+    if problems:
+        print_sites(sites)
+        raise CheckFailed("\n".join(problems))
+
+
+def files_under(folder):
+    """{path relative to folder, with /: full path} of every file."""
+    found = {}
+    for current, _dirs, names in os.walk(folder):
+        for name in names:
+            path = os.path.join(current, name)
+            found[os.path.relpath(path, folder).replace(os.sep, "/")] = path
+    return found
+
+
+def changed_since_snapshot(core, snapshot):
+    """The files, sorted, in which the copy no longer equals the snapshot, byte for byte."""
+    live = files_under(core)
+    kept = files_under(snapshot)
+    changed = []
+    for rel in sorted(set(live) | set(kept)):
+        if rel not in live or rel not in kept:
+            changed.append(rel)
+            continue
+        with open(live[rel], "rb") as a, open(kept[rel], "rb") as b:
+            if a.read() != b.read():
+                changed.append(rel)
+    return changed
 
 
 def export_commit(repo, commit, folder):
@@ -728,6 +859,16 @@ def write_private_config(args, tree):
     check_links(args, tree)
 
 
+def check_built_against_tree(tree, step, log_path):
+    """A chart build must have compiled against this tree's TyControls, not another copy of it."""
+    wanted = os.path.join(tree.tycore, "lib").lower()
+    with open(log_path, "rb") as f:
+        log = f.read().lower()
+    if not any(wanted.encode(encoding, "replace") in log for encoding in ("utf-8", locale.getpreferredencoding(False))):
+        raise CheckFailed("%s tree, step \"%s\": the log does not show %s\n  log: %s" % (
+            tree.side, step, os.path.join(tree.tycore, "lib"), log_path))
+
+
 def build_tree(args, tree, timings):
     for number, (folder, project) in enumerate(BUILD_STEPS, 1):
         step = "lazbuild -B %s/%s" % (folder, project)
@@ -737,21 +878,23 @@ def build_tree(args, tree, timings):
             code = lazbuild(args, tree, ["-B", path], log_path)
             if code != 0:
                 raise build_failure(tree, step, code, log_path)
+            if folder == "chart":
+                check_built_against_tree(tree, step, log_path)
 
 
 # ---------------------------------------------------------------------------------------------
 # The test programs
 # ---------------------------------------------------------------------------------------------
 
-def suite_result(run=0, errors=0, failures=0, problem=None):
-    result = {"run": run, "errors": errors, "failures": failures}
+def suite_result(run=0, errors=0, failures=0, ignored=0, problem=None):
+    result = {"run": run, "errors": errors, "failures": failures, "ignored": ignored}
     if problem:
         result["problem"] = problem
     return result
 
 
 def suite_counts(result):
-    return result["run"], result["errors"], result["failures"]
+    return tuple(result[key] for key in COUNT_KEYS)
 
 
 def suite_failed(result):
@@ -759,7 +902,7 @@ def suite_failed(result):
 
 
 def describe_result(result):
-    text = "run %d, errors %d, failures %d" % suite_counts(result)
+    text = "run %d, errors %d, failures %d, ignored %d" % suite_counts(result)
     return text + " (%s)" % result["problem"] if result.get("problem") else text
 
 
@@ -771,7 +914,10 @@ def parse_suite_output(data, exit_code):
         if not found:
             return suite_result(problem="no result lines, exit code %d" % exit_code)
         counts[key] = int(found[-1])
-    result = suite_result(**counts)
+    totals = SUITE_TOTALS.findall(data)
+    if not totals:
+        return suite_result(problem="no totals line, exit code %d" % exit_code)
+    result = suite_result(ignored=int(totals[-1]), **counts)
     if exit_code != 0 and not suite_failed(result):
         result["problem"] = "exit code %d after reporting no failure" % exit_code
     return result
@@ -790,16 +936,31 @@ def run_suite(exe, env, suite, out_path):
         return parse_suite_output(f.read(), done.returncode)
 
 
-def settle(first, rerun):
-    """Runs every failed suite once more; the second result counts.
+def needs_second_run(suite, result, reference):
+    """Whether a suite's first result, from among the others, may not be what it gives alone.
+
+    reference is the pristine tree's {suite: result}, or None while running the pristine tree. There
+    every suite that ignores something runs alone, so that the overlay is compared with a calm value."""
+    if suite_failed(result):
+        return True
+    if reference is None:
+        return result["ignored"] > 0
+    return suite in reference and result["ignored"] != reference[suite]["ignored"]
+
+
+def settle(first, rerun, reference=None):
+    """Runs the suites that need it once more; the second result counts.
 
     first is {suite: result}, rerun(suite) gives a new result. Returns (the results, the sorted suites
-    that failed the first time and passed the second)."""
+    that were wrong the first time and right the second)."""
     final = dict(first)
     flaky = []
-    for suite in sorted(name for name, result in first.items() if suite_failed(result)):
-        final[suite] = rerun(suite)
-        if not suite_failed(final[suite]):
+    for suite in sorted(name for name, result in first.items() if needs_second_run(name, result, reference)):
+        again = rerun(suite)
+        final[suite] = again
+        wanted = reference[suite]["ignored"] if reference and suite in reference else again["ignored"]
+        if (not suite_failed(again) and again["ignored"] == wanted
+                and (suite_failed(first[suite]) or first[suite]["ignored"] != wanted)):
             flaky.append(suite)
     return final, flaky
 
@@ -818,9 +979,13 @@ def list_suites(exe, env, out_folder):
         raise CheckFailed("%s --list: timed out after %d s" % (exe, LIST_TIMEOUT))
     with open(list_path, "r", encoding="utf-8", errors="replace") as f:
         text = f.read()
-    suites = sorted({name for name in SUITE_NAME.findall(text) if name})
+    names = [name for name in SUITE_NAME.findall(text) if name]
+    suites = sorted(set(names))
     if code != 0 or not suites:
         raise CheckFailed("%s --list: exit code %d, %d suites" % (exe, code, len(suites)))
+    if len(names) != len(suites):
+        twice = sorted({name for name in names if names.count(name) > 1})
+        raise CheckFailed("%s --list: suites listed more than once: %s" % (exe, ", ".join(twice)))
     return suites, len(TEST_NAME.findall(text))
 
 
@@ -832,8 +997,10 @@ def test_environment(tree, program):
     return env
 
 
-def test_program(args, tree, program, folder, exe_path, timings):
-    """{"suites": {suite: result}, "flaky": [suite]} of one test program in one tree."""
+def test_program(args, tree, program, folder, exe_path, timings, reference=None):
+    """{"suites": {suite: result}, "flaky": [suite], "listed": tests} of one program in one tree.
+
+    reference is the pristine tree's {suite: result} when this is the overlay tree."""
     exe = os.path.join(getattr(tree, folder), *exe_path.split("/"))
     env = test_environment(tree, program)
     out_folder = os.path.join(tree.results, program)
@@ -847,26 +1014,43 @@ def test_program(args, tree, program, folder, exe_path, timings):
         print("    listed: %d suites, %d tests" % (len(suites), tests))
         with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
             first = dict(zip(suites, pool.map(run_one, suites)))
-    failed = sum(1 for result in first.values() if suite_failed(result))
-    if not failed:
-        return {"suites": first, "flaky": []}
-    with stage(timings, "%s: %s, %d failed suites again, one by one" % (tree.side, program, failed)):
-        final, flaky = settle(first, lambda suite: run_one(suite, ".rerun.txt"))
-    return {"suites": final, "flaky": flaky}
+    again = sum(1 for suite, result in first.items() if needs_second_run(suite, result, reference))
+    if not again:
+        return {"suites": first, "flaky": [], "listed": tests}
+    with stage(timings, "%s: %s, %d suites again, one by one" % (tree.side, program, again)):
+        final, flaky = settle(first, lambda suite: run_one(suite, ".rerun.txt"), reference)
+    return {"suites": final, "flaky": flaky, "listed": tests}
+
+
+def listing_problems(side, outcome):
+    """A program must have run exactly the tests it lists."""
+    problems = []
+    for program, _folder, _exe in PROGRAMS:
+        ran = sum(result["run"] for result in outcome[program]["suites"].values())
+        if ran != outcome[program]["listed"]:
+            problems.append("%s %s: the suites ran %d tests, the program lists %d" % (
+                side, program, ran, outcome[program]["listed"]))
+    return problems
 
 
 def outcome_failed(outcome):
-    return any(suite_failed(result) for program in outcome.values() for result in program["suites"].values())
+    return bool(listing_problems("", outcome)) or any(
+        suite_failed(result) for program in outcome.values() for result in program["suites"].values())
 
 
 def print_outcome(side, outcome, note=""):
     for program, _folder, _exe in PROGRAMS:
         results = outcome[program]["suites"].values()
-        print("%s %s: %d suites, %d tests, %d errors, %d failures%s" % (
-            side, program, len(results), sum(result["run"] for result in results),
-            sum(result["errors"] for result in results), sum(result["failures"] for result in results), note))
+        print("%s %s: %d suites, %d tests, %d errors, %d failures, %d ignored%s" % (
+            (side, program, len(results)) + tuple(sum(result[key] for result in results) for key in COUNT_KEYS)
+            + (note,)))
         for suite in outcome[program]["flaky"]:
-            print("flaky: %s" % suite)
+            print("flaky: %s %s %s" % (side, program, suite))
+
+
+def flaky_on_overlay_only(pristine, overlay):
+    return sum(len(set(overlay[program]["flaky"]) - set(pristine[program]["flaky"]))
+               for program, _folder, _exe in PROGRAMS)
 
 
 def compare_suites(program, pristine, overlay):
@@ -888,7 +1072,7 @@ def compare_suites(program, pristine, overlay):
 
 
 def compare_outcomes(pristine, overlay):
-    problems = []
+    problems = listing_problems("pristine", pristine) + listing_problems("overlay", overlay)
     for program, _folder, _exe in PROGRAMS:
         problems.extend(compare_suites(program, pristine[program]["suites"], overlay[program]["suites"]))
     return problems
@@ -908,14 +1092,34 @@ def cache_path(work, baseline):
     return os.path.join(work, "cache", "%s-%s.json" % (baseline, cache_digest()))
 
 
+def check_cached_outcome(outcome):
+    """Raises ValueError, KeyError or TypeError unless outcome is complete and passed."""
+    for program, _folder, _exe in PROGRAMS:
+        entry = outcome[program]
+        if not isinstance(entry["suites"], dict) or not entry["suites"]:
+            raise ValueError("%s: no suites" % program)
+        if not isinstance(entry["flaky"], list) or not all(isinstance(suite, str) for suite in entry["flaky"]):
+            raise ValueError("%s: flaky is not a list of names" % program)
+        if type(entry["listed"]) is not int:
+            raise ValueError("%s: listed is not a number" % program)
+        for suite, result in entry["suites"].items():
+            if any(type(result[key]) is not int or result[key] < 0 for key in COUNT_KEYS):
+                raise ValueError("%s %s: bad counts" % (program, suite))
+    if outcome_failed(outcome):
+        raise ValueError("the results did not pass")
+
+
 def load_cache(path):
+    """The cached pristine outcome, or None, saying why, when there is none to use."""
+    if not os.path.isfile(path):
+        print("no cached pristine results at %s" % path)
+        return None
     try:
         with open(path, "r", encoding="utf-8") as f:
             outcome = json.load(f)["outcome"]
-        for program, _folder, _exe in PROGRAMS:
-            if not outcome[program]["suites"]:
-                return None
-    except (OSError, ValueError, KeyError, TypeError):
+        check_cached_outcome(outcome)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+        print("no usable cached pristine results in %s: %s: %s" % (path, type(error).__name__, error))
         return None
     return outcome
 
@@ -932,8 +1136,10 @@ def save_cache(path, head, outcome):
 # The commands
 # ---------------------------------------------------------------------------------------------
 
-def run_tree(args, side, baseline, head, timings):
-    """Exports, overlays (on the overlay side only), configures, builds and tests one tree."""
+def run_tree(args, side, baseline, head, timings, reference=None):
+    """Exports, overlays (on the overlay side only), configures, builds and tests one tree.
+
+    reference is the pristine outcome when this is the overlay tree."""
     tree = Tree(args.work, side)
     with stage(timings, "%s: export" % side):
         remove_work_child(args.work, tree.root)
@@ -941,26 +1147,23 @@ def run_tree(args, side, baseline, head, timings):
         export_commit(ROOT, head, tree.chart)
     if side == "overlay":
         with stage(timings, "overlay: copy delphi/core over the export"):
-            print("    " + overlay_copy(args.core, tree.tycore))
+            print("    " + overlay_copy(args.snapshot, tree.tycore))
     with stage(timings, "%s: private Lazarus config" % side):
         write_private_config(args, tree)
     build_tree(args, tree, timings)
-    return {program: test_program(args, tree, program, folder, exe, timings) for program, folder, exe in PROGRAMS}
+    return {program: test_program(args, tree, program, folder, exe, timings,
+                                  reference[program]["suites"] if reference else None)
+            for program, folder, exe in PROGRAMS}
 
 
 def prepare_run(args):
-    """Checks everything that can be checked before the first long step; fills in the defaults."""
-    sites = conditional_sites(args.core)
-    problems = (check_baseline(args.core) + check_units(args.core) + check_conditionals(args.core, sites)
-                + check_projects())
-    if problems:
-        print_sites(sites)
-        raise CheckFailed("\n".join(problems))
+    """Checks the tools and the folders and fills in the defaults."""
     args.ty_repo = resolve_ty_repo(args.ty_repo)
     args.work = os.path.abspath(args.work or os.path.join(tempfile.gettempdir(), "tyadvancechart-core-check"))
     print("TyControls repository: %s" % args.ty_repo)
     print("work folder: %s" % args.work)
-    check_work_folder(args.work, args.ty_repo)
+    args.snapshot = os.path.join(args.work, SNAPSHOT_FOLDER)
+    check_work_folder(args.work, args.ty_repo, args.core)
     if args.jobs < 1:
         raise CheckFailed("--jobs must be at least 1")
     local = os.environ.get("LOCALAPPDATA")
@@ -974,13 +1177,15 @@ def prepare_run(args):
     for path in (args.lazbuild, args.environment_options, args.bgrabitmap):
         if not os.path.isfile(path):
             raise CheckFailed("not found: %s" % path)
-    os.makedirs(args.work, exist_ok=True)
+    prepare_work_folder(args.work)
 
 
 def run_check(args, timings):
-    """Steps 1 to 7 of run. Returns the list of problems."""
-    prepare_run(args)
-    baseline = read_baseline(args.core)
+    """Steps 1 to 7 of run, on a snapshot of the copy.
+
+    Returns (the problems, how many suites were flaky on the overlay tree only)."""
+    snapshot_copy(args)
+    baseline = read_baseline(args.snapshot)
     head = git(ROOT, "rev-parse", "HEAD").decode("ascii").strip()
     cache = cache_path(args.work, baseline)
     pristine = None if args.no_cache else load_cache(cache)
@@ -991,16 +1196,18 @@ def run_check(args, timings):
         pristine = run_tree(args, "pristine", baseline, head, timings)
         if not outcome_failed(pristine):
             save_cache(cache, head, pristine)
-    overlay = run_tree(args, "overlay", baseline, head, timings)
+    overlay = run_tree(args, "overlay", baseline, head, timings, pristine)
     print_outcome("pristine", pristine, " (cached)" if cached else "")
     print_outcome("overlay", overlay)
     problems = compare_outcomes(pristine, overlay)
-    for problem in problems:
-        print(problem)
     if problems:
         print("the output of every suite is under %s" % os.path.join(args.work, "<tree>", "results"))
-    print(diff_total(copy_changes(args.core, args.ty_repo)))
-    return problems
+    problems.extend("%s: changed during the run, so it is not what was built and tested" % rel
+                    for rel in changed_since_snapshot(args.core, args.snapshot))
+    for problem in problems:
+        print(problem)
+    print(diff_total(copy_changes(args.snapshot, args.ty_repo)))
+    return problems, flaky_on_overlay_only(pristine, overlay)
 
 
 def command_verify(args):
@@ -1035,22 +1242,29 @@ def command_diff(args):
 def command_run(args):
     timings = []
     start = time.monotonic()
+    flaky_only = 0
     try:
-        problems = run_check(args, timings)
+        prepare_run(args)
+        with work_lock(args.work):
+            problems, flaky_only = run_check(args, timings)
+            if args.write and not problems:
+                count = write_list_files(args.snapshot, args.core)
+                print("wrote CHECKSUMS and CONDITIONALS (%d conditional directives)" % count)
     except (CheckFailed, OSError, tarfile.TarError, ElementTree.ParseError) as failure:
         print(failure)
         problems = [str(failure)]
-    if args.write:
-        if problems:
-            print("--write: nothing written, the check did not pass")
-        else:
-            count = write_list_files(args.core)
-            print("wrote CHECKSUMS and CONDITIONALS (%d conditional directives)" % count)
+    if args.write and problems:
+        print("--write: nothing written, the check did not pass")
     print("stages:")
     for label, seconds in timings:
         print("%7.0f s  %s" % (seconds, label))
     print("%7.0f s  in all" % (time.monotonic() - start))
-    print("CORE CHECK FAILED" if problems else "CORE CHECK OK")
+    if problems:
+        print("CORE CHECK FAILED")
+    elif flaky_only:
+        print("CORE CHECK OK (%d flaky on overlay only)" % flaky_only)
+    else:
+        print("CORE CHECK OK")
     return 1 if problems else 0
 
 
