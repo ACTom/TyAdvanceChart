@@ -3,7 +3,9 @@
 """Checks the copy of the TyControls core units under delphi/core.
 
     python scripts/core-copy-check.py verify [--core DIR]
-    python scripts/core-copy-check.py write-checksums [--core DIR]
+    python scripts/core-copy-check.py diff [--core DIR] [--ty-repo DIR] [--patch FILE]
+    python scripts/core-copy-check.py run [--core DIR] [--ty-repo DIR] [--work DIR] [--lazbuild PATH]
+                                          [--bgrabitmap LPK] [--jobs N] [--no-cache] [--write]
 
 delphi/core holds:
 
@@ -24,7 +26,31 @@ LAZARUS_PROJECTS names delphi/ or delphi\\ in any letter case. It prints every c
 it counts as file:line, then every problem, and ends with CORE COPY OK (exit code 0) or
 CORE COPY FAILED (exit code 1).
 
-write-checksums writes CHECKSUMS and CONDITIONALS from the files as they are.
+diff compares the copy with the baseline file by file, with every CRLF read as LF, and prints the
+lines added and removed per changed file and in total. Files under lazarus/ count as new, and each
+.pas among them is one more entry in tycontrols.lpk. --patch FILE writes all of it as a unified diff
+against TyControls' tree: what would be committed back to TyControls.
+
+run proves that the copy changes nothing on Lazarus. Under the work folder it builds two trees, each
+a TyControls export of the baseline next to an export of this repository's HEAD (the chart as
+committed; the copy as it is in the working tree):
+
+    pristine/   the baseline as it is
+    overlay/    the baseline with units/ copied over its source/, lazarus/ added to it
+
+Each tree gets its own Lazarus configuration, builds tycontrols.lpk, tests/tytests.lpi,
+tyadvancechart.lpk and tests/tyadvchart_tests.lpi, and runs both test programs one process per suite.
+A suite that fails or errors runs once more alone and that second result counts; if it then passes it
+is printed as "flaky: <suite>". Both trees must have the same suites with the same three counts, and
+no errors or failures. run ends with CORE CHECK OK (exit code 0) or CORE CHECK FAILED (exit code 1);
+--write then rewrites CHECKSUMS and CONDITIONALS, and only after CORE CHECK OK.
+
+The pristine results are kept in <work>/cache/<baseline>-<digest>.json, the digest taken from the
+tree ids of source/, tests/ and tyadvancechart.lpk in HEAD, so a commit that only touches delphi/
+keeps them. --no-cache runs the pristine tree again. The overlay tree always runs.
+
+--ty-repo defaults to ty-controls or TyControls next to this repository, --work to a folder in the
+system's temporary directory. The work folder must lie outside both repositories.
 
 --core DIR works on another copy of delphi/core (an experiment in a scratch folder); the Lazarus
 projects checked are always those of this repository.
@@ -37,9 +63,22 @@ mode and Delphi does not, so a file is read both ways and a directive counts if 
 it: what is a comment to both compilers is not counted, what one compiler would obey is.
 """
 import argparse
+import collections
+import concurrent.futures
+import contextlib
+import difflib
+import hashlib
+import io
+import json
 import os
 import re
+import shutil
+import subprocess
 import sys
+import tarfile
+import tempfile
+import time
+import xml.etree.ElementTree as ElementTree
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_CORE = os.path.join(ROOT, "delphi", "core")
@@ -77,6 +116,45 @@ SOURCE_TOKEN = re.compile(r"'|//|\{|\(\*")
 STRING_END = re.compile(r"['\r\n]")
 LINE_END = re.compile(r"[\r\n]")
 WORD = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+
+TY_PACKAGE = "tycontrols.lpk"
+CHART_PACKAGE = "tyadvancechart.lpk"
+# (the folder of a tree, the project built there), in build order.
+BUILD_STEPS = (
+    ("tycore", TY_PACKAGE),
+    ("tycore", "tests/tytests.lpi"),
+    ("chart", CHART_PACKAGE),
+    ("chart", "tests/tyadvchart_tests.lpi"),
+)
+# (name, the folder of a tree, the test program there).
+PROGRAMS = (
+    ("tycontrols", "tycore", "tests/tytests.exe"),
+    ("chart", "chart", "tests/tyadvchart_tests.exe"),
+)
+DEFAULT_LAZBUILD = r"C:\lazarus\lazbuild.exe"
+DEFAULT_JOBS = 10
+SUITE_TIMEOUT = 15 * 60
+LIST_TIMEOUT = 5 * 60
+BUILD_TIMEOUT = 60 * 60
+PATCH_CONTEXT = 3
+# No console window for each of the thousands of child processes.
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
+SUITE_NAME = re.compile(r'<Suite Name="([^"]*)"')
+TEST_NAME = re.compile(r"<Test name=", re.IGNORECASE)
+COUNT_LINES = (
+    ("run", re.compile(rb"^Number of run tests:\s*(\d+)", re.MULTILINE)),
+    ("errors", re.compile(rb"^Number of errors:\s*(\d+)", re.MULTILINE)),
+    ("failures", re.compile(rb"^Number of failures:\s*(\d+)", re.MULTILINE)),
+)
+BUILD_ERROR = re.compile(rb"(?:Error|Fatal):")
+MAX_BUILD_ERRORS = 20
+
+Change = collections.namedtuple("Change", "path is_new old_lines new_lines operations")
+
+
+class CheckFailed(Exception):
+    """A step cannot go on; the message says which tree and which step."""
 
 
 def normalized(path):
@@ -179,6 +257,11 @@ def is_counted_conditional(body):
     return not symbols or not OS_SYMBOLS.issuperset(symbols)
 
 
+def line_number(text, offset):
+    """The line of an offset in text whose CRLFs became LF: a lone CR ends a line too."""
+    return text.count("\n", 0, offset) + text.count("\r", 0, offset) + 1
+
+
 def conditional_sites(core):
     """(path, line, directive) of every conditional directive that counts, in file and line order."""
     sites = []
@@ -189,7 +272,7 @@ def conditional_sites(core):
         for offset in sorted(by_offset):
             body = by_offset[offset]
             if is_counted_conditional(body):
-                sites.append((rel, text.count("\n", 0, offset) + 1, " ".join(body.split())))
+                sites.append((rel, line_number(text, offset), " ".join(body.split())))
     return sites
 
 
@@ -275,12 +358,635 @@ def write_list_files(core):
     return count
 
 
-def command_verify(args):
-    core = args.core
-    sites = conditional_sites(core)
+def print_sites(sites):
     for rel, line, body in sites:
         print("conditional %s:%d: %s" % (rel, line, body))
     print("conditional directives: %d" % len(sites))
+
+
+# ---------------------------------------------------------------------------------------------
+# Running other programs
+# ---------------------------------------------------------------------------------------------
+
+def git(repo, *arguments):
+    """The standard output of a git command in repo."""
+    done = subprocess.run(["git", "-C", repo] + list(arguments), stdin=subprocess.DEVNULL,
+                          capture_output=True, creationflags=NO_WINDOW)
+    if done.returncode != 0:
+        raise CheckFailed("git %s failed in %s: %s" % (
+            arguments[0], repo, done.stderr.decode("utf-8", "replace").strip()))
+    return done.stdout
+
+
+def main_checkout():
+    """The folder of this repository's main working tree (ROOT itself unless ROOT is a worktree)."""
+    common = git(ROOT, "rev-parse", "--git-common-dir").decode("utf-8").strip()
+    return os.path.dirname(os.path.abspath(os.path.join(ROOT, common)))
+
+
+def resolve_ty_repo(ty_repo):
+    """The TyControls repository: the one named, or the one next to this repository."""
+    if ty_repo is not None:
+        return os.path.abspath(ty_repo)
+    parent = os.path.dirname(main_checkout())
+    for name in ("ty-controls", "TyControls"):
+        candidate = os.path.join(parent, name)
+        if os.path.exists(os.path.join(candidate, ".git")):
+            return candidate
+    raise CheckFailed("no TyControls repository next to this one, in %s: pass --ty-repo" % parent)
+
+
+def read_baseline(core):
+    problems = check_baseline(core)
+    if problems:
+        raise CheckFailed(problems[0])
+    return list_lines(os.path.join(core, "BASELINE"))[0]
+
+
+@contextlib.contextmanager
+def stage(timings, label):
+    """Prints a step when it starts and ends and records how long it took."""
+    print("--- %s" % label)
+    start = time.monotonic()
+    try:
+        yield
+    finally:
+        seconds = time.monotonic() - start
+        timings.append((label, seconds))
+        print("    %.0f s" % seconds)
+
+
+# ---------------------------------------------------------------------------------------------
+# The copy against the baseline
+# ---------------------------------------------------------------------------------------------
+
+def overlay_parts(core):
+    """(the file names under units/, the file names under lazarus/)."""
+    units = []
+    extras = []
+    for rel in copied_files(core):
+        top, name = rel.split("/", 1)
+        if "/" in name:
+            raise CheckFailed("%s: the copy has no subfolders" % rel)
+        (units if top == "units" else extras).append(name)
+    return units, extras
+
+
+def added_units(extras):
+    return [name[:-len(".pas")] for name in extras if name.endswith(".pas")]
+
+
+def lpk_with_units(text, units):
+    """tycontrols.lpk with one <Item> per new unit after the item of tyControls.Types."""
+    newline = "\r\n" if "\r\n" in text else "\n"
+    anchor = '        <UnitName Value="tyControls.Types"/>' + newline + "      </Item>" + newline
+    if text.count(anchor) != 1:
+        raise CheckFailed("%s: expected one item of tyControls.Types, found %d" % (TY_PACKAGE, text.count(anchor)))
+    items = "".join("      <Item>" + newline
+                    + '        <Filename Value="source/%s.pas"/>' % unit + newline
+                    + '        <UnitName Value="%s"/>' % unit + newline
+                    + "      </Item>" + newline for unit in units)
+    return text.replace(anchor, anchor + items)
+
+
+def baseline_files(ty_repo, baseline):
+    """{path: bytes with CRLF turned into LF} of source/ and tycontrols.lpk at the baseline."""
+    data = git(ty_repo, "archive", "--format=tar", baseline, "source", TY_PACKAGE)
+    files = {}
+    with tarfile.open(fileobj=io.BytesIO(data)) as tar:
+        for member in tar:
+            if member.isfile():
+                files[member.name] = tar.extractfile(member).read().replace(b"\r\n", b"\n")
+    return files
+
+
+def split_lines(data):
+    """The lines of LF text, each with its LF; only the last may lack one. Keeps every byte."""
+    pieces = data.decode("latin-1").split("\n")
+    lines = [piece + "\n" for piece in pieces[:-1]]
+    if pieces[-1]:
+        lines.append(pieces[-1])
+    return lines
+
+
+def line_operations(old, new):
+    """(i1, i2, j1, j2) of every differing block of two lists of lines."""
+    limit = min(len(old), len(new))
+    head = 0
+    while head < limit and old[head] == new[head]:
+        head += 1
+    tail = 0
+    while tail < limit - head and old[-1 - tail] == new[-1 - tail]:
+        tail += 1
+    matcher = difflib.SequenceMatcher(None, old[head:len(old) - tail], new[head:len(new) - tail], autojunk=False)
+    return [(i1 + head, i2 + head, j1 + head, j2 + head)
+            for tag, i1, i2, j1, j2 in matcher.get_opcodes() if tag != "equal"]
+
+
+def copy_changes(core, ty_repo):
+    """What the copy changes in TyControls' tree, as Change records sorted by path."""
+    old_files = baseline_files(ty_repo, read_baseline(core))
+    units, extras = overlay_parts(core)
+    pairs = []
+    for name in units:
+        path = "source/" + name
+        if path not in old_files:
+            raise CheckFailed("units/%s: not in the baseline's source/" % name)
+        pairs.append((path, old_files[path], normalized(os.path.join(core, "units", name))))
+    for name in extras:
+        path = "source/" + name
+        if path in old_files:
+            raise CheckFailed("lazarus/%s: the baseline's source/ already has it" % name)
+        pairs.append((path, None, normalized(os.path.join(core, "lazarus", name))))
+    new_units = added_units(extras)
+    if new_units:
+        lpk = old_files[TY_PACKAGE]
+        pairs.append((TY_PACKAGE, lpk, lpk_with_units(lpk.decode("utf-8"), new_units).encode("utf-8")))
+    changes = []
+    for path, old, new in sorted(pairs, key=lambda pair: pair[0]):
+        if old != new:
+            old_lines = split_lines(old) if old is not None else []
+            new_lines = split_lines(new)
+            changes.append(Change(path, old is None, old_lines, new_lines, line_operations(old_lines, new_lines)))
+    return changes
+
+
+def change_counts(change):
+    """(lines added, lines removed)."""
+    return (sum(j2 - j1 for _i1, _i2, j1, j2 in change.operations),
+            sum(i2 - i1 for i1, i2, _j1, _j2 in change.operations))
+
+
+def diff_total(changes):
+    counts = [change_counts(change) for change in changes]
+    return "diff total: %d files changed, +%d -%d" % (
+        len(changes), sum(added for added, _removed in counts), sum(removed for _added, removed in counts))
+
+
+def patch_line(mark, line):
+    return mark + line if line.endswith("\n") else mark + line + "\n\\ No newline at end of file\n"
+
+
+def hunk_range(start, length):
+    return "%d,%d" % (start + 1 if length else start, length)
+
+
+def patch_text(change):
+    """One file of a unified diff that git apply takes."""
+    old, new = change.old_lines, change.new_lines
+    out = ["diff --git a/%s b/%s\n" % (change.path, change.path)]
+    if change.is_new:
+        out.append("new file mode 100644\n--- /dev/null\n")
+    else:
+        out.append("--- a/%s\n" % change.path)
+    out.append("+++ b/%s\n" % change.path)
+    groups = []
+    for operation in change.operations:
+        if groups and operation[0] - groups[-1][-1][1] <= 2 * PATCH_CONTEXT:
+            groups[-1].append(operation)
+        else:
+            groups.append([operation])
+    for group in groups:
+        before = min(PATCH_CONTEXT, group[0][0])
+        after = min(PATCH_CONTEXT, len(old) - group[-1][1])
+        old_start, new_start = group[0][0] - before, group[0][2] - before
+        old_end, new_end = group[-1][1] + after, group[-1][3] + after
+        out.append("@@ -%s +%s @@\n" % (hunk_range(old_start, old_end - old_start),
+                                        hunk_range(new_start, new_end - new_start)))
+        position = old_start
+        for i1, i2, j1, j2 in group:
+            out.extend(patch_line(" ", line) for line in old[position:i1])
+            out.extend(patch_line("-", line) for line in old[i1:i2])
+            out.extend(patch_line("+", line) for line in new[j1:j2])
+            position = i2
+        out.extend(patch_line(" ", line) for line in old[position:old_end])
+    return "".join(out)
+
+
+# ---------------------------------------------------------------------------------------------
+# The two trees
+# ---------------------------------------------------------------------------------------------
+
+class Tree:
+    """One side of the check, a folder directly inside the work folder."""
+
+    def __init__(self, work, side):
+        self.side = side
+        self.root = os.path.join(work, side)
+        self.tycore = os.path.join(self.root, "tycore")
+        self.chart = os.path.join(self.root, "chart")
+        self.pcp = os.path.join(self.root, "pcp")
+        self.logs = os.path.join(self.root, "logs")
+        self.results = os.path.join(self.root, "results")
+
+
+def is_inside(path, folder):
+    """Whether path is folder or lies under it."""
+    path = os.path.normcase(os.path.realpath(path))
+    folder = os.path.normcase(os.path.realpath(folder))
+    try:
+        return os.path.commonpath((path, folder)) == folder
+    except ValueError:  # on different drives
+        return False
+
+
+def check_work_folder(work, ty_repo):
+    for name, folder in (("this repository", ROOT), ("this repository's main checkout", main_checkout()),
+                         ("the TyControls repository", ty_repo)):
+        if is_inside(work, folder):
+            raise CheckFailed("the work folder %s is inside %s (%s)" % (work, name, folder))
+
+
+def remove_work_child(work, child):
+    """Deletes a folder the check made. Anything but a direct child of the work folder is refused."""
+    real_work = os.path.normcase(os.path.realpath(work))
+    real_child = os.path.normcase(os.path.realpath(child))
+    if os.path.dirname(real_child) != real_work or real_child == real_work:
+        raise CheckFailed("refusing to delete %s: it is not directly inside %s" % (child, work))
+    if os.path.exists(child):
+        try:
+            shutil.rmtree(child)
+        except OSError as error:
+            raise CheckFailed("cannot delete %s: %s" % (child, error))
+
+
+def export_commit(repo, commit, folder):
+    """Extracts git archive of commit into folder, which is created."""
+    os.makedirs(folder)
+    archive = folder + ".tar"
+    git(repo, "archive", "--format=tar", "--output=" + archive, commit)
+    with tarfile.open(archive) as tar:
+        tar.extractall(folder, filter="data")
+    os.remove(archive)
+
+
+def overlay_copy(core, tycore):
+    """Puts the copy into a TyControls export; returns a line saying what was done."""
+    source = os.path.join(tycore, "source")
+    units, extras = overlay_parts(core)
+    for name in units:
+        target = os.path.join(source, name)
+        if not os.path.isfile(target):
+            raise CheckFailed("overlay: units/%s is not in the baseline's source/" % name)
+        shutil.copyfile(os.path.join(core, "units", name), target)
+    for name in extras:
+        target = os.path.join(source, name)
+        if os.path.exists(target):
+            raise CheckFailed("overlay: lazarus/%s would overwrite the baseline's file" % name)
+        shutil.copyfile(os.path.join(core, "lazarus", name), target)
+    new_units = added_units(extras)
+    if new_units:
+        path = os.path.join(tycore, TY_PACKAGE)
+        with open(path, "rb") as f:
+            text = f.read().decode("utf-8")
+        with open(path, "wb") as f:
+            f.write(lpk_with_units(text, new_units).encode("utf-8"))
+    return "overlay: %d units replaced, %d files added, %d items added to %s" % (
+        len(units), len(extras), len(new_units), TY_PACKAGE)
+
+
+def lazbuild(args, tree, arguments, log_path):
+    """Every lazbuild call goes through here: always the tree's own config, never its dependencies.
+
+    Returns the exit code, or None when it ran out of time."""
+    command = [args.lazbuild, "--pcp=" + tree.pcp, "--skip-dependencies"] + arguments
+    with open(log_path, "wb") as log:
+        try:
+            return subprocess.run(command, cwd=tree.root, stdin=subprocess.DEVNULL, stdout=log,
+                                  stderr=subprocess.STDOUT, timeout=BUILD_TIMEOUT,
+                                  creationflags=NO_WINDOW).returncode
+        except subprocess.TimeoutExpired:
+            return None
+
+
+def build_failure(tree, step, code, log_path):
+    """The error for a lazbuild step that failed: which tree, which step, what the compiler said."""
+    with open(log_path, "rb") as f:
+        errors = [line.strip().decode("utf-8", "replace") for line in f if BUILD_ERROR.search(line)]
+    outcome = "ran out of time" if code is None else "exit code %d" % code
+    lines = ["BUILD FAILED: %s tree, step \"%s\": %s" % (tree.side, step, outcome)]
+    lines.extend("  " + error[:300] for error in errors[:MAX_BUILD_ERRORS])
+    lines.append("  log: %s" % log_path)
+    return CheckFailed("\n".join(lines))
+
+
+def same_file(a, b):
+    return os.path.normcase(os.path.abspath(a)) == os.path.normcase(os.path.abspath(b))
+
+
+def package_links(pcp):
+    """{lowercase package name: file} of the user's package links in a private config."""
+    root = ElementTree.parse(os.path.join(pcp, "packagefiles.xml")).getroot()
+    links = {}
+    for item in root.findall("UserPkgLinks/*"):
+        name, filename = item.find("Name"), item.find("Filename")
+        if name is not None and filename is not None:
+            links[name.get("Value", "").lower()] = filename.get("Value", "")
+    return links
+
+
+def check_links(args, tree):
+    """The private config must lead to this tree's packages, not to any other copy of them."""
+    links = package_links(tree.pcp)
+    expected = (("bgrabitmappack", args.bgrabitmap),
+                ("tycontrols", os.path.join(tree.tycore, TY_PACKAGE)),
+                ("tyadvancechart", os.path.join(tree.chart, CHART_PACKAGE)))
+    for name, path in expected:
+        if name not in links:
+            raise CheckFailed("%s tree: no link for %s in %s" % (tree.side, name, tree.pcp))
+        if not same_file(links[name], path):
+            raise CheckFailed("%s tree: %s is linked to %s, expected %s" % (tree.side, name, links[name], path))
+
+
+def write_private_config(args, tree):
+    os.makedirs(tree.pcp)
+    os.makedirs(tree.logs)
+    shutil.copyfile(args.environment_options, os.path.join(tree.pcp, "environmentoptions.xml"))
+    packages = (args.bgrabitmap, os.path.join(tree.tycore, TY_PACKAGE), os.path.join(tree.chart, CHART_PACKAGE))
+    for number, package in enumerate(packages, 1):
+        log_path = os.path.join(tree.logs, "link%d.log" % number)
+        code = lazbuild(args, tree, ["--add-package-link", package], log_path)
+        if code != 0:
+            raise build_failure(tree, "--add-package-link " + os.path.basename(package), code, log_path)
+    check_links(args, tree)
+
+
+def build_tree(args, tree, timings):
+    for number, (folder, project) in enumerate(BUILD_STEPS, 1):
+        step = "lazbuild -B %s/%s" % (folder, project)
+        log_path = os.path.join(tree.logs, "build%d.log" % number)
+        with stage(timings, "%s: %s" % (tree.side, step)):
+            path = os.path.join(getattr(tree, folder), *project.split("/"))
+            code = lazbuild(args, tree, ["-B", path], log_path)
+            if code != 0:
+                raise build_failure(tree, step, code, log_path)
+
+
+# ---------------------------------------------------------------------------------------------
+# The test programs
+# ---------------------------------------------------------------------------------------------
+
+def suite_result(run=0, errors=0, failures=0, problem=None):
+    result = {"run": run, "errors": errors, "failures": failures}
+    if problem:
+        result["problem"] = problem
+    return result
+
+
+def suite_counts(result):
+    return result["run"], result["errors"], result["failures"]
+
+
+def suite_failed(result):
+    return bool(result["errors"] or result["failures"] or result.get("problem"))
+
+
+def describe_result(result):
+    text = "run %d, errors %d, failures %d" % suite_counts(result)
+    return text + " (%s)" % result["problem"] if result.get("problem") else text
+
+
+def parse_suite_output(data, exit_code):
+    """The result of one suite from what its process printed."""
+    counts = {}
+    for key, pattern in COUNT_LINES:
+        found = pattern.findall(data)
+        if not found:
+            return suite_result(problem="no result lines, exit code %d" % exit_code)
+        counts[key] = int(found[-1])
+    result = suite_result(**counts)
+    if exit_code != 0 and not suite_failed(result):
+        result["problem"] = "exit code %d after reporting no failure" % exit_code
+    return result
+
+
+def run_suite(exe, env, suite, out_path):
+    """Runs one suite in its own process, its output going to out_path."""
+    try:
+        with open(out_path, "wb") as out:
+            done = subprocess.run([exe, "--suite=" + suite, "--format=plain"], cwd=os.path.dirname(exe), env=env,
+                                  stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT,
+                                  timeout=SUITE_TIMEOUT, creationflags=NO_WINDOW)
+    except subprocess.TimeoutExpired:
+        return suite_result(problem="timed out after %d s" % SUITE_TIMEOUT)
+    with open(out_path, "rb") as f:
+        return parse_suite_output(f.read(), done.returncode)
+
+
+def settle(first, rerun):
+    """Runs every failed suite once more; the second result counts.
+
+    first is {suite: result}, rerun(suite) gives a new result. Returns (the results, the sorted suites
+    that failed the first time and passed the second)."""
+    final = dict(first)
+    flaky = []
+    for suite in sorted(name for name, result in first.items() if suite_failed(result)):
+        final[suite] = rerun(suite)
+        if not suite_failed(final[suite]):
+            flaky.append(suite)
+    return final, flaky
+
+
+def list_suites(exe, env, out_folder):
+    """(the sorted suite names, the number of tests) a test program lists."""
+    if not os.path.isfile(exe):
+        raise CheckFailed("%s: was not built" % exe)
+    list_path = os.path.join(out_folder, "list.xml")
+    try:
+        with open(list_path, "wb") as out:
+            code = subprocess.run([exe, "--list"], cwd=os.path.dirname(exe), env=env, stdin=subprocess.DEVNULL,
+                                  stdout=out, stderr=subprocess.DEVNULL, timeout=LIST_TIMEOUT,
+                                  creationflags=NO_WINDOW).returncode
+    except subprocess.TimeoutExpired:
+        raise CheckFailed("%s --list: timed out after %d s" % (exe, LIST_TIMEOUT))
+    with open(list_path, "r", encoding="utf-8", errors="replace") as f:
+        text = f.read()
+    suites = sorted({name for name in SUITE_NAME.findall(text) if name})
+    if code != 0 or not suites:
+        raise CheckFailed("%s --list: exit code %d, %d suites" % (exe, code, len(suites)))
+    return suites, len(TEST_NAME.findall(text))
+
+
+def test_environment(tree, program):
+    """The TY_* variables only rewrite fixtures or switch sweeps on; a test run takes none from outside."""
+    env = {key: value for key, value in os.environ.items() if not key.upper().startswith("TY_")}
+    if program == "chart":
+        env["TY_CORE_DIR"] = tree.tycore
+    return env
+
+
+def test_program(args, tree, program, folder, exe_path, timings):
+    """{"suites": {suite: result}, "flaky": [suite]} of one test program in one tree."""
+    exe = os.path.join(getattr(tree, folder), *exe_path.split("/"))
+    env = test_environment(tree, program)
+    out_folder = os.path.join(tree.results, program)
+    os.makedirs(out_folder)
+
+    def run_one(suite, suffix=".txt"):
+        return run_suite(exe, env, suite, os.path.join(out_folder, suite + suffix))
+
+    with stage(timings, "%s: %s tests, %d at a time" % (tree.side, program, args.jobs)):
+        suites, tests = list_suites(exe, env, out_folder)
+        print("    listed: %d suites, %d tests" % (len(suites), tests))
+        with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
+            first = dict(zip(suites, pool.map(run_one, suites)))
+    failed = sum(1 for result in first.values() if suite_failed(result))
+    if not failed:
+        return {"suites": first, "flaky": []}
+    with stage(timings, "%s: %s, %d failed suites again, one by one" % (tree.side, program, failed)):
+        final, flaky = settle(first, lambda suite: run_one(suite, ".rerun.txt"))
+    return {"suites": final, "flaky": flaky}
+
+
+def outcome_failed(outcome):
+    return any(suite_failed(result) for program in outcome.values() for result in program["suites"].values())
+
+
+def print_outcome(side, outcome, note=""):
+    for program, _folder, _exe in PROGRAMS:
+        results = outcome[program]["suites"].values()
+        print("%s %s: %d suites, %d tests, %d errors, %d failures%s" % (
+            side, program, len(results), sum(result["run"] for result in results),
+            sum(result["errors"] for result in results), sum(result["failures"] for result in results), note))
+        for suite in outcome[program]["flaky"]:
+            print("flaky: %s" % suite)
+
+
+def compare_suites(program, pristine, overlay):
+    """What differs between two {suite: result} of one program, and every suite that did not pass."""
+    problems = []
+    for suite in sorted(set(pristine) | set(overlay)):
+        label = "%s %s" % (program, suite)
+        if suite not in overlay:
+            problems.append("%s: only in the pristine tree" % label)
+        elif suite not in pristine:
+            problems.append("%s: only in the overlay tree" % label)
+        elif suite_counts(pristine[suite]) != suite_counts(overlay[suite]):
+            problems.append("%s: differs: pristine %s; overlay %s" % (
+                label, describe_result(pristine[suite]), describe_result(overlay[suite])))
+        for side, results in (("pristine", pristine), ("overlay", overlay)):
+            if suite in results and suite_failed(results[suite]):
+                problems.append("%s: failed in the %s tree: %s" % (label, side, describe_result(results[suite])))
+    return problems
+
+
+def compare_outcomes(pristine, overlay):
+    problems = []
+    for program, _folder, _exe in PROGRAMS:
+        problems.extend(compare_suites(program, pristine[program]["suites"], overlay[program]["suites"]))
+    return problems
+
+
+# ---------------------------------------------------------------------------------------------
+# The pristine results' cache
+# ---------------------------------------------------------------------------------------------
+
+def cache_path(work, baseline):
+    """The cache file: what the chart's tests see of HEAD decides whether the results still hold."""
+    ids = git(ROOT, "rev-parse", "HEAD:source", "HEAD:tests", "HEAD:" + CHART_PACKAGE)
+    digest = hashlib.sha256(b" ".join(ids.split())).hexdigest()[:16]
+    return os.path.join(work, "cache", "%s-%s.json" % (baseline, digest))
+
+
+def load_cache(path):
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            outcome = json.load(f)["outcome"]
+        for program, _folder, _exe in PROGRAMS:
+            if not outcome[program]["suites"]:
+                return None
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    return outcome
+
+
+def save_cache(path, head, outcome):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    partial = path + ".partial"
+    with open(partial, "w", encoding="utf-8", newline="\n") as f:
+        json.dump({"chart_commit": head, "outcome": outcome}, f, indent=0, sort_keys=True)
+    os.replace(partial, path)
+
+
+# ---------------------------------------------------------------------------------------------
+# The commands
+# ---------------------------------------------------------------------------------------------
+
+def run_tree(args, side, baseline, head, timings):
+    """Exports, overlays (on the overlay side only), configures, builds and tests one tree."""
+    tree = Tree(args.work, side)
+    with stage(timings, "%s: export" % side):
+        remove_work_child(args.work, tree.root)
+        export_commit(args.ty_repo, baseline, tree.tycore)
+        export_commit(ROOT, head, tree.chart)
+    if side == "overlay":
+        with stage(timings, "overlay: copy delphi/core over the export"):
+            print("    " + overlay_copy(args.core, tree.tycore))
+    with stage(timings, "%s: private Lazarus config" % side):
+        write_private_config(args, tree)
+    build_tree(args, tree, timings)
+    return {program: test_program(args, tree, program, folder, exe, timings) for program, folder, exe in PROGRAMS}
+
+
+def prepare_run(args):
+    """Checks everything that can be checked before the first long step; fills in the defaults."""
+    sites = conditional_sites(args.core)
+    problems = (check_baseline(args.core) + check_units(args.core) + check_conditionals(args.core, sites)
+                + check_projects())
+    if problems:
+        print_sites(sites)
+        raise CheckFailed("\n".join(problems))
+    args.ty_repo = resolve_ty_repo(args.ty_repo)
+    args.work = os.path.abspath(args.work or os.path.join(tempfile.gettempdir(), "tyadvancechart-core-check"))
+    print("TyControls repository: %s" % args.ty_repo)
+    print("work folder: %s" % args.work)
+    check_work_folder(args.work, args.ty_repo)
+    if args.jobs < 1:
+        raise CheckFailed("--jobs must be at least 1")
+    local = os.environ.get("LOCALAPPDATA")
+    if not local:
+        raise CheckFailed("LOCALAPPDATA is not set: the Lazarus configuration to start from is not found")
+    args.environment_options = os.path.join(local, "lazarus", "environmentoptions.xml")
+    if args.bgrabitmap is None:
+        args.bgrabitmap = os.path.join(local, "lazarus", "onlinepackagemanager", "packages", "BGRABitmap",
+                                       "bgrabitmap", "bgrabitmappack.lpk")
+    args.bgrabitmap = os.path.abspath(args.bgrabitmap)
+    for path in (args.lazbuild, args.environment_options, args.bgrabitmap):
+        if not os.path.isfile(path):
+            raise CheckFailed("not found: %s" % path)
+    os.makedirs(args.work, exist_ok=True)
+
+
+def run_check(args, timings):
+    """Steps 1 to 7 of run. Returns the list of problems."""
+    prepare_run(args)
+    baseline = read_baseline(args.core)
+    head = git(ROOT, "rev-parse", "HEAD").decode("ascii").strip()
+    cache = cache_path(args.work, baseline)
+    pristine = None if args.no_cache else load_cache(cache)
+    cached = pristine is not None
+    if cached:
+        print("pristine results from %s" % cache)
+    else:
+        pristine = run_tree(args, "pristine", baseline, head, timings)
+        if not outcome_failed(pristine):
+            save_cache(cache, head, pristine)
+    overlay = run_tree(args, "overlay", baseline, head, timings)
+    print_outcome("pristine", pristine, " (cached)" if cached else "")
+    print_outcome("overlay", overlay)
+    problems = compare_outcomes(pristine, overlay)
+    for problem in problems:
+        print(problem)
+    if problems:
+        print("the output of every suite is under %s" % os.path.join(args.work, "<tree>", "results"))
+    print(diff_total(copy_changes(args.core, args.ty_repo)))
+    return problems
+
+
+def command_verify(args):
+    core = args.core
+    sites = conditional_sites(core)
+    print_sites(sites)
     problems = (check_baseline(core) + check_units(core) + check_checksums(core)
                 + check_conditionals(core, sites) + check_projects())
     for problem in problems:
@@ -289,24 +995,70 @@ def command_verify(args):
     return 1 if problems else 0
 
 
-def command_write_checksums(args):
-    count = write_list_files(args.core)
-    print("wrote CHECKSUMS and CONDITIONALS (%d conditional directives)" % count)
+def command_diff(args):
+    try:
+        changes = copy_changes(args.core, resolve_ty_repo(args.ty_repo))
+    except CheckFailed as failure:
+        print(failure)
+        print("CORE DIFF FAILED")
+        return 1
+    for change in changes:
+        print("%s: +%d -%d%s" % ((change.path,) + change_counts(change) + (" (new)" if change.is_new else "",)))
+    print(diff_total(changes))
+    if args.patch:
+        with open(args.patch, "wb") as f:
+            f.write("".join(patch_text(change) for change in changes).encode("latin-1"))
+        print("wrote %s" % args.patch)
     return 0
 
 
+def command_run(args):
+    timings = []
+    start = time.monotonic()
+    try:
+        problems = run_check(args, timings)
+    except (CheckFailed, OSError, tarfile.TarError, ElementTree.ParseError) as failure:
+        print(failure)
+        problems = [str(failure)]
+    if args.write:
+        if problems:
+            print("--write: nothing written, the check did not pass")
+        else:
+            count = write_list_files(args.core)
+            print("wrote CHECKSUMS and CONDITIONALS (%d conditional directives)" % count)
+    print("stages:")
+    for label, seconds in timings:
+        print("%7.0f s  %s" % (seconds, label))
+    print("%7.0f s  in all" % (time.monotonic() - start))
+    print("CORE CHECK FAILED" if problems else "CORE CHECK OK")
+    return 1 if problems else 0
+
+
 def main():
-    sys.stdout.reconfigure(errors="backslashreplace")
+    sys.stdout.reconfigure(errors="backslashreplace", line_buffering=True)
     common = argparse.ArgumentParser(add_help=False)
-    common.add_argument("--core", default=DEFAULT_CORE, help="the copy to work on (default: delphi/core)")
+    common.add_argument("--core", default=DEFAULT_CORE, type=os.path.abspath,
+                        help="the copy to work on (default: delphi/core)")
+    ty_repo = argparse.ArgumentParser(add_help=False)
+    ty_repo.add_argument("--ty-repo", help="the TyControls repository (default: the one next to this repository)")
     parser = argparse.ArgumentParser(description="Checks the copy of the TyControls core units under delphi/core.")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("verify", parents=[common], help="check the copy; needs no compiler").set_defaults(
-        run=command_verify)
-    commands.add_parser("write-checksums", parents=[common], help="write CHECKSUMS and CONDITIONALS").set_defaults(
-        run=command_write_checksums)
+        handler=command_verify)
+    diff = commands.add_parser("diff", parents=[common, ty_repo], help="compare the copy with the baseline")
+    diff.add_argument("--patch", help="write the differences to this file as a unified diff")
+    diff.set_defaults(handler=command_diff)
+    run = commands.add_parser("run", parents=[common, ty_repo],
+                              help="overlay the copy on the baseline, build, test, compare with the pristine tree")
+    run.add_argument("--work", help="the folder for the trees and the cache (default: in the temporary directory)")
+    run.add_argument("--lazbuild", default=DEFAULT_LAZBUILD, help="default: %(default)s")
+    run.add_argument("--bgrabitmap", help="bgrabitmappack.lpk (default: the online package manager's)")
+    run.add_argument("--jobs", type=int, default=DEFAULT_JOBS, help="test processes at a time (default: %(default)s)")
+    run.add_argument("--no-cache", action="store_true", help="run the pristine tree even if its results are cached")
+    run.add_argument("--write", action="store_true", help="after CORE CHECK OK rewrite CHECKSUMS and CONDITIONALS")
+    run.set_defaults(handler=command_run)
     args = parser.parse_args()
-    return args.run(args)
+    return args.handler(args)
 
 
 if __name__ == "__main__":
