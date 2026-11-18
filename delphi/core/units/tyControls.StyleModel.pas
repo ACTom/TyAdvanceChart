@@ -5,7 +5,7 @@ uses
   Classes, SysUtils, Types,
   tyControls.Types, tyControls.Css.Parser, tyControls.Css.Values,
   tyControls.DefaultTheme, tyControls.ThemeBundle, tyControls.SystemTheme,
-  tyControls.StrConsts;
+  tyControls.StrConsts, tyControls.RtlCompat;
 
 type
   { P4 (A5 / D8). Resolver hooks for the dynamic OS tokens. RebuildMergedVars
@@ -124,7 +124,7 @@ type
     procedure InvalidateResolveCache;
     { #14. The memo is current when it was built against THIS theme version AND this state of
       the process-wide type key chain registry. ReanchorCache drops it and records both. }
-    function CacheCurrent: Boolean; inline;
+    function CacheCurrent: Boolean;
     procedure ReanchorCache;
     { #98/#99. The merged vars with an override block's '--' declarations laid over them,
       or nil when the block declares none (the caller then uses FMergedVars). }
@@ -531,7 +531,7 @@ begin
   if t = '' then Exit;
   isPct := t[Length(t)] = '%';
   if isPct then t := Trim(Copy(t, 1, Length(t) - 1));
-  fmt := DefaultFormatSettings; fmt.DecimalSeparator := '.';
+  fmt := FormatSettings; fmt.DecimalSeparator := '.';
   if TryStrToFloat(t, v, fmt) then
   begin
     if isPct then APos := v / 100 else APos := v;
@@ -596,7 +596,7 @@ begin
     angleTok := LowerCase(Trim(parts[0]));
     if (Length(angleTok) >= 3) and (Copy(angleTok, Length(angleTok) - 2, 3) = 'deg') then
       angleTok := Trim(Copy(angleTok, 1, Length(angleTok) - 3));
-    fmt := DefaultFormatSettings;
+    fmt := FormatSettings;
     fmt.DecimalSeparator := '.';
     Result.GradAngleDeg := StrToFloat(angleTok, fmt);
     n := parts.Count - 1;
@@ -1796,7 +1796,7 @@ begin
 end;
 
 function TTyStyleModel.UserHasTypeKey(const ATypeKey: string): Boolean;
-{ True if the user layer supplies a BASE rule for this typeKey — variant-less and
+(* True if the user layer supplies a BASE rule for this typeKey — variant-less and
   state-less, i.e. a rule that can stand as the control's plain look. That single match
   suppresses the ENTIRE built-in layer for the typeKey, including base-state defaults the
   user didn't override: the theme owns the control's look once it dresses it, and no
@@ -1812,7 +1812,7 @@ function TTyStyleModel.UserHasTypeKey(const ATypeKey: string): Boolean;
   add-on-only case.
 
   Only a THEME takes a key over this way. An additive load copies the base rules for a key in
-  ahead of its own plain rule for it (AdoptBaseRules), so a patch never does. }
+  ahead of its own plain rule for it (AdoptBaseRules), so a patch never does. *)
 var
   i: Integer;
   e: TTyStyleRuleEntry;
@@ -2444,7 +2444,7 @@ begin
   FRawVarCache.Clear;   // #204: and the raw reads
 end;
 
-function TTyStyleModel.CacheCurrent: Boolean; inline;
+function TTyStyleModel.CacheCurrent: Boolean;
 begin
   Result := FCacheVerValid and (FCacheVer = FVersion)
     and (FCacheChainStamp = GTypeKeyChainStamp);

@@ -18,7 +18,7 @@ unit tyControls.ThemeRegistry;
   ITyThemeSource later without changing call sites. }
 interface
 uses
-  Classes, SysUtils;
+  Classes, SysUtils, tyControls.RtlCompat;
 
 { Register a theme NAME bound to a .tycss FILE path. Case-insensitive; re-registering
   the same name replaces the previous binding (last wins). An empty name is ignored. }
@@ -69,8 +69,11 @@ procedure TyRemoveThemeRegistryListener(const AHandler: TTyThemeRegisteredEvent)
 
 implementation
 
+type
+  TTyMethodArray = array of TMethod;
+
 var
-  GListeners: array of TMethod;   // TTyThemeRegisteredEvent subscribers (see interface)
+  GListeners: TTyMethodArray;   // TTyThemeRegisteredEvent subscribers (see interface)
 
 procedure TyAddThemeRegistryListener(const AHandler: TTyThemeRegisteredEvent);
 var
@@ -102,7 +105,7 @@ end;
 
 procedure NotifyRegistered(const AName: string);
 var
-  snapshot: array of TMethod;
+  snapshot: TTyMethodArray;
   h: TTyThemeRegisteredEvent;
   i: Integer;
 begin
@@ -294,6 +297,7 @@ begin
          or ((GCssThemes <> nil) and (Trim(AName) <> '') and (GCssThemes.IndexOf(Trim(AName)) >= 0));
 end;
 
+initialization
 finalization
   SetLength(GListeners, 0);
   FreeAndNil(GThemes);

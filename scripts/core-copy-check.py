@@ -20,8 +20,10 @@ A checksum is FNV-1a 64 of the file's bytes after every CRLF became LF, so a che
 line ending gives the same value. It covers every file under units/ and lazarus/ except .gitkeep.
 
 verify needs no compiler. It checks the format of BASELINE; that units/ holds exactly the 20 units;
-that every unit has exactly one line {$I tyControls.Compiler.inc} and no {$mode, {$modeswitch or {$H+
-of its own (those belong to the include, whose Lazarus side is lazarus/tyControls.Compiler.inc); that
+that every unit has exactly one line {$I tyControls.Compiler.inc}, includes that file in no other
+spelling ({$INCLUDE ...}, {$i ...}), and has no {$mode, {$modeswitch, {$LONGSTRINGS, {$H+ or {$H- of its
+own, also not in a list of switches such as {$R+,H-} (those belong to the include, whose Lazarus side
+is lazarus/tyControls.Compiler.inc); that
 CHECKSUMS and the files agree one by one, with nothing extra on either side; that the number of
 conditional directives equals CONDITIONALS; and that none of the Lazarus packages and projects in
 LAZARUS_PROJECTS names delphi/ or delphi\\ in any letter case. It prints every conditional directive
@@ -139,8 +141,13 @@ EXPRESSION_WORDS = frozenset((
 
 # Every copied unit takes its compiler settings from this include, on a line of its own.
 COMPILER_INCLUDE = "{$I tyControls.Compiler.inc}"
-# Directives that would set in a unit what only the include may set.
-INCLUDE_ONLY_DIRECTIVE = re.compile(r"(?:MODE|MODESWITCH)\b|H\+", re.IGNORECASE)
+COMPILER_INCLUDE_FILE = "tycontrols.compiler.inc"
+# Any directive that includes a file; what follows the name is the file.
+INCLUDE_DIRECTIVE = re.compile(r"(?:INCLUDE|I)\s*(.*)$", re.IGNORECASE | re.DOTALL)
+# Directives that would set in a unit what only the include may set: the mode, its switches and long
+# strings, which is the switch H, alone or anywhere in a list of switches, or LONGSTRINGS by name.
+INCLUDE_ONLY_DIRECTIVE = re.compile(r"(?:MODE|MODESWITCH|LONGSTRINGS)\b|(?:[A-Z]\s*[+-]\s*,\s*)*H\s*[+-]",
+                                    re.IGNORECASE)
 
 SOURCE_TOKEN = re.compile(r"'|//|\{|\(\*")
 STRING_END = re.compile(r"['\r\n]")
@@ -367,6 +374,15 @@ def line_at(text, offset):
     return text[start:end.start() if end else len(text)]
 
 
+def includes_compiler_settings(body):
+    """Whether a directive includes tyControls.Compiler.inc, however it is spelled."""
+    match = INCLUDE_DIRECTIVE.match(body)
+    if match is None:
+        return False
+    name = match.group(1).strip().strip("'\"")
+    return re.split(r"[\\/]", name)[-1].lower() == COMPILER_INCLUDE_FILE
+
+
 def check_unit_settings(core):
     """Each unit gets its compiler settings from the include, once, and sets none of them itself."""
     problems = []
@@ -375,13 +391,17 @@ def check_unit_settings(core):
             continue
         text = normalized(os.path.join(core, rel)).decode("latin-1")
         by_offset = obeyed_directives(text)
-        includes = sum(1 for offset in by_offset if line_at(text, offset).strip() == COMPILER_INCLUDE)
-        if includes != 1:
-            problems.append("%s: %d lines %s, expected exactly 1" % (rel, includes, COMPILER_INCLUDE))
+        plain = [offset for offset in by_offset if line_at(text, offset).strip() == COMPILER_INCLUDE]
+        if len(plain) != 1:
+            problems.append("%s: %d lines %s, expected exactly 1" % (rel, len(plain), COMPILER_INCLUDE))
         for offset in sorted(by_offset):
+            body = " ".join(by_offset[offset].split())
             if INCLUDE_ONLY_DIRECTIVE.match(by_offset[offset]):
                 problems.append("%s:%d: {$%s}: this belongs in tyControls.Compiler.inc" % (
-                    rel, line_number(text, offset), " ".join(by_offset[offset].split())))
+                    rel, line_number(text, offset), body))
+            elif includes_compiler_settings(by_offset[offset]) and offset not in plain:
+                problems.append("%s:%d: {$%s}: the include is written %s, on a line of its own, once" % (
+                    rel, line_number(text, offset), body, COMPILER_INCLUDE))
     return problems
 
 

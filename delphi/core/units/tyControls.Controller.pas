@@ -3,7 +3,7 @@ unit tyControls.Controller;
 interface
 uses
   Classes, SysUtils, Controls, Forms, ExtCtrls,
-  LazMethodList,
+  LazMethodList, tyControls.RtlCompat,
   tyControls.Types, tyControls.Component, tyControls.StyleModel, tyControls.Painter,
   tyControls.ThemeRegistry, tyControls.SystemTheme, tyControls.DensityPack;
 
@@ -146,7 +146,7 @@ type
       override), and remains until the next RefreshFromSystem. }
     property Follow: TTyThemeFollow read FFollow write SetFollow default tfManual;
     property Density: TTyDensity read FDensity write SetDensity default tdClassic;
-    { A tycss PATCH composed on top of the active theme -- the "I just want to tweak the system
+    (* A tycss PATCH composed on top of the active theme -- the "I just want to tweak the system
       theme a little" door, without authoring a whole theme. Full tycss WITH selectors
       (e.g. 'TyButton { border-radius: 12px; } TyEdit:focus { border-color: #f00; }'), applied as
       the LAST (highest-priority) layer, so it wins over the theme and the density pack. A rule
@@ -154,7 +154,7 @@ type
       built-in layer alike (#106). It PERSISTS across theme switches and density changes: whenever
       layer-1 is (re)loaded, this patch is re-composed on top. The design-time editor is the
       SynEdit tycss editor (same as a control's StyleOverride); the default controller takes it in
-      code. '' = no patch. }
+      code. '' = no patch. *)
     property StyleOverride: string read FStyleOverride write SetStyleOverride;
     { E23 (DX) hot-reload. False (default). When True AND ThemeFile is set, the controller
       watches that file's content (last-modified stamp + size) and, on change, reloads the
@@ -744,6 +744,7 @@ begin
   Result := TyDensityMetric(AController, AClassicH, '--control-height');
 end;
 
+initialization
 finalization
   FreeAndNil(GDefaultController);
 end.

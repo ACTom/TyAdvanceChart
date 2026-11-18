@@ -18,7 +18,7 @@ unit tyControls.Css.AddOns;
 interface
 
 uses
-  SysUtils;
+  SysUtils, tyControls.RtlCompat;
 
 type
   TTyCssVocabulary = record

@@ -12,7 +12,7 @@ unit tyControls.BuiltinThemes;
   the theme registry (TyRegisterThemeDir) when an app wants them. }
 interface
 uses
-  Classes, SysUtils, tyControls.ThemeRegistry, tyControls.BuiltinThemeData;
+  Classes, SysUtils, tyControls.ThemeRegistry, tyControls.BuiltinThemeData, tyControls.RtlCompat;
 
 function TyBuiltinThemeNames: TStringArray;             // 'default', 'system', + every structural skin
 function TyBuiltinThemeCss(const AName: string): string;

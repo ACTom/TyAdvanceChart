@@ -278,7 +278,7 @@ begin
   T := Trim(S);
   if (T <> '') and (T[Length(T)] = '%') then
     T := Trim(Copy(T, 1, Length(T) - 1));
-  fmt := DefaultFormatSettings;
+  fmt := FormatSettings;
   fmt.DecimalSeparator := '.';
   Result := StrToFloat(T, fmt);
 end;

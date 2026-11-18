@@ -19,7 +19,7 @@ function TyDensityModernCss: string;
 implementation
 
 uses
-  SysUtils;
+  SysUtils, tyControls.RtlCompat;
 
 function TyDensityModernCss: string;
 begin

@@ -23,7 +23,7 @@ unit tyControls.SystemTheme;
 {$I tyControls.Compiler.inc}
 interface
 uses
-  Classes, SysUtils, Graphics,
+  Classes, SysUtils, tyControls.FwGraphics,
   tyControls.Types, tyControls.Css.Values, tyControls.PlatformWS;
 
 type

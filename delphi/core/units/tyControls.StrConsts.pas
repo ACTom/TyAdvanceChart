@@ -578,7 +578,7 @@ end;
 
 function TyDateTimeNames: TFormatSettings;
 begin
-  Result := DefaultFormatSettings;
+  Result := FormatSettings;
   if not TyDateTimeNamesTranslated then Exit;
   Result.LongMonthNames[1]   := rsTyLongMonth1;
   Result.LongMonthNames[2]   := rsTyLongMonth2;

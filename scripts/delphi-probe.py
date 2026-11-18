@@ -1,9 +1,9 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
-"""Compile the chart units that need only the RTL with Delphi's command-line compilers.
+"""Compile the chart's units and the core copy with Delphi's command-line compilers.
 
     python scripts/delphi-probe.py [--bin <Delphi bin directory>] [--verbose]
-                                   [--standins DIR --all] [--values]
+                                   [--all] [--standins DIR] [--values]
     python scripts/delphi-probe.py --fcl [--write-expected] [--fpc PATH] [--bin <Delphi bin directory>]
 
 Windows only: it runs dcc32.exe and dcc64.exe from a Delphi installation. Nothing is written
@@ -11,16 +11,24 @@ into the repository; the compiled units go to a temporary directory that is remo
 
 For every unit in UNITS and for both compilers it prints the number of errors and warnings of
 that compiler call, then per compiler the warnings and the hints summed up by code, then per
-compiler the number of units that compiled, then PROBE OK or PROBE FAILED. The sums count each
-message once (one file, line and code, however many calls compiled that file) and only messages
-about files under source/, not about the stand-ins. With --verbose the error and the warning lines
-are printed too.
+compiler the number of units that compiled, then PROBE OK or PROBE FAILED. The sums come in two
+groups, one for the files under source/ and one for those under delphi/core/units/; they count each
+message once (one file, line and code, however many calls compiled that file) and leave out every
+other file (the Delphi side of the copy, the FCL ports, the placeholders). With --verbose the error
+and the warning lines are printed too.
 
---standins DIR   puts DIR (compile-only stand-ins for the units Delphi lacks) on the unit and include paths.
+dcc's unit and include paths are, in this order: source/; delphi/core-delphi (the Delphi side of the
+units and of the include that exist twice); delphi/core/units (the copy of TyControls' core);
+delphi/fcl; delphi/tests/compile-only (the two placeholders); the --standins folder. delphi/core/lazarus
+is never on them: it holds the Lazarus side of the same names. It is a folder of its own because dcc
+looks for an include next to the source file before it looks on the include path.
+
+--standins DIR   puts DIR (compile-only stand-ins) last on the unit and include paths.
 --all            compiles every unit under source/ except the control and the units that need the LCL
-                 (see EXCLUDED); needs --standins. The units share one output folder per compiler and
-                 dcc's own make logic reuses what compiled. A unit whose first error is in another file
-                 failed because of a unit it uses; its line says which file.
+                 (see EXCLUDED), and the core copy except the units dcc does not compile yet
+                 (CORE_EXCLUDED); those show up as core.<name>. The units share one output folder per
+                 compiler and dcc's own make logic reuses what compiled. A unit whose first error is in
+                 another file failed because of a unit it uses; its line says which file.
 --values         builds delphi/tests/tyadvchart_values.dpr with both compilers, runs it, and requires
                  exit code 0 and DELPHI VALUES OK as the last output line.
 --fcl            builds delphi/tests/tyadvchart_fcl.dpr with FPC (FPC's own FCL units; unit path source/ only)
@@ -40,13 +48,12 @@ are printed too.
                  prints the differences and writes nothing.
 --fpc PATH       FPC's command-line compiler for --fcl (default: DEFAULT_FPC, FPC 3.2.2 of the
                  Lazarus installation).
-When delphi/fcl exists it is on dcc's unit and include paths, after source/ and before the --standins folder.
 Every dcc call and every run of the values program has a timeout (TIMEOUT seconds); a timeout is an error.
 
 Exit code: 0 no errors, 1 at least one error or no unit compiled with a compiler, 2 the compilers
 (or, for --fcl, FPC) were not found.
-The list of units grows with the later plans (every unit added reaches only units already listed
-or the RTL).
+The list of default units grows with the later plans (every unit added reaches only units already
+listed or the RTL).
 """
 import argparse
 import collections
@@ -67,8 +74,20 @@ UNITS = ['Types', 'StrConsts', 'JsMath', 'JsRegExp', 'Jitter', 'Locate', 'GeoFix
 COMPILERS = ['dcc32', 'dcc64']
 # --all leaves out the control unit itself (PREFIX without the dot) and these, which need the LCL
 EXCLUDED = ['Render', 'Images', 'DirtyRect', 'ToolboxDlg', 'KeyNav']
+CORE_PREFIX = 'tyControls.'
+CORE_TAG = 'core.'  # how --all names a unit of the core copy
+CORE_DIR = os.path.join(ROOT, 'delphi', 'core', 'units')
+# --all leaves these out of the core copy: the controller needs the painter and the control classes
+CORE_EXCLUDED = ['Controller']
+# the Lazarus side of what exists twice; never on dcc's paths
+CORE_LAZARUS_DIR = os.path.join(ROOT, 'delphi', 'core', 'lazarus')
 VALUES_DPR = os.path.join(ROOT, 'delphi', 'tests', 'tyadvchart_values.dpr')
 FCL_DIR = os.path.join(ROOT, 'delphi', 'fcl')
+# dcc's unit and include paths, after source/
+DCC_PATH = [os.path.join(ROOT, 'delphi', 'core-delphi'), CORE_DIR, FCL_DIR,
+            os.path.join(ROOT, 'delphi', 'tests', 'compile-only')]
+# what the summaries count, as (the name printed, the folder)
+MESSAGE_GROUPS = [('source/', SRC), ('delphi/core/units/', CORE_DIR)]
 FCL_DPR = os.path.join(ROOT, 'delphi', 'tests', 'tyadvchart_fcl.dpr')
 FCL_EXPECTED = os.path.join(ROOT, 'delphi', 'tests', 'expected', 'fcl.txt')
 FCL_PINNED = os.path.join(ROOT, 'delphi', 'tests', 'expected', 'fcl.%s.txt')  # % the dcc compiler
@@ -80,14 +99,25 @@ MSG_RE = re.compile(r'\b([EWFH])(\d{4})\b')
 
 
 def all_units():
+    """The core copy first (the chart's units use it), then the chart's units."""
+    skip = [CORE_PREFIX + x for x in CORE_EXCLUDED]
+    names = sorted(f[:-4] for f in os.listdir(CORE_DIR) if f.endswith('.pas'))
+    core = [CORE_TAG + n[len(CORE_PREFIX):] for n in names if n not in skip]
     skip = [PREFIX[:-1]] + [PREFIX + x for x in EXCLUDED]
     names = sorted(f[:-4] for f in os.listdir(SRC) if f.endswith('.pas'))
-    return [n[len(PREFIX):] for n in names if n not in skip]
+    return core + [n[len(PREFIX):] for n in names if n not in skip]
+
+
+def unit_file(unit):
+    """(the folder, the file name) of a unit as all_units and UNITS name it."""
+    if unit.startswith(CORE_TAG):
+        return CORE_DIR, CORE_PREFIX + unit[len(CORE_TAG):] + '.pas'
+    return SRC, PREFIX + unit + '.pas'
 
 
 def dcc_args(tmp, standins):
-    extra = ([FCL_DIR] if os.path.isdir(FCL_DIR) else []) + ([standins] if standins else [])
-    return ['-Q', '-NSSystem;Winapi', '--codepage:65001', '-U' + ';'.join([SRC, tmp] + extra),
+    extra = DCC_PATH + ([standins] if standins else [])
+    return ['-Q', '-NSSystem;Winapi;System.Win', '--codepage:65001', '-U' + ';'.join([SRC, tmp] + extra),
             '-I' + ';'.join([SRC] + extra), '-NU' + tmp, '-E' + tmp]
 
 
@@ -101,8 +131,9 @@ def run_dcc(cmd, cwd):
 
 
 def compile_unit(exe, unit, tmp, standins=None, rebuild=True):
-    cmd = [exe] + dcc_args(tmp, standins) + (['-B'] if rebuild else []) + [PREFIX + unit + '.pas']
-    rc, out = run_dcc(cmd, SRC)
+    folder, name = unit_file(unit)
+    cmd = [exe] + dcc_args(tmp, standins) + (['-B'] if rebuild else []) + [name]
+    rc, out = run_dcc(cmd, folder)
     errors, warnings, hints = [], [], []
     for line in out:
         m = MSG_RE.search(line)
@@ -119,17 +150,21 @@ def compile_unit(exe, unit, tmp, standins=None, rebuild=True):
     return errors, warnings, hints
 
 
-def source_place(line):
-    """(file, line number) of a message about a file under source/, None for any other file.
-    dcc runs in source/, so a file named without a folder is one of source/ -- when such a file
-    exists there (dcc names a file of another folder on the unit path without its folder too)."""
+def message_place(line, cwd):
+    """(group, file, line number) of a message about a file of one of MESSAGE_GROUPS, None for any other
+    file. dcc names a file of another folder on the unit path without its folder too, so a bare name is
+    looked up in the groups' folders; one with a folder is relative to CWD, where dcc ran."""
     m = re.match(r'(.*?)\((\d+)\)', line)
     if not m:
         return None
-    path = os.path.normcase(os.path.abspath(os.path.join(SRC, m.group(1))))
-    if os.path.dirname(path) != os.path.normcase(os.path.abspath(SRC)) or not os.path.isfile(path):
-        return None
-    return path, int(m.group(2))
+    name = m.group(1)
+    tries = [os.path.join(cwd, name)] if os.path.dirname(name) else [os.path.join(d, name) for _, d in MESSAGE_GROUPS]
+    for path in tries:
+        path = os.path.normcase(os.path.abspath(path))
+        for group, folder in MESSAGE_GROUPS:
+            if os.path.dirname(path) == os.path.normcase(os.path.abspath(folder)) and os.path.isfile(path):
+                return group, path, int(m.group(2))
+    return None
 
 
 def error_file(line):
@@ -309,8 +344,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--bin', default=DEFAULT_BIN, help='Delphi bin directory (default: %(default)s)')
     ap.add_argument('--verbose', action='store_true', help='print the error and warning lines')
-    ap.add_argument('--standins', help='folder of compile-only stand-ins, added to the unit and include paths')
-    ap.add_argument('--all', action='store_true', help='compile every neutral unit (needs --standins)')
+    ap.add_argument('--standins', help='folder of compile-only stand-ins, last on the unit and include paths')
+    ap.add_argument('--all', action='store_true', help="compile every neutral unit and the core copy")
     ap.add_argument('--values', action='store_true', help='build and run delphi/tests/tyadvchart_values.dpr')
     ap.add_argument('--fcl', action='store_true',
                     help='build and run delphi/tests/tyadvchart_fcl.dpr with FPC, dcc32 and dcc64; '
@@ -324,11 +359,11 @@ def main():
         ap.error('--write-expected needs --fcl')
     if args.fcl and (args.all or args.values or args.standins):
         ap.error('--fcl does not go with --all, --values or --standins')
-    if args.all and not args.standins:
-        ap.error('--all needs --standins')
     if args.standins and not os.path.isdir(args.standins):
         ap.error('--standins: no such folder: ' + args.standins)
     standins = os.path.abspath(args.standins) if args.standins else None
+    if standins and os.path.normcase(standins) == os.path.normcase(os.path.abspath(CORE_LAZARUS_DIR)):
+        ap.error("--standins: delphi/core/lazarus is the Lazarus side of the copy and never goes on dcc's paths")
 
     exes = {c: os.path.join(args.bin, c + '.exe') for c in COMPILERS}
     missing = [e for e in exes.values() if not os.path.isfile(e)]
@@ -359,7 +394,7 @@ def main():
         os.mkdir(d)
     units = all_units() if args.all else UNITS
     total_errors = 0
-    # each message once: the set of (file, line, code) per compiler and kind, files under source/ only
+    # each message once: the set of (group, file, line, code) per compiler and kind, MESSAGE_GROUPS' files only
     seen = {c: {'W': set(), 'H': set()} for c in COMPILERS}
     compiled = {c: 0 for c in COMPILERS}
     try:
@@ -371,13 +406,13 @@ def main():
                     compiled[c] += 1
                 for kind, msgs in (('W', warnings), ('H', hints)):
                     for code, line in msgs:
-                        place = source_place(line)
+                        place = message_place(line, unit_file(unit)[0])
                         if place:
                             seen[c][kind].add(place + (kind + code,))
                 note = ''
                 if errors and args.all:
                     f = error_file(errors[0])
-                    if f and f != PREFIX + unit + '.pas':
+                    if f and f != unit_file(unit)[1]:
                         note = '  (first error in ' + f + ')'
                 print('%-9s %-6s errors %d  warnings %d%s' % (unit, c, len(errors), len(warnings), note))
                 if args.verbose:
@@ -395,14 +430,15 @@ def main():
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
-    for kind, what in (('W', 'warnings'), ('H', 'hints')):
-        for c in COMPILERS:
-            by_code = collections.Counter(code for _, _, code in seen[c][kind])
-            print('%s by code, %s (each once, source/ only):' % (what, c))
-            for code, n in sorted(by_code.items()):
-                print('  %s: %d' % (code, n))
-            if not by_code:
-                print('  none')
+    for group, _folder in MESSAGE_GROUPS:
+        for kind, what in (('W', 'warnings'), ('H', 'hints')):
+            for c in COMPILERS:
+                by_code = collections.Counter(code for g, _, _, code in seen[c][kind] if g == group)
+                print('%s by code, %s (each once, %s only):' % (what, c, group))
+                for code, n in sorted(by_code.items()):
+                    print('  %s: %d' % (code, n))
+                if not by_code:
+                    print('  none')
     for c in COMPILERS:
         print('units, %s: %d' % (c, compiled[c]))
     if total_errors:

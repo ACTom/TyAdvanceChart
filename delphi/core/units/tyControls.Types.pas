@@ -5,7 +5,7 @@ unit tyControls.Types;
 interface
 
 uses
-  Classes, SysUtils, Types, Graphics;
+  Classes, SysUtils, Types, tyControls.FwGraphics, tyControls.RtlCompat;
 
 type
   TTyColor = type Cardinal;            // $AARRGGBB
@@ -589,6 +589,7 @@ begin
     end;
 end;
 
+initialization
 finalization
   FreeAndNil(GRetiredSink);
 end.

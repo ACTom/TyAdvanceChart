@@ -6,7 +6,7 @@ interface
 
 uses
   Classes, SysUtils, tyControls.Types, tyControls.Css.Tokens, tyControls.Css.Lexer,
-  tyControls.StrConsts;
+  tyControls.StrConsts, tyControls.RtlCompat;
 
 type
   TTyCssSelector = record
