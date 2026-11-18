@@ -15,7 +15,7 @@ procedure TyLoadTextFile(AStrings: TStrings; const AFileName: string); inline;
 procedure TyLoadTextStream(AStrings: TStrings; AStream: TStream); inline;
 
 { The text held in a buffer of bytes: SetString(Result, PChar(ABuffer), AByteCount). }
-function TyTextOfBuffer(ABuffer: Pointer; AByteCount: Integer): string; inline;
+function TyTextOfBuffer(ABuffer: Pointer; AByteCount: SizeInt): string; inline;
 
 implementation
 
@@ -29,7 +29,7 @@ begin
   AStrings.LoadFromStream(AStream);
 end;
 
-function TyTextOfBuffer(ABuffer: Pointer; AByteCount: Integer): string;
+function TyTextOfBuffer(ABuffer: Pointer; AByteCount: SizeInt): string;
 begin
   SetString(Result, PChar(ABuffer), AByteCount);
 end;

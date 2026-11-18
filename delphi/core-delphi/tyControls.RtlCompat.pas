@@ -44,7 +44,7 @@ procedure TyLoadTextStream(AStrings: TStrings; AStream: TStream);
 
 { The text held in a buffer of bytes: decoded as UTF-8, an invalid sequence becoming U+FFFD. A byte order mark is
   kept, as U+FEFF: FPC's SetString keeps its bytes. }
-function TyTextOfBuffer(ABuffer: Pointer; AByteCount: Integer): string;
+function TyTextOfBuffer(ABuffer: Pointer; AByteCount: SizeInt): string;
 
 implementation
 
@@ -143,7 +143,7 @@ begin
   end;
 end;
 
-function TyTextOfBuffer(ABuffer: Pointer; AByteCount: Integer): string;
+function TyTextOfBuffer(ABuffer: Pointer; AByteCount: SizeInt): string;
 var
   bytes: TBytes;
 begin

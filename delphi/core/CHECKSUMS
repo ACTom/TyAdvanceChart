@@ -1,6 +1,6 @@
 f37516476b760345 lazarus/tyControls.Compiler.inc
 46a6119ad6824849 lazarus/tyControls.FwGraphics.pas
-61827e811e1f98d7 lazarus/tyControls.RtlCompat.pas
+08e9f13a0bcd7e9f lazarus/tyControls.RtlCompat.pas
 b7afcd4e471fb4ac units/tyControls.BuiltinThemeData.pas
 672fe6b292bc07cb units/tyControls.BuiltinThemes.pas
 edc42a7eb02ff9c8 units/tyControls.Component.pas

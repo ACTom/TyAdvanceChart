@@ -1298,7 +1298,7 @@ file no-such-file.tycss
 found False
 text []
 raises EFOpenError
-~ message [Unable to open file "<fx>/files\x5Cno-such-file.tycss": \xE7\xB3\xBB\xE7\xBB\x9F\xE6\x89\xBE\xE4\xB8\x8D\xE5\x88\xB0\xE6\x8C\x87\xE5\xAE\x9A\xE7\x9A\x84\xE6\x96\x87\xE4\xBB\xB6\xE3\x80\x82]
+~ message file [<fx>/files\x5Cno-such-file.tycss]
 == files 29
 ~ file invalid-utf8.tycss
 ~ found True
@@ -1358,6 +1358,12 @@ manifest loaded=False name=[hint] author=[] version=[] extends=[] entry=[theme.t
 == manifests 9
 json [\xEF\xBB\xBF{"name": "x"}]
 manifest loaded=False name=[hint] author=[] version=[] extends=[] entry=[theme.tycss] dual=False
+== manifests 10
+json [{"name": "\x5Cu6d4b\x5Cu8bd5"}]
+~ manifest loaded=True name=[\xE6\xB5\x8B\xE8] author=[] version=[] extends=[] entry=[theme.tycss] dual=False
+== manifests 11
+json [{"name": "\x5Cu6d4b\x5Cud83d\x5Cude00"}]
+~ manifest loaded=True name=[\xE6\xB5\x8B] author=[] version=[] extends=[] entry=[theme.tycss] dual=False
 == bundles 1
 bundle zh
 manifest loaded=True name=[\xE6\xB5\x8B\xE8\xAF\x95\xE4\xB8\xBB\xE9\xA2\x98] author=[\xE4\xBD\x9C\xE8\x80\x85\xE7\x94\xB2] version=[1.2] extends=[\xE5\x9F\xBA\xE7\xA1\x80] entry=[main.tycss] dual=True
@@ -2436,7 +2442,7 @@ raises EZipError
 == zips 45
 zip no-such-archive
 raises EFOpenError
-~ message [Unable to open file "<fx>/zips\x5Cno-such-archive.zip"]
+~ message file [<fx>/zips\x5Cno-such-archive.zip]
 == zips 46
 ~ zip invalid-utf8
 ~ opened
@@ -2520,7 +2526,7 @@ months January/Jan February/Feb March/Mar April/Apr May/May June/Jun July/Jul Au
 days Sunday/Sun Monday/Mon Tuesday/Tue Wednesday/Wed Thursday/Thu Friday/Fri Saturday/Sat
 == strings 9
 translated False
-~ months \xE4\xB8\x80\xE6\x9C\x88/1\xE6\x9C\x88 \xE4\xBA\x8C\xE6\x9C\x88/2\xE6\x9C\x88 \xE4\xB8\x89\xE6\x9C\x88/3\xE6\x9C\x88 \xE5\x9B\x9B\xE6\x9C\x88/4\xE6\x9C\x88 \xE4\xBA\x94\xE6\x9C\x88/5\xE6\x9C\x88 \xE5\x85\xAD\xE6\x9C\x88/6\xE6\x9C\x88 \xE4\xB8\x83\xE6\x9C\x88/7\xE6\x9C\x88 \xE5\x85\xAB\xE6\x9C\x88/8\xE6\x9C\x88 \xE4\xB9\x9D\xE6\x9C\x88/9\xE6\x9C\x88 \xE5\x8D\x81\xE6\x9C\x88/10\xE6\x9C\x88 \xE5\x8D\x81\xE4\xB8\x80\xE6\x9C\x88/11\xE6\x9C\x88 \xE5\x8D\x81\xE4\xBA\x8C\xE6\x9C\x88/12\xE6\x9C\x88
-~ days \xE6\x98\x9F\xE6\x9C\x9F\xE6\x97\xA5/\xE5\x91\xA8\xE6\x97\xA5 \xE6\x98\x9F\xE6\x9C\x9F\xE4\xB8\x80/\xE5\x91\xA8\xE4\xB8\x80 \xE6\x98\x9F\xE6\x9C\x9F\xE4\xBA\x8C/\xE5\x91\xA8\xE4\xBA\x8C \xE6\x98\x9F\xE6\x9C\x9F\xE4\xB8\x89/\xE5\x91\xA8\xE4\xB8\x89 \xE6\x98\x9F\xE6\x9C\x9F\xE5\x9B\x9B/\xE5\x91\xA8\xE5\x9B\x9B \xE6\x98\x9F\xE6\x9C\x9F\xE4\xBA\x94/\xE5\x91\xA8\xE4\xBA\x94 \xE6\x98\x9F\xE6\x9C\x9F\xE5\x85\xAD/\xE5\x91\xA8\xE5\x85\xAD
-~ separators [.] [,] [/]
+months LongMonth1/Mon1 LongMonth2/Mon2 LongMonth3/Mon3 LongMonth4/Mon4 LongMonth5/Mon5 LongMonth6/Mon6 LongMonth7/Mon7 LongMonth8/Mon8 LongMonth9/Mon9 LongMonth10/Mon10 LongMonth11/Mon11 LongMonth12/Mon12
+days LongDay1/Day1 LongDay2/Day2 LongDay3/Day3 LongDay4/Day4 LongDay5/Day5 LongDay6/Day6 LongDay7/Day7
+separators [.] [,] [/]
 CORE TRANSCRIPT END

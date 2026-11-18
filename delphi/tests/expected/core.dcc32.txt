@@ -24,7 +24,6 @@
 227	~ message ['abc' is not a valid floating point value]
 1189	~ message [Expected selector or :root at line 1, col 1 (got "\xEF\xBB\xBF")]
 1235	~ message [Expected selector or :root at line 1, col 1 (got "\xE5\xBE\xAE")]
-1301	~ message [Cannot create file "<fx>/files\x5Cno-such-file.tycss". \xE7\xB3\xBB\xE7\xBB\x9F\xE6\x89\xBE\xE4\xB8\x8D\xE5\x88\xB0\xE6\x8C\x87\xE5\xAE\x9A\xE7\x9A\x84\xE6\x96\x87\xE4\xBB\xB6\xE3\x80\x82]
 1305	~ text [:root { --bad: "a\xEF\xBF\xBDb\xEF\xBF\xBDc\xEF\xBF\xBD\xEF\xBF\xBDd"; --accent: #336699; }\x0D\x0ATyButton { font-family: "x\xEF\xBF\xBDy"; color: #010203; }\x0D\x0A/* \xEF\xBF\xBD */\x0D\x0A]
 1309	~ style present=01000010000000000 k=0 bg=00000000 from=00000000 to=00000000 stops=[] ga=00000000 img=[] slice=0,0,0,0 rep=False mode=0 blur=0 glass=0 tint=00000000 under=False wsh=False tx=FF010203 bd=00000000 bw=0 bs=0 rs=0 br=0 corners=0,0,0,0 pad=0,0,0,0 font=["x\xEF\xBF\xBDy"] fs=0 fw=0 op=3F800000 sh=00000000 sb=0 so=0,0 oc=00000000 ow=0 oo=0
 1315	~ var accent [#3B82F6] label [] raw [\xE5\xBE\xAE \xE8\xBD\xAF \xE9\x9B\x85 \xE9\xBB\x91 bold]
@@ -32,12 +31,13 @@
 1325	~ style present=01000010000000000 k=0 bg=00000000 from=00000000 to=00000000 stops=[] ga=00000000 img=[] slice=0,0,0,0 rep=False mode=0 blur=0 glass=0 tint=00000000 under=False wsh=False tx=FF010203 bd=00000000 bw=0 bs=0 rs=0 br=0 corners=0,0,0,0 pad=0,0,0,0 font=["x\xEF\xBF\xBDy"] fs=0 fw=0 op=3F800000 sh=00000000 sb=0 so=0,0 oc=00000000 ow=0 oo=0
 1331	~ var accent [#3B82F6] label [] raw [\xE5\xBE\xAE \xE8\xBD\xAF \xE9\x9B\x85 \xE9\xBB\x91 bold]
 1333	~ style present=01000010000000000 k=0 bg=00000000 from=00000000 to=00000000 stops=[] ga=00000000 img=[] slice=0,0,0,0 rep=False mode=0 blur=0 glass=0 tint=00000000 under=False wsh=False tx=FF010203 bd=00000000 bw=0 bs=0 rs=0 br=0 corners=0,0,0,0 pad=0,0,0,0 font=[\xE5\xBE\xAE \xE8\xBD\xAF \xE9\x9B\x85 \xE9\xBB\x91] fs=0 fw=0 op=3F800000 sh=00000000 sb=0 so=0,0 oc=00000000 ow=0 oo=0
-1621	~ manifest loaded=True name=[a\xEF\xBF\xBDb] author=[\xE4\xBD\x9C\xE8\x80\x85\xE7\x94\xB2] version=[1.2] extends=[\xE5\x9F\xBA\xE7\xA1\x80] entry=[main.tycss] dual=True
-1624	~ read [theme.json] True [{"name": "a\xEF\xBF\xBDb", "author": "\xE4\xBD\x9C\xE8\x80\x85\xE7\x94\xB2", "version": "1.2", "extends": "\xE5\x9F\xBA\xE7\xA1\x80", "entry": "main.tycss", "dualMode": true}\x0D\x0A]
-2389	~ message [Cannot read the deflated data (zlib error -3).]
-2439	~ message [Cannot create file "<fx>/zips\x5Cno-such-archive.zip". \xE7\xB3\xBB\xE7\xBB\x9F\xE6\x89\xBE\xE4\xB8\x8D\xE5\x88\xB0\xE6\x8C\x87\xE5\xAE\x9A\xE7\x9A\x84\xE6\x96\x87\xE4\xBB\xB6\xE3\x80\x82]
-2443	~ manifest loaded=True name=[\xE6\xB5\x8B\xE8\xAF\x95\xE4\xB8\xBB\xE9\xA2\x98] author=[\xE4\xBD\x9C\xE8\x80\x85\xE7\x94\xB2] version=[1.2] extends=[\xE5\x9F\xBA\xE7\xA1\x80] entry=[x\xEF\xBF\xBD.tycss] dual=True
-2444	~ rootname [<fx>/zips\x5Cinvalid-utf8.zip!x\xEF\xBF\xBD.tycss] assets []
-2446	~ read [theme.json] True [{"name": "\xE6\xB5\x8B\xE8\xAF\x95\xE4\xB8\xBB\xE9\xA2\x98", "author": "\xE4\xBD\x9C\xE8\x80\x85\xE7\x94\xB2", "version": "1.2", "extends": "\xE5\x9F\xBA\xE7\xA1\x80", "entry": "x\xEF\xBF\xBD.tycss", "dualMode": true}\x0D\x0A]
-2448	~ read [theme.tycss] True [TyButton { font-family: "a\xEF\xBF\xBDb"; }\x0D\x0A]
-2500	~ message [add-on tycss "bad": add-on tycss that does not load was unregistered: "bad": Expected selector or :root at line 1587, col 1 (got "\xE4\xB8\xAD")]
+1363	~ manifest loaded=True name=[\xE6\xB5\x8B\xE8\xAF\x95] author=[] version=[] extends=[] entry=[theme.tycss] dual=False
+1366	~ manifest loaded=True name=[\xE6\xB5\x8B\xF0\x9F\x98\x80] author=[] version=[] extends=[] entry=[theme.tycss] dual=False
+1627	~ manifest loaded=True name=[a\xEF\xBF\xBDb] author=[\xE4\xBD\x9C\xE8\x80\x85\xE7\x94\xB2] version=[1.2] extends=[\xE5\x9F\xBA\xE7\xA1\x80] entry=[main.tycss] dual=True
+1630	~ read [theme.json] True [{"name": "a\xEF\xBF\xBDb", "author": "\xE4\xBD\x9C\xE8\x80\x85\xE7\x94\xB2", "version": "1.2", "extends": "\xE5\x9F\xBA\xE7\xA1\x80", "entry": "main.tycss", "dualMode": true}\x0D\x0A]
+2395	~ message [Cannot read the deflated data (zlib error -3).]
+2449	~ manifest loaded=True name=[\xE6\xB5\x8B\xE8\xAF\x95\xE4\xB8\xBB\xE9\xA2\x98] author=[\xE4\xBD\x9C\xE8\x80\x85\xE7\x94\xB2] version=[1.2] extends=[\xE5\x9F\xBA\xE7\xA1\x80] entry=[x\xEF\xBF\xBD.tycss] dual=True
+2450	~ rootname [<fx>/zips\x5Cinvalid-utf8.zip!x\xEF\xBF\xBD.tycss] assets []
+2452	~ read [theme.json] True [{"name": "\xE6\xB5\x8B\xE8\xAF\x95\xE4\xB8\xBB\xE9\xA2\x98", "author": "\xE4\xBD\x9C\xE8\x80\x85\xE7\x94\xB2", "version": "1.2", "extends": "\xE5\x9F\xBA\xE7\xA1\x80", "entry": "x\xEF\xBF\xBD.tycss", "dualMode": true}\x0D\x0A]
+2454	~ read [theme.tycss] True [TyButton { font-family: "a\xEF\xBF\xBDb"; }\x0D\x0A]
+2506	~ message [add-on tycss "bad": add-on tycss that does not load was unregistered: "bad": Expected selector or :root at line 1587, col 1 (got "\xE4\xB8\xAD")]

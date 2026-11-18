@@ -1,10 +1,23 @@
-{ A stand-in for Free Pascal's paszlib zipper unit, for Delphi: the reading part that TyControls' theme bundles
-  (tyControls.ThemeBundle) use, under FPC's names. Compiled by Delphi only: Lazarus builds with FPC's own unit.
-  New code of the TyAdvanceChart project, not a port of FPC's zipper.pp. It reads the ZIP format itself, with
-  System.ZLib for inflate, because a theme must load or fail as it does under Lazarus and System.Zip decides
-  otherwise (it refuses a damaged local header signature, checks the CRC of stored entries, accepts an empty
-  archive, decodes names by their flag). delphi/tests/tyadvchart_core.dpr compares the two on
-  delphi/tests/core-fixtures.
+{
+    $Id: header,v 1.3 2013/05/26 06:33:45 michael Exp $
+    This file is part of the Free Component Library (FCL)
+    Copyright (c) 1999-2014 by the Free Pascal development team
+
+    See the file COPYING.FPC, included in this distribution,
+    for details about the copyright.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+
+ **********************************************************************}
+{ Ported/adapted for Delphi by the TyAdvanceChart project in November 2026 from Free Pascal 3.2.2,
+  packages/paszlib/src/zipper.pp: the reading part that TyControls' theme bundles (tyControls.ThemeBundle)
+  use, under FPC's names, following the order in which FPC reads an archive. Compiled by Delphi only: Lazarus
+  builds with FPC's own unit. It does not use System.Zip, because a theme must load or fail as it does under
+  Lazarus and System.Zip decides otherwise (it refuses a damaged local header signature, checks the CRC of
+  stored entries, accepts an empty archive, decodes names by their flag); inflate is System.ZLib's.
+  delphi/tests/tyadvchart_core.dpr compares the two on delphi/tests/core-fixtures.
 
   What it does, as FPC's TUnZipper does:
   - Examine opens the archive named by FileName, reads its directory and closes it again. UnZipAllFiles

@@ -16,7 +16,10 @@
     strings hold those bytes already; under Delphi a UTF-16 string is encoded here, an unpaired surrogate
     as the three bytes it would take;
   - the fixture folder is written <fx>/, so that no line depends on where the repository is;
-  - an exception prints 'raises <class name>' and, on an informational line, its message;
+  - no line depends on the machine's language either: FixFormatSettings sets what the routines read from the
+    format settings, and text that comes from the operating system is not printed;
+  - an exception prints 'raises <class name>' and, on an informational line, its message; for EFOpenError
+    only the file's name, because the rest of that message is the operating system's;
   - an informational line starts with '~ ';
   - the last line is CORE TRANSCRIPT END.
 
@@ -233,10 +236,29 @@ begin
   GInfo := was;
 end;
 
+{ The text between the first two double quotes of S, '' when there are none. }
+function QuotedPart(const S: string): string;
+var
+  first, last: Integer;
+begin
+  Result := '';
+  first := Pos('"', S);
+  if first = 0 then
+    Exit;
+  last := first + 1;
+  while (last <= Length(S)) and (S[last] <> '"') do
+    Inc(last);
+  if last <= Length(S) then
+    Result := Copy(S, first + 1, last - first - 1);
+end;
+
 procedure Raised(E: Exception);
 begin
   Line('raises ' + E.ClassName);
-  Info('message [' + E.Message + ']');
+  if E is EFOpenError then
+    Info('message file [' + QuotedPart(E.Message) + ']')
+  else
+    Info('message [' + E.Message + ']');
 end;
 
 procedure BeginSection(const AName: string);
@@ -251,6 +273,39 @@ begin
   Inc(GCase);
   GInfo := False;
   Writeln('== ' + GSection + ' ' + IntToStr(GCase));
+end;
+
+{ Sets everything the format settings hold to values of this program's own: number formatting and the date
+  names below read them, and the machine's would otherwise show in the transcript. }
+procedure FixFormatSettings;
+var
+  i: Integer;
+begin
+  FormatSettings.DecimalSeparator := '.';
+  FormatSettings.ThousandSeparator := ',';
+  FormatSettings.DateSeparator := '/';
+  FormatSettings.TimeSeparator := ':';
+  FormatSettings.ListSeparator := ',';
+  FormatSettings.CurrencyString := '$';
+  FormatSettings.CurrencyFormat := 0;
+  FormatSettings.NegCurrFormat := 0;
+  FormatSettings.CurrencyDecimals := 2;
+  FormatSettings.ShortDateFormat := 'yyyy/m/d';
+  FormatSettings.LongDateFormat := 'yyyy/m/d';
+  FormatSettings.ShortTimeFormat := 'h:nn';
+  FormatSettings.LongTimeFormat := 'h:nn:ss';
+  FormatSettings.TimeAMString := 'AM';
+  FormatSettings.TimePMString := 'PM';
+  for i := 1 to 12 do
+  begin
+    FormatSettings.LongMonthNames[i] := 'LongMonth' + I2S(i);
+    FormatSettings.ShortMonthNames[i] := 'Mon' + I2S(i);
+  end;
+  for i := 1 to 7 do
+  begin
+    FormatSettings.LongDayNames[i] := 'LongDay' + I2S(i);
+    FormatSettings.ShortDayNames[i] := 'Day' + I2S(i);
+  end;
 end;
 
 { ---- 1. the lexer --------------------------------------------------------------------------------- }
@@ -774,6 +829,20 @@ procedure SectionManifests;
     ManifestLine(TyParseThemeManifest(AJson, 'hint'));
   end;
 
+  { A known class, and the only reason a theme's value is informational here: FPC 3.2.2's JSON scanner damages
+    these escapes (a second escape loses bytes, a surrogate pair after one escape is dropped), and the port
+    in delphi/fcl does not copy that defect (see delphi/README.md and group 7b of
+    tyadvchart_fcl.jsonstr.inc). The input is compared. The manifest line, the theme's name in it, is
+    informational and pinned per compiler, so a change on either side still fails. }
+  procedure ParseKnownFpcDefect(const AJson: string);
+  begin
+    NextCase;
+    Line('json [' + AJson + ']');
+    GInfo := True;
+    ManifestLine(TyParseThemeManifest(AJson, 'hint'));
+    GInfo := False;
+  end;
+
 var
   zh: string;
 begin
@@ -788,6 +857,8 @@ begin
   Parse('   ');
   Parse('');
   Parse(U([$FEFF]) + '{"name": "x"}');
+  ParseKnownFpcDefect('{"name": "\u6d4b\u8bd5"}');
+  ParseKnownFpcDefect('{"name": "\u6d4b\ud83d\ude00"}');
 end;
 
 procedure SectionBundles;
@@ -944,12 +1015,12 @@ begin
   s := '';
   for i := 1 to 12 do
     s := s + fs.LongMonthNames[i] + '/' + fs.ShortMonthNames[i] + ' ';
-  Info('months ' + Trim(s));
+  Line('months ' + Trim(s));
   s := '';
   for i := 1 to 7 do
     s := s + fs.LongDayNames[i] + '/' + fs.ShortDayNames[i] + ' ';
-  Info('days ' + Trim(s));
-  Info('separators [' + fs.DecimalSeparator + '] [' + fs.ThousandSeparator + '] [' + fs.DateSeparator + ']');
+  Line('days ' + Trim(s));
+  Line('separators [' + fs.DecimalSeparator + '] [' + fs.ThousandSeparator + '] [' + fs.DateSeparator + ']');
   TyDateTimeNameSource := dnAuto;
 end;
 
@@ -971,6 +1042,7 @@ begin
   { the theme "system" reads the operating system's accent colour: no line may depend on the machine }
   TySystemAccentHook := FixedAccent;
   TySystemModeHook := FixedMode;
+  FixFormatSettings;
   SectionLexer;
   SectionValues;
   SectionThemes;
