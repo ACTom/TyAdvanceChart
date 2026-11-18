@@ -53,6 +53,12 @@ themselves after probing their surroundings (does WSL answer, did a window get t
 and a probe can come out differently from one run to the next. A suite settled that way is printed
 as "flaky: <tree> <program> <suite>".
 
+On the overlay tree run also builds delphi/tests/tyadvchart_core (the program, its project and the
+folder core-fixtures are snapshotted like the copy, and built in a folder of the tree) and runs it on the
+fixtures: that is FPC's transcript of what the copied units do. It must equal
+delphi/tests/expected/core.txt line by line, the '~ ' lines too. With --write it is not held against that
+file; run says how many lines differ from it, and writes it after CORE CHECK OK.
+
 The pristine tree does not contain the copy, so a failure there says nothing about it. A pristine
 suite that still fails gets two more runs alone and passes if one of them passes. If it fails those
 too, run stops before the overlay tree, caches and writes nothing, and ends with
@@ -61,7 +67,8 @@ CORE CHECK FAILED (pristine tree only: N suites, run again).
 Both trees must have the same suites with the same four counts, no errors or failures, and as many
 tests run as the program lists. The copy must still equal the snapshot at the end. run ends with
 CORE CHECK OK (exit code 0), followed by "(N flaky on overlay only)" when N is not 0, or with
-CORE CHECK FAILED (exit code 1). --write then rewrites CHECKSUMS and CONDITIONALS from the snapshot,
+CORE CHECK FAILED (exit code 1). --write then rewrites CHECKSUMS and CONDITIONALS from the snapshot and
+delphi/tests/expected/core.txt from the transcript,
 only after CORE CHECK OK. It may keep or lower the recorded number of conditional directives, never
 raise it: more directives than CONDITIONALS records stop run at the start, and raising the number is
 a deliberate edit of that file by hand. A unit that breaks verify's rule about tyControls.Compiler.inc
@@ -187,6 +194,17 @@ CHART_TEST_INPUTS = (
 WORK_MARKER = ".core-copy-check-work"
 WORK_LOCK = ".core-copy-check.lock"
 SNAPSHOT_FOLDER = "snapshot"
+TESTS_DIR = os.path.join(ROOT, "delphi", "tests")
+# The transcript of the copied units: its program, the folder it reads, and FPC's answer.
+TRANSCRIPT_PROGRAM = "tyadvchart_core"
+TRANSCRIPT_SOURCES = (TRANSCRIPT_PROGRAM + ".dpr", TRANSCRIPT_PROGRAM + ".lpi")
+TRANSCRIPT_FIXTURES = "core-fixtures"
+TRANSCRIPT_EXPECTED = os.path.join(TESTS_DIR, "expected", "core.txt")
+TRANSCRIPT_END = "CORE TRANSCRIPT END"
+TRANSCRIPT_SNAPSHOT_FOLDER = "snapshot-transcript"
+TRANSCRIPT_FOLDER = "transcript"
+TRANSCRIPT_TIMEOUT = 5 * 60
+MAX_TRANSCRIPT_DIFFS = 10
 DEFAULT_LAZBUILD = r"C:\lazarus\lazbuild.exe"
 DEFAULT_JOBS = 10
 # Runs alone a pristine suite gets after its first run alone has failed too.
@@ -495,8 +513,9 @@ def replace_files(contents):
                 os.remove(partial)
 
 
-def write_list_files(snapshot, core):
-    """Writes core's CHECKSUMS and CONDITIONALS from the snapshot; returns the conditional count."""
+def write_list_files(snapshot, core, transcript):
+    """Writes core's CHECKSUMS and CONDITIONALS from the snapshot and core.txt from the transcript's lines;
+    returns the conditional count."""
     sites = conditional_sites(snapshot)
     problems = check_conditional_limit(snapshot, sites)
     if problems:
@@ -504,7 +523,8 @@ def write_list_files(snapshot, core):
         raise CheckFailed("\n".join(problems))
     lines = ["%s %s\n" % (checksum(os.path.join(snapshot, rel)), rel) for rel in copied_files(snapshot)]
     replace_files({os.path.join(core, "CHECKSUMS"): "".join(lines),
-                   os.path.join(core, "CONDITIONALS"): "%d\n" % len(sites)})
+                   os.path.join(core, "CONDITIONALS"): "%d\n" % len(sites),
+                   TRANSCRIPT_EXPECTED: "".join(line + "\n" for line in transcript)})
     return len(sites)
 
 
@@ -803,6 +823,12 @@ def snapshot_copy(args):
     """Copies the copy into the work folder and checks the result; only the snapshot is used from here on."""
     remove_work_child(args.work, args.snapshot)
     shutil.copytree(args.core, args.snapshot)
+    remove_work_child(args.work, args.transcript_snapshot)
+    os.makedirs(args.transcript_snapshot)
+    for name in TRANSCRIPT_SOURCES:
+        shutil.copyfile(os.path.join(TESTS_DIR, name), os.path.join(args.transcript_snapshot, name))
+    shutil.copytree(os.path.join(TESTS_DIR, TRANSCRIPT_FIXTURES),
+                    os.path.join(args.transcript_snapshot, TRANSCRIPT_FIXTURES))
     sites = conditional_sites(args.snapshot)
     problems = (check_baseline(args.snapshot) + check_units(args.snapshot) + check_unit_settings(args.snapshot)
                 + check_conditional_limit(args.snapshot, sites) + check_projects())
@@ -821,10 +847,16 @@ def files_under(folder):
     return found
 
 
-def changed_since_snapshot(core, snapshot):
-    """The files, sorted, in which the copy no longer equals the snapshot, byte for byte."""
-    live = files_under(core)
-    kept = files_under(snapshot)
+def transcript_inputs(folder):
+    """{path relative to folder, with /: full path} of what the transcript is built from and reads."""
+    found = {name: os.path.join(folder, name) for name in TRANSCRIPT_SOURCES}
+    for rel, path in files_under(os.path.join(folder, TRANSCRIPT_FIXTURES)).items():
+        found[TRANSCRIPT_FIXTURES + "/" + rel] = path
+    return found
+
+
+def changed_files(live, kept):
+    """The sorted keys of two {name: path} whose files are not the same, byte for byte."""
     changed = []
     for rel in sorted(set(live) | set(kept)):
         if rel not in live or rel not in kept:
@@ -834,6 +866,11 @@ def changed_since_snapshot(core, snapshot):
             if a.read() != b.read():
                 changed.append(rel)
     return changed
+
+
+def changed_since_snapshot(core, snapshot):
+    """The files, sorted, in which the copy no longer equals the snapshot, byte for byte."""
+    return changed_files(files_under(core), files_under(snapshot))
 
 
 def export_commit(repo, commit, folder):
@@ -1184,6 +1221,52 @@ def compare_outcomes(pristine, overlay):
 
 
 # ---------------------------------------------------------------------------------------------
+# The transcript
+# ---------------------------------------------------------------------------------------------
+
+def run_transcript(args, tree, timings):
+    """Builds the transcript program from its snapshot against a tree that is built; returns its lines."""
+    folder = os.path.join(tree.root, TRANSCRIPT_FOLDER)
+    step = "lazbuild -B %s/%s.lpi" % (TRANSCRIPT_FOLDER, TRANSCRIPT_PROGRAM)
+    log_path = os.path.join(tree.logs, "transcript.log")
+    with stage(timings, "%s: core transcript" % tree.side):
+        os.makedirs(folder)
+        for name in TRANSCRIPT_SOURCES:
+            shutil.copyfile(os.path.join(args.transcript_snapshot, name), os.path.join(folder, name))
+        code = lazbuild(args, tree, ["-B", os.path.join(folder, TRANSCRIPT_PROGRAM + ".lpi")], log_path)
+        if code != 0:
+            raise build_failure(tree, step, code, log_path)
+        check_built_against_tree(tree, step, log_path)
+        exe = os.path.join(folder, TRANSCRIPT_PROGRAM + ".exe")
+        fixtures = os.path.join(args.transcript_snapshot, TRANSCRIPT_FIXTURES)
+        try:
+            done = subprocess.run([exe, fixtures], cwd=folder, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                  stderr=subprocess.STDOUT, timeout=TRANSCRIPT_TIMEOUT, creationflags=NO_WINDOW)
+        except subprocess.TimeoutExpired:
+            raise CheckFailed("%s: timed out after %d s" % (exe, TRANSCRIPT_TIMEOUT))
+    lines = done.stdout.decode("latin-1").replace("\r\n", "\n").split("\n")
+    if lines[-1] == "":
+        lines.pop()
+    if done.returncode != 0 or not lines or lines[-1] != TRANSCRIPT_END:
+        raise CheckFailed("%s: exit code %d, last lines: %s" % (exe, done.returncode, " | ".join(lines[-5:])))
+    return lines
+
+
+def transcript_differences(lines):
+    """(how many lines differ from core.txt, what to print about the first of them)."""
+    expected = list_lines(TRANSCRIPT_EXPECTED)
+    if expected is None:
+        return 1, ["delphi/tests/expected/core.txt: missing (write it with run --write)"]
+    differing = [number for number, (got, want) in enumerate(zip(lines, expected), 1) if got != want]
+    count = len(differing) + abs(len(lines) - len(expected))
+    notes = ["core transcript line %d: core.txt has [%s], FPC gave [%s]" % (
+        number, expected[number - 1][:200], lines[number - 1][:200]) for number in differing[:MAX_TRANSCRIPT_DIFFS]]
+    if len(lines) != len(expected):
+        notes.append("core transcript: %d lines, core.txt has %d" % (len(lines), len(expected)))
+    return count, notes
+
+
+# ---------------------------------------------------------------------------------------------
 # The pristine results' cache
 # ---------------------------------------------------------------------------------------------
 
@@ -1268,6 +1351,7 @@ def prepare_run(args):
     print("TyControls repository: %s" % args.ty_repo)
     print("work folder: %s" % args.work)
     args.snapshot = os.path.join(args.work, SNAPSHOT_FOLDER)
+    args.transcript_snapshot = os.path.join(args.work, TRANSCRIPT_SNAPSHOT_FOLDER)
     check_work_folder(args.work, args.ty_repo, args.core)
     if args.jobs < 1:
         raise CheckFailed("--jobs must be at least 1")
@@ -1288,7 +1372,7 @@ def prepare_run(args):
 def run_check(args, timings):
     """Steps 1 to 7 of run, on a snapshot of the copy.
 
-    Returns (the problems, how many suites were flaky on the overlay tree only)."""
+    Returns (the problems, how many suites were flaky on the overlay tree only, the transcript's lines)."""
     snapshot_copy(args)
     baseline = read_baseline(args.snapshot)
     head = git(ROOT, "rev-parse", "HEAD").decode("ascii").strip()
@@ -1303,17 +1387,27 @@ def run_check(args, timings):
         if not outcome_failed(pristine):
             save_cache(cache, head, pristine)
     overlay = run_tree(args, "overlay", baseline, head, timings, pristine)
+    transcript = run_transcript(args, Tree(args.work, "overlay"), timings)
     print_outcome("pristine", pristine, " (cached)" if cached else "")
     print_outcome("overlay", overlay)
     problems = compare_outcomes(pristine, overlay)
     if problems:
         print("the output of every suite is under %s" % os.path.join(args.work, "<tree>", "results"))
+    differing, notes = transcript_differences(transcript)
+    print("core transcript: %d lines, %d differ from delphi/tests/expected/core.txt" % (len(transcript), differing))
+    if args.write:
+        for note in notes:
+            print("(--write replaces this) " + note)
+    else:
+        problems.extend(notes)
     problems.extend("%s: changed during the run, so it is not what was built and tested" % rel
                     for rel in changed_since_snapshot(args.core, args.snapshot))
+    problems.extend("delphi/tests/%s: changed during the run, so it is not what was built and run" % rel
+                    for rel in changed_files(transcript_inputs(TESTS_DIR), transcript_inputs(args.transcript_snapshot)))
     for problem in problems:
         print(problem)
     print(diff_total(copy_changes(args.snapshot, args.ty_repo)))
-    return problems, flaky_on_overlay_only(pristine, overlay)
+    return problems, flaky_on_overlay_only(pristine, overlay), transcript
 
 
 def command_verify(args):
@@ -1353,10 +1447,11 @@ def command_run(args):
     try:
         prepare_run(args)
         with work_lock(args.work):
-            problems, flaky_only = run_check(args, timings)
+            problems, flaky_only, transcript = run_check(args, timings)
             if args.write and not problems:
-                count = write_list_files(args.snapshot, args.core)
-                print("wrote CHECKSUMS and CONDITIONALS (%d conditional directives)" % count)
+                count = write_list_files(args.snapshot, args.core, transcript)
+                print("wrote CHECKSUMS and CONDITIONALS (%d conditional directives) and "
+                      "delphi/tests/expected/core.txt (%d lines)" % (count, len(transcript)))
     except PristineFailed as failure:
         print(failure)
         problems = [str(failure)]
@@ -1400,7 +1495,8 @@ def main():
     run.add_argument("--bgrabitmap", help="bgrabitmappack.lpk (default: the online package manager's)")
     run.add_argument("--jobs", type=int, default=DEFAULT_JOBS, help="test processes at a time (default: %(default)s)")
     run.add_argument("--no-cache", action="store_true", help="run the pristine tree even if its results are cached")
-    run.add_argument("--write", action="store_true", help="after CORE CHECK OK rewrite CHECKSUMS and CONDITIONALS")
+    run.add_argument("--write", action="store_true",
+                     help="after CORE CHECK OK rewrite CHECKSUMS, CONDITIONALS and delphi/tests/expected/core.txt")
     run.set_defaults(handler=command_run)
     args = parser.parse_args()
     return args.handler(args)

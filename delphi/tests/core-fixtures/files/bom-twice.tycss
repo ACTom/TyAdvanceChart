@@ -1,0 +1,15 @@
+﻿﻿/* 主题文件 */
+:root {
+  --accent: #336699;
+  --gap: 6px;
+  --ratio: 0.25;
+  --label: "中文标签😀";
+}
+TyButton {
+  background: var(--accent);
+  color: #ffffff;
+  padding: var(--gap);
+  font-family: "微软雅黑";
+  font-size: 13px;
+  opacity: 0.5;
+}

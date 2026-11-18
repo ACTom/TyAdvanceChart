@@ -1,0 +1,2 @@
+@import "../lf.tycss";
+TyButton { font-size: 20px; }

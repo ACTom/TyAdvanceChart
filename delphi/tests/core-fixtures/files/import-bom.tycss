@@ -1,0 +1,2 @@
+@import "bom.tycss";
+TyButton { color: #010203; }

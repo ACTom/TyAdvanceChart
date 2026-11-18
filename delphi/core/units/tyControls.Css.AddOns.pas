@@ -124,7 +124,7 @@ end;
 
 function IsWordCh(C: Char): Boolean;
 begin
-  Result := (C in ['A'..'Z', 'a'..'z', '0'..'9', '_']) or (C >= #128);
+  Result := (C in ['A'..'Z', 'a'..'z', '0'..'9', '_']) or (Ord(C) >= 128);
 end;
 
 function IsSpaceCh(C: Char): Boolean;

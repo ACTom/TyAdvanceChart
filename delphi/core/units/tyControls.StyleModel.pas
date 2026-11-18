@@ -1952,7 +1952,7 @@ begin
 
     sl := TStringList.Create;
     try
-      sl.LoadFromFile(resolved);
+      TyLoadTextFile(sl, resolved);
       parser := TTyCssParser.Create(sl.Text);
       try
         childSheet := parser.Parse;
@@ -2141,7 +2141,7 @@ var sl: TStringList;
 begin
   sl := TStringList.Create;
   try
-    sl.LoadFromFile(AFileName);
+    TyLoadTextFile(sl, AFileName);
     // Resolve url() assets relative to the theme file's folder while parsing.
     GThemeBaseDir := ExtractFilePath(ExpandFileName(AFileName));
     try

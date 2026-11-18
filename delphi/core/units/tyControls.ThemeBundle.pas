@@ -28,7 +28,7 @@ unit tyControls.ThemeBundle;
   (name = folder/zip basename, entry = theme.tycss). }
 interface
 uses
-  Classes, SysUtils, fpjson, jsonparser, zipper;
+  Classes, SysUtils, fpjson, jsonparser, zipper, tyControls.RtlCompat;
 
 const
   cTyDefaultThemeEntry = 'theme.tycss';   // root stylesheet name when manifest omits 'entry'
@@ -170,7 +170,7 @@ begin
   begin
     sl := TStringList.Create;
     try
-      sl.LoadFromFile(jsonPath);
+      TyLoadTextFile(sl, jsonPath);
       jsonTxt := sl.Text;
     finally
       sl.Free;
@@ -200,7 +200,7 @@ begin
     Exit;
   sl := TStringList.Create;
   try
-    sl.LoadFromFile(p);
+    TyLoadTextFile(sl, p);
     Result := sl.Text;
   finally
     sl.Free;
@@ -218,7 +218,7 @@ begin
     Exit(False);
   sl := TStringList.Create;
   try
-    sl.LoadFromFile(p);
+    TyLoadTextFile(sl, p);
     S := sl.Text;
   finally
     sl.Free;
@@ -281,7 +281,7 @@ begin
   jsonStm := FindEntry('theme.json');
   if jsonStm <> nil then
   begin
-    SetString(jsonTxt, PChar(jsonStm.Memory), jsonStm.Size);
+    jsonTxt := TyTextOfBuffer(jsonStm.Memory, jsonStm.Size);
   end;
   FManifest := TyParseThemeManifest(jsonTxt,
     ChangeFileExt(ExtractFileName(FZipPath), ''));
@@ -349,7 +349,7 @@ begin
   sl := TStringList.Create;
   try
     AStm.Position := 0;
-    sl.LoadFromStream(AStm);
+    TyLoadTextStream(sl, AStm);
     Result := sl.Text;
   finally
     sl.Free;

@@ -1,0 +1,3 @@
+:root { --bad: "aÿbå›cÀ¯d"; --accent: #336699; }
+TyButton { font-family: "xþy"; color: #010203; }
+/* õ */

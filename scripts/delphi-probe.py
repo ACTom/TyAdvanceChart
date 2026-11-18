@@ -5,6 +5,7 @@
     python scripts/delphi-probe.py [--bin <Delphi bin directory>] [--verbose]
                                    [--all] [--standins DIR] [--values]
     python scripts/delphi-probe.py --fcl [--write-expected] [--fpc PATH] [--bin <Delphi bin directory>]
+    python scripts/delphi-probe.py --core [--write-expected] [--bin <Delphi bin directory>]
 
 Windows only: it runs dcc32.exe and dcc64.exe from a Delphi installation. Nothing is written
 into the repository; the compiled units go to a temporary directory that is removed at the end.
@@ -42,10 +43,16 @@ looks for an include next to the source file before it looks on the include path
                  and so does one there that no longer differs or now differs otherwise). Prints one line
                  per compiler, and the first 10 differences of a compiler that fails; compiles no chart
                  unit on its own and prints no unit summary.
+--core           builds delphi/tests/tyadvchart_core.dpr with dcc32 and dcc64, runs each on
+                 delphi/tests/core-fixtures, and compares its output with delphi/tests/expected/core.txt, FPC's
+                 transcript, which scripts/core-copy-check.py run writes and checks. The rules are those of
+                 --fcl: as many lines, every line that does not start with '~ ' equal, and the '~ ' lines that
+                 differ exactly the ones pinned in core.dcc32.txt and core.dcc64.txt.
 --write-expected with --fcl: builds and runs the program with all three compilers; when every compared
                  line of dcc32 and dcc64 equals FPC's, writes FPC's output to delphi/tests/expected/fcl.txt
                  and each dcc's differing informational lines to fcl.dcc32.txt and fcl.dcc64.txt; else
-                 prints the differences and writes nothing.
+                 prints the differences and writes nothing. With --core: the same for core.dcc32.txt and
+                 core.dcc64.txt; core.txt itself is not written here.
 --fpc PATH       FPC's command-line compiler for --fcl (default: DEFAULT_FPC, FPC 3.2.2 of the
                  Lazarus installation).
 Every dcc call and every run of the values program has a timeout (TIMEOUT seconds); a timeout is an error.
@@ -92,6 +99,11 @@ FCL_DPR = os.path.join(ROOT, 'delphi', 'tests', 'tyadvchart_fcl.dpr')
 FCL_EXPECTED = os.path.join(ROOT, 'delphi', 'tests', 'expected', 'fcl.txt')
 FCL_PINNED = os.path.join(ROOT, 'delphi', 'tests', 'expected', 'fcl.%s.txt')  # % the dcc compiler
 FCL_END = 'FCL TRANSCRIPT END'
+CORE_DPR = os.path.join(ROOT, 'delphi', 'tests', 'tyadvchart_core.dpr')
+CORE_FIXTURES = os.path.join(ROOT, 'delphi', 'tests', 'core-fixtures')
+CORE_EXPECTED = os.path.join(ROOT, 'delphi', 'tests', 'expected', 'core.txt')
+CORE_PINNED = os.path.join(ROOT, 'delphi', 'tests', 'expected', 'core.%s.txt')  # % the dcc compiler
+CORE_END = 'CORE TRANSCRIPT END'
 DEFAULT_FPC = r'C:\lazarus\fpc\3.2.2\bin\x86_64-win64\fpc.exe'
 TIMEOUT = 120
 
@@ -191,10 +203,11 @@ def run_values(exe, tmp):
     return []
 
 
-def run_program(exe, cwd):
+def run_program(exe, cwd, arguments=()):
     """Runs a built program; returns (exit code, output lines without their carriage returns), or (None, [why])."""
     try:
-        p = subprocess.run([exe], cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=TIMEOUT)
+        p = subprocess.run([exe] + list(arguments), cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                           timeout=TIMEOUT)
     except subprocess.TimeoutExpired:
         return None, ['timeout after %d seconds' % TIMEOUT]
     except OSError as e:
@@ -340,6 +353,71 @@ def main_fcl(args, exes, tmp):
     return errors
 
 
+def core_transcript(exe, tmp):
+    """Builds the core transcript program with a dcc compiler and runs it; returns (output lines, errors)."""
+    rc, out = run_dcc([exe] + dcc_args(tmp, None) + ['-B', CORE_DPR], os.path.dirname(CORE_DPR))
+    if rc != 0:
+        errs = [l.strip() for l in out if MSG_RE.search(l) and MSG_RE.search(l).group(1) in 'EF']
+        return None, ['transcript program does not compile: ' + (errs[0] if errs else ' | '.join(out[-3:]))]
+    rc, lines = run_program(os.path.join(tmp, 'tyadvchart_core.exe'), tmp, [CORE_FIXTURES])
+    if rc is None:
+        return None, ['transcript program: ' + lines[0]]
+    if rc != 0 or not lines or lines[-1] != CORE_END:
+        return None, ['transcript program: exit code %d, last lines: %s' % (rc, ' | '.join(lines[-5:]))]
+    return lines, []
+
+
+def main_core(args, exes, tmp):
+    """--core; returns the number of errors."""
+    for path in [CORE_EXPECTED] + ([] if args.write_expected else [CORE_PINNED % c for c in COMPILERS]):
+        if not os.path.isfile(path):
+            print('no expected transcript: ' + path)
+            return 1
+    expected = read_lines(CORE_EXPECTED)
+    errors = 0
+    written = {}
+    for c in COMPILERS:
+        d = os.path.join(tmp, 'core-' + c)
+        os.mkdir(d)
+        lines, errs = core_transcript(exes[c], d)
+        if errs:
+            errors += len(errs)
+            print('%-9s %-6s errors %d' % ('core', c, len(errs)))
+            for e in errs:
+                print('    ' + e)
+            continue
+        diffs, info = compare_transcript(c, lines, expected)
+        if diffs:
+            errors += 1
+            print('%-9s %-6s TRANSCRIPT DIFFERS (%d differences)' % ('core', c, len(diffs)))
+            for dline in diffs[:10]:
+                print('    ' + dline[:400])
+            continue
+        if args.write_expected:
+            written[c] = info
+            print('%-9s %-6s compared lines OK (%d lines, %d informational lines differ)'
+                  % ('core', c, len(lines), len(info)))
+            continue
+        diffs = compare_pinned(info, read_lines(CORE_PINNED % c))
+        if diffs:
+            errors += 1
+            print('%-9s %-6s PINNED LINES DIFFER (%d differences from %s)'
+                  % ('core', c, len(diffs), os.path.relpath(CORE_PINNED % c, ROOT)))
+            for dline in diffs[:10]:
+                print('    ' + dline[:400])
+        else:
+            print('%-9s %-6s TRANSCRIPT OK (%d lines, %d informational lines differ, pinned)'
+                  % ('core', c, len(lines), len(info)))
+    if args.write_expected:
+        if errors:
+            print('nothing written')
+            return errors
+        for c in COMPILERS:
+            write_lines(CORE_PINNED % c, written[c])
+            print('%-9s %-6s wrote %s (%d lines)' % ('core', c, os.path.relpath(CORE_PINNED % c, ROOT), len(written[c])))
+    return errors
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--bin', default=DEFAULT_BIN, help='Delphi bin directory (default: %(default)s)')
@@ -350,15 +428,21 @@ def main():
     ap.add_argument('--fcl', action='store_true',
                     help='build and run delphi/tests/tyadvchart_fcl.dpr with FPC, dcc32 and dcc64; '
                          'compare with delphi/tests/expected/fcl.txt')
+    ap.add_argument('--core', action='store_true',
+                    help='build and run delphi/tests/tyadvchart_core.dpr with dcc32 and dcc64; '
+                         'compare with delphi/tests/expected/core.txt')
     ap.add_argument('--write-expected', action='store_true',
                     help="with --fcl: write FPC's output to delphi/tests/expected/fcl.txt and the informational "
-                         "lines dcc32 and dcc64 print differently to fcl.dcc32.txt and fcl.dcc64.txt")
+                         "lines dcc32 and dcc64 print differently to fcl.dcc32.txt and fcl.dcc64.txt; with --core: "
+                         "write those lines to core.dcc32.txt and core.dcc64.txt")
     ap.add_argument('--fpc', default=DEFAULT_FPC, help="FPC's command-line compiler (default: %(default)s)")
     args = ap.parse_args()
-    if args.write_expected and not args.fcl:
-        ap.error('--write-expected needs --fcl')
-    if args.fcl and (args.all or args.values or args.standins):
-        ap.error('--fcl does not go with --all, --values or --standins')
+    if args.write_expected and not (args.fcl or args.core):
+        ap.error('--write-expected needs --fcl or --core')
+    if args.fcl and args.core:
+        ap.error('--fcl does not go with --core')
+    if (args.fcl or args.core) and (args.all or args.values or args.standins):
+        ap.error('--fcl and --core do not go with --all, --values or --standins')
     if args.standins and not os.path.isdir(args.standins):
         ap.error('--standins: no such folder: ' + args.standins)
     standins = os.path.abspath(args.standins) if args.standins else None
@@ -371,15 +455,15 @@ def main():
         print('Delphi compilers not found: ' + ', '.join(missing))
         print('Give the bin directory of a Delphi installation with --bin.')
         return 2
-    if args.fcl:
-        if not os.path.isfile(args.fpc):
-            print('FPC not found: ' + args.fpc)
-            print('Give its command-line compiler with --fpc.')
-            return 2
+    if args.fcl and not os.path.isfile(args.fpc):
+        print('FPC not found: ' + args.fpc)
+        print('Give its command-line compiler with --fpc.')
+        return 2
+    if args.fcl or args.core:
         exes['fpc'] = args.fpc
         tmp = tempfile.mkdtemp(prefix='delphi-probe-')
         try:
-            errors = main_fcl(args, exes, tmp)
+            errors = main_fcl(args, exes, tmp) if args.fcl else main_core(args, exes, tmp)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
         if errors:
