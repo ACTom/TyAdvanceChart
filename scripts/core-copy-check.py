@@ -44,9 +44,15 @@ tyadvancechart.lpk and tests/tyadvchart_tests.lpi, and runs both test programs o
 Each suite gives four counts: tests run, errors, failures, and ignored tests (an ignored test counts
 as run, so without the fourth a test that stopped running would not show). A suite that fails or
 errors runs once more alone and that second result counts. So does an overlay suite whose ignored
-count differs from the pristine tree's, and a pristine suite that ignores anything, because a test
-can ignore itself when it does not get the focus under load. A suite settled that way is printed as
-"flaky: <tree> <program> <suite>".
+count differs from the pristine tree's, and a pristine suite that ignores anything: some tests ignore
+themselves after probing their surroundings (does WSL answer, did a window get the keyboard focus),
+and a probe can come out differently from one run to the next. A suite settled that way is printed
+as "flaky: <tree> <program> <suite>".
+
+The pristine tree does not contain the copy, so a failure there says nothing about it. A pristine
+suite that still fails gets two more runs alone and passes if one of them passes. If it fails those
+too, run stops before the overlay tree, caches and writes nothing, and ends with
+CORE CHECK FAILED (pristine tree only: N suites, run again).
 
 Both trees must have the same suites with the same four counts, no errors or failures, and as many
 tests run as the program lists. The copy must still equal the snapshot at the end. run ends with
@@ -168,6 +174,8 @@ WORK_LOCK = ".core-copy-check.lock"
 SNAPSHOT_FOLDER = "snapshot"
 DEFAULT_LAZBUILD = r"C:\lazarus\lazbuild.exe"
 DEFAULT_JOBS = 10
+# Runs alone a pristine suite gets after its first run alone has failed too.
+PRISTINE_EXTRA_RUNS = 2
 SUITE_TIMEOUT = 15 * 60
 LIST_TIMEOUT = 5 * 60
 BUILD_TIMEOUT = 60 * 60
@@ -193,6 +201,14 @@ Change = collections.namedtuple("Change", "path is_new old_lines new_lines opera
 
 class CheckFailed(Exception):
     """A step cannot go on; the message says which tree and which step."""
+
+
+class PristineFailed(CheckFailed):
+    """The tree without the copy did not pass, so nothing can be said about the copy."""
+
+    def __init__(self, message, suites):
+        super().__init__(message)
+        self.suites = suites
 
 
 def normalized(path):
@@ -703,7 +719,10 @@ def work_lock(work):
     try:
         yield
     finally:
-        os.remove(path)
+        try:
+            os.remove(path)
+        except OSError as error:
+            print("warning: could not delete the lock %s (%s); delete it before the next run" % (path, error))
 
 
 def remove_work_child(work, child):
@@ -917,7 +936,7 @@ def parse_suite_output(data, exit_code):
     totals = SUITE_TOTALS.findall(data)
     if not totals:
         return suite_result(problem="no totals line, exit code %d" % exit_code)
-    result = suite_result(ignored=int(totals[-1]), **counts)
+    result = suite_result(ignored=int(totals[0]), **counts)
     if exit_code != 0 and not suite_failed(result):
         result["problem"] = "exit code %d after reporting no failure" % exit_code
     return result
@@ -948,15 +967,20 @@ def needs_second_run(suite, result, reference):
     return suite in reference and result["ignored"] != reference[suite]["ignored"]
 
 
-def settle(first, rerun, reference=None):
-    """Runs the suites that need it once more; the second result counts.
+def settle(first, rerun, reference=None, extra_runs=0):
+    """Runs the suites that need it once more; the last result counts.
 
-    first is {suite: result}, rerun(suite) gives a new result. Returns (the results, the sorted suites
-    that were wrong the first time and right the second)."""
+    first is {suite: result}, rerun(suite) gives a new result. A suite still failing is run up to
+    extra_runs more times, until it passes. Returns (the results, the sorted suites that were wrong
+    the first time and right in the end)."""
     final = dict(first)
     flaky = []
     for suite in sorted(name for name, result in first.items() if needs_second_run(name, result, reference)):
         again = rerun(suite)
+        for _attempt in range(extra_runs):
+            if not suite_failed(again):
+                break
+            again = rerun(suite)
         final[suite] = again
         wanted = reference[suite]["ignored"] if reference and suite in reference else again["ignored"]
         if (not suite_failed(again) and again["ignored"] == wanted
@@ -1017,8 +1041,16 @@ def test_program(args, tree, program, folder, exe_path, timings, reference=None)
     again = sum(1 for suite, result in first.items() if needs_second_run(suite, result, reference))
     if not again:
         return {"suites": first, "flaky": [], "listed": tests}
+    runs_alone = collections.Counter()
+
+    def run_alone(suite):
+        runs_alone[suite] += 1
+        number = runs_alone[suite]
+        return run_one(suite, ".rerun.txt" if number == 1 else ".rerun%d.txt" % number)
+
+    extra_runs = PRISTINE_EXTRA_RUNS if reference is None else 0
     with stage(timings, "%s: %s, %d suites again, one by one" % (tree.side, program, again)):
-        final, flaky = settle(first, lambda suite: run_one(suite, ".rerun.txt"), reference)
+        final, flaky = settle(first, run_alone, reference, extra_runs)
     return {"suites": final, "flaky": flaky, "listed": tests}
 
 
@@ -1046,6 +1078,20 @@ def print_outcome(side, outcome, note=""):
             + (note,)))
         for suite in outcome[program]["flaky"]:
             print("flaky: %s %s %s" % (side, program, suite))
+
+
+def stop_on_pristine_failure(pristine):
+    """A pristine suite that fails every run ends the check: the overlay could not pass any more."""
+    failed = [(program, suite, result) for program, _folder, _exe in PROGRAMS
+              for suite, result in sorted(pristine[program]["suites"].items()) if suite_failed(result)]
+    if not failed:
+        return
+    print_outcome("pristine", pristine)
+    lines = ["%s %s: still failing on the pristine tree after %d runs: %s" % (
+        program, suite, 2 + PRISTINE_EXTRA_RUNS, describe_result(result)) for program, suite, result in failed]
+    lines.append("The tree WITHOUT the copy failed, so the copy did not cause this, and nothing could be "
+                 "certified. The overlay tree was not built.")
+    raise PristineFailed("\n".join(lines), len(failed))
 
 
 def flaky_on_overlay_only(pristine, overlay):
@@ -1194,6 +1240,7 @@ def run_check(args, timings):
         print("pristine results from %s" % cache)
     else:
         pristine = run_tree(args, "pristine", baseline, head, timings)
+        stop_on_pristine_failure(pristine)
         if not outcome_failed(pristine):
             save_cache(cache, head, pristine)
     overlay = run_tree(args, "overlay", baseline, head, timings, pristine)
@@ -1243,6 +1290,7 @@ def command_run(args):
     timings = []
     start = time.monotonic()
     flaky_only = 0
+    failed_verdict = "CORE CHECK FAILED"
     try:
         prepare_run(args)
         with work_lock(args.work):
@@ -1250,6 +1298,10 @@ def command_run(args):
             if args.write and not problems:
                 count = write_list_files(args.snapshot, args.core)
                 print("wrote CHECKSUMS and CONDITIONALS (%d conditional directives)" % count)
+    except PristineFailed as failure:
+        print(failure)
+        problems = [str(failure)]
+        failed_verdict = "CORE CHECK FAILED (pristine tree only: %d suites, run again)" % failure.suites
     except (CheckFailed, OSError, tarfile.TarError, ElementTree.ParseError) as failure:
         print(failure)
         problems = [str(failure)]
@@ -1260,7 +1312,7 @@ def command_run(args):
         print("%7.0f s  %s" % (seconds, label))
     print("%7.0f s  in all" % (time.monotonic() - start))
     if problems:
-        print("CORE CHECK FAILED")
+        print(failed_verdict)
     elif flaky_only:
         print("CORE CHECK OK (%d flaky on overlay only)" % flaky_only)
     else:
