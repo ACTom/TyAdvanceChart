@@ -46,8 +46,9 @@ no errors or failures. run ends with CORE CHECK OK (exit code 0) or CORE CHECK F
 --write then rewrites CHECKSUMS and CONDITIONALS, and only after CORE CHECK OK.
 
 The pristine results are kept in <work>/cache/<baseline>-<digest>.json, the digest taken from the
-tree ids of source/, tests/ and tyadvancechart.lpk in HEAD, so a commit that only touches delphi/
-keeps them. --no-cache runs the pristine tree again. The overlay tree always runs.
+ids in HEAD of everything the chart's test runner is built from or reads (CHART_TEST_INPUTS), so a
+commit that only touches delphi/ keeps them. --no-cache runs the pristine tree again. The overlay
+tree always runs.
 
 --ty-repo defaults to ty-controls or TyControls next to this repository, --work to a folder in the
 system's temporary directory. The work folder must lie outside both repositories.
@@ -130,6 +131,22 @@ BUILD_STEPS = (
 PROGRAMS = (
     ("tycontrols", "tycore", "tests/tytests.exe"),
     ("chart", "chart", "tests/tyadvchart_tests.exe"),
+)
+# What the pristine results depend on, as paths in a commit. delphi/core is read by one suite too, and
+# is left out on purpose: that suite checks the copy against its own CHECKSUMS, whatever the copy says.
+CHART_TEST_INPUTS = (
+    # Compiled: the package, the test project and its search path, and the icons a test includes.
+    "source",
+    "tests",
+    CHART_PACKAGE,
+    "examples/advchart",
+    "designtime",
+    # Read by the tests while they run.
+    "tools/advchart",
+    "languages",
+    "themes",
+    "tyadvancechart_dt.lpk",
+    "THIRD-PARTY-NOTICES.md",
 )
 DEFAULT_LAZBUILD = r"C:\lazarus\lazbuild.exe"
 DEFAULT_JOBS = 10
@@ -881,11 +898,14 @@ def compare_outcomes(pristine, overlay):
 # The pristine results' cache
 # ---------------------------------------------------------------------------------------------
 
+def cache_digest(commit="HEAD"):
+    """Changes exactly when something in CHART_TEST_INPUTS changes."""
+    ids = git(ROOT, "rev-parse", *("%s:%s" % (commit, path) for path in CHART_TEST_INPUTS))
+    return hashlib.sha256(b" ".join(ids.split())).hexdigest()[:16]
+
+
 def cache_path(work, baseline):
-    """The cache file: what the chart's tests see of HEAD decides whether the results still hold."""
-    ids = git(ROOT, "rev-parse", "HEAD:source", "HEAD:tests", "HEAD:" + CHART_PACKAGE)
-    digest = hashlib.sha256(b" ".join(ids.split())).hexdigest()[:16]
-    return os.path.join(work, "cache", "%s-%s.json" % (baseline, digest))
+    return os.path.join(work, "cache", "%s-%s.json" % (baseline, cache_digest()))
 
 
 def load_cache(path):
