@@ -1,6 +1,6 @@
 unit tyControls.StrConsts;
 
-{$mode objfpc}{$H+}
+{$I tyControls.Compiler.inc}
 
 interface
 

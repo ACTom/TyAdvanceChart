@@ -1,6 +1,6 @@
 unit tyControls.Types;
 
-{$mode objfpc}{$H+}
+{$I tyControls.Compiler.inc}
 
 interface
 
@@ -368,7 +368,7 @@ begin
   if not (AFiler is TReader) then Exit;   // nothing is written
   if GRetiredSink = nil then GRetiredSink := TTyRetiredPropertySink.Create;
   for i := 0 to High(ANames) do
-    AFiler.DefineProperty(ANames[i], @GRetiredSink.Skip, nil, False);
+    AFiler.DefineProperty(ANames[i], GRetiredSink.Skip, nil, False);
 end;
 
 constructor TTyRetiredPaths.Create(AReader: TReader; AInstance: TPersistent;
@@ -383,7 +383,7 @@ begin
   for i := 0 to High(ANames) do
     FNames[i] := ANames[i];
   FOuter := AReader.OnPropertyNotFound;
-  AReader.OnPropertyNotFound := @PropertyNotFound;
+  AReader.OnPropertyNotFound := PropertyNotFound;
 end;
 
 destructor TTyRetiredPaths.Destroy;

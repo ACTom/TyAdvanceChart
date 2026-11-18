@@ -1,5 +1,5 @@
 unit tyControls.ThemeRegistry;
-{$mode objfpc}{$H+}
+{$I tyControls.Compiler.inc}
 { B — Named theme registry (theme-system v2, Phase 2).
 
   A process-global, case-insensitive name->source map so an application can switch
@@ -77,7 +77,7 @@ var
   i: Integer;
   m: TMethod;
 begin
-  if AHandler = nil then Exit;
+  if not Assigned(AHandler) then Exit;
   m := TMethod(AHandler);
   for i := 0 to High(GListeners) do
     if (GListeners[i].Code = m.Code) and (GListeners[i].Data = m.Data) then Exit;

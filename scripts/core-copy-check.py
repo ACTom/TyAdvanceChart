@@ -20,7 +20,9 @@ A checksum is FNV-1a 64 of the file's bytes after every CRLF became LF, so a che
 line ending gives the same value. It covers every file under units/ and lazarus/ except .gitkeep.
 
 verify needs no compiler. It checks the format of BASELINE; that units/ holds exactly the 20 units;
-that CHECKSUMS and the files agree one by one, with nothing extra on either side; that the number of
+that every unit has exactly one line {$I tyControls.Compiler.inc} and no {$mode, {$modeswitch or {$H+
+of its own (those belong to the include, whose Lazarus side is lazarus/tyControls.Compiler.inc); that
+CHECKSUMS and the files agree one by one, with nothing extra on either side; that the number of
 conditional directives equals CONDITIONALS; and that none of the Lazarus packages and projects in
 LAZARUS_PROJECTS names delphi/ or delphi\\ in any letter case. It prints every conditional directive
 it counts as file:line, then every problem, and ends with CORE COPY OK (exit code 0) or
@@ -60,7 +62,8 @@ CORE CHECK OK (exit code 0), followed by "(N flaky on overlay only)" when N is n
 CORE CHECK FAILED (exit code 1). --write then rewrites CHECKSUMS and CONDITIONALS from the snapshot,
 only after CORE CHECK OK. It may keep or lower the recorded number of conditional directives, never
 raise it: more directives than CONDITIONALS records stop run at the start, and raising the number is
-a deliberate edit of that file by hand.
+a deliberate edit of that file by hand. A unit that breaks verify's rule about tyControls.Compiler.inc
+stops run at the start too.
 
 The pristine results are kept in <work>/cache/<baseline>-<digest>.json, the digest taken from the
 ids in HEAD of everything the chart's test runner is built from or reads (CHART_TEST_INPUTS), so a
@@ -133,6 +136,11 @@ OS_SYMBOLS = frozenset((
 EXPRESSION_WORDS = frozenset((
     "DEFINED", "DECLARED", "NOT", "AND", "OR", "XOR", "DIV", "MOD", "SHL", "SHR",
 ))
+
+# Every copied unit takes its compiler settings from this include, on a line of its own.
+COMPILER_INCLUDE = "{$I tyControls.Compiler.inc}"
+# Directives that would set in a unit what only the include may set.
+INCLUDE_ONLY_DIRECTIVE = re.compile(r"(?:MODE|MODESWITCH)\b|H\+", re.IGNORECASE)
 
 SOURCE_TOKEN = re.compile(r"'|//|\{|\(\*")
 STRING_END = re.compile(r"['\r\n]")
@@ -316,13 +324,19 @@ def line_number(text, offset):
     return text.count("\n", 0, offset) + text.count("\r", 0, offset) + 1
 
 
+def obeyed_directives(text):
+    """{offset: text between the $ and the closing mark} of what either compiler would obey."""
+    by_offset = dict(directives(text, True))
+    by_offset.update(directives(text, False))
+    return by_offset
+
+
 def conditional_sites(core):
     """(path, line, directive) of every conditional directive that counts, in file and line order."""
     sites = []
     for rel in copied_files(core):
         text = normalized(os.path.join(core, rel)).decode("latin-1")
-        by_offset = dict(directives(text, True))
-        by_offset.update(directives(text, False))
+        by_offset = obeyed_directives(text)
         for offset in sorted(by_offset):
             body = by_offset[offset]
             if is_counted_conditional(body):
@@ -344,6 +358,31 @@ def check_units(core):
     actual = {rel for rel in copied_files(core) if rel.startswith("units/")}
     return (["%s: missing from units/" % rel for rel in sorted(expected - actual)]
             + ["%s: not one of the %d units" % (rel, len(UNITS)) for rel in sorted(actual - expected)])
+
+
+def line_at(text, offset):
+    """The line of text that holds offset, without its line end."""
+    start = max(text.rfind("\n", 0, offset), text.rfind("\r", 0, offset)) + 1
+    end = LINE_END.search(text, offset)
+    return text[start:end.start() if end else len(text)]
+
+
+def check_unit_settings(core):
+    """Each unit gets its compiler settings from the include, once, and sets none of them itself."""
+    problems = []
+    for rel in copied_files(core):
+        if not rel.startswith("units/"):
+            continue
+        text = normalized(os.path.join(core, rel)).decode("latin-1")
+        by_offset = obeyed_directives(text)
+        includes = sum(1 for offset in by_offset if line_at(text, offset).strip() == COMPILER_INCLUDE)
+        if includes != 1:
+            problems.append("%s: %d lines %s, expected exactly 1" % (rel, includes, COMPILER_INCLUDE))
+        for offset in sorted(by_offset):
+            if INCLUDE_ONLY_DIRECTIVE.match(by_offset[offset]):
+                problems.append("%s:%d: {$%s}: this belongs in tyControls.Compiler.inc" % (
+                    rel, line_number(text, offset), " ".join(by_offset[offset].split())))
+    return problems
 
 
 def check_checksums(core):
@@ -745,7 +784,7 @@ def snapshot_copy(args):
     remove_work_child(args.work, args.snapshot)
     shutil.copytree(args.core, args.snapshot)
     sites = conditional_sites(args.snapshot)
-    problems = (check_baseline(args.snapshot) + check_units(args.snapshot)
+    problems = (check_baseline(args.snapshot) + check_units(args.snapshot) + check_unit_settings(args.snapshot)
                 + check_conditional_limit(args.snapshot, sites) + check_projects())
     if problems:
         print_sites(sites)
@@ -1261,7 +1300,7 @@ def command_verify(args):
     core = args.core
     sites = conditional_sites(core)
     print_sites(sites)
-    problems = (check_baseline(core) + check_units(core) + check_checksums(core)
+    problems = (check_baseline(core) + check_units(core) + check_unit_settings(core) + check_checksums(core)
                 + check_conditionals(core, sites) + check_projects())
     for problem in problems:
         print(problem)

@@ -1,5 +1,5 @@
 unit tyControls.Controller;
-{$mode objfpc}{$H+}
+{$I tyControls.Compiler.inc}
 interface
 uses
   Classes, SysUtils, Controls, Forms, ExtCtrls,
@@ -222,7 +222,7 @@ begin
   FControls := TFPList.Create;
   FChangeListeners := TMethodList.Create;
   // Hear about themes registered AFTER we were handed a name (see ThemeRegistryChanged).
-  TyAddThemeRegistryListener(@ThemeRegistryChanged);
+  TyAddThemeRegistryListener(ThemeRegistryChanged);
   // One-time: derive a concrete fallback font from the real system font when a
   // GUI app first creates a controller and the theme provides no font-family.
   // Only a FALLBACK (still token-driven: a themed font-family always wins). The
@@ -251,7 +251,7 @@ end;
 
 destructor TTyCustomStyleController.Destroy;
 begin
-  TyRemoveThemeRegistryListener(@ThemeRegistryChanged);
+  TyRemoveThemeRegistryListener(ThemeRegistryChanged);
   FWatchTimer.Free;   // nil-safe; disarms the hot-reload watch
   FChangeListeners.Free;
   FControls.Free;
@@ -527,7 +527,7 @@ begin
       FWatchTimer := TTimer.Create(nil);
       FWatchTimer.Enabled := False;
       FWatchTimer.Interval := cTyHotReloadPollMs;
-      FWatchTimer.OnTimer := @HandleWatchTimer;
+      FWatchTimer.OnTimer := HandleWatchTimer;
     end;
     FWatchTimer.Enabled := True;
   end

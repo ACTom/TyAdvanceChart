@@ -20,7 +20,7 @@ unit tyControls.SystemTheme;
                that is wrong or stale is worse than admitting we do not know — see
                TySysColorsTrackDesktop (tyControls.PlatformWS) for the whole reasoning. }
 
-{$mode objfpc}{$H+}
+{$I tyControls.Compiler.inc}
 interface
 uses
   Classes, SysUtils, Graphics,

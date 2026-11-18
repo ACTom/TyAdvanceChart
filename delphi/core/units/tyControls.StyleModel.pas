@@ -1,5 +1,5 @@
 unit tyControls.StyleModel;
-{$mode objfpc}{$H+}
+{$I tyControls.Compiler.inc}
 interface
 uses
   Classes, SysUtils, Types,
@@ -2842,12 +2842,12 @@ begin
 end;
 
 initialization
-  TySystemAccentHook := @DefaultSystemAccentHook;
-  TySystemModeHook := @DefaultSystemModeHook;
-  TyAddAddOnCssListener(@ReseedLiveModels);
+  TySystemAccentHook := DefaultSystemAccentHook;
+  TySystemModeHook := DefaultSystemModeHook;
+  TyAddAddOnCssListener(ReseedLiveModels);
 
 finalization
-  TyRemoveAddOnCssListener(@ReseedLiveModels);
+  TyRemoveAddOnCssListener(ReseedLiveModels);
   FreeAndNil(GLiveModels);
   FreeAndNil(GTypeKeyParents);
 

@@ -1,5 +1,5 @@
 unit tyControls.Component;
-{$mode objfpc}{$H+}
+{$I tyControls.Compiler.inc}
 
 { Shared ancestor for the library's NON-VISUAL components (dialog wrappers, image
   lists, hint/popover managers, the native styler...).

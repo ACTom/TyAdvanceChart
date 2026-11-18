@@ -1,5 +1,5 @@
 unit tyControls.Css.Values;
-{$mode objfpc}{$H+}
+{$I tyControls.Compiler.inc}
 interface
 uses
   Classes, SysUtils, tyControls.Types, tyControls.StrConsts;

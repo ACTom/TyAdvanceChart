@@ -1,6 +1,6 @@
 unit tyControls.Css.Tokens;
 
-{$mode objfpc}{$H+}
+{$I tyControls.Compiler.inc}
 
 interface
 

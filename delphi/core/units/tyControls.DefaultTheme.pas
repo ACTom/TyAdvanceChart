@@ -6,7 +6,7 @@ unit tyControls.DefaultTheme;
   by hand; edit light.tycss and re-run the generator. Sync-tested byte-identical to
   light.tycss (test.defaulttheme). }
 
-{$mode objfpc}{$H+}
+{$I tyControls.Compiler.inc}
 
 interface
 

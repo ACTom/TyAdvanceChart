@@ -1,5 +1,5 @@
 unit tyControls.SubPixel;
-{$mode objfpc}{$H+}
+{$I tyControls.Compiler.inc}
 { Sub-pixel alignment for crisp thin strokes.
 
   THE PROBLEM. An antialiased 1 px line stroked at an integer coordinate is

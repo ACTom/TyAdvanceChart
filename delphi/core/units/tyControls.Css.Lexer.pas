@@ -1,6 +1,6 @@
 unit tyControls.Css.Lexer;
 
-{$mode objfpc}{$H+}
+{$I tyControls.Compiler.inc}
 
 interface
 

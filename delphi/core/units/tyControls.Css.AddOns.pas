@@ -1,5 +1,5 @@
 unit tyControls.Css.AddOns;
-{$mode objfpc}{$H+}
+{$I tyControls.Compiler.inc}
 
 { The registry an add-on package uses to hand the core its own tycss and its own vocabulary.
 
@@ -149,7 +149,7 @@ begin
   sl := TStringList.Create;
   try
     sl.AddStrings(AItems);
-    sl.CustomSort(@CompareBytes);
+    sl.CustomSort(CompareBytes);
     SetLength(Result, sl.Count);
     n := 0;
     for i := 0 to sl.Count - 1 do
@@ -449,7 +449,7 @@ var
   i, k: Integer;
 begin
   for i := 0 to High(GListeners) do
-    if GListeners[i] = AProc then
+    if @GListeners[i] = @AProc then
     begin
       for k := i to High(GListeners) - 1 do
         GListeners[k] := GListeners[k + 1];

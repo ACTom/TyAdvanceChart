@@ -1,5 +1,5 @@
 unit tyControls.FontUnits;
-{$mode objfpc}{$H+}
+{$I tyControls.Compiler.inc}
 { A FONT SIZE IN PIXELS, carried in the same Integer every text routine takes.
 
   A logical font size is points -- what a theme writes, and what TTyPainter

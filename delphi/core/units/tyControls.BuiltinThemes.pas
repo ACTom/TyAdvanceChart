@@ -1,5 +1,5 @@
 unit tyControls.BuiltinThemes;
-{$mode objfpc}{$H+}
+{$I tyControls.Compiler.inc}
 { Compiled-in built-in themes: the 'default' dual-mode base, the OS-accent 'system' theme, AND
   every structural skin (classic/xp/office/win11/…). All of them ship inside the binary — an app
   needs no themes/ folder to pick any of them by name (Controller.ThemeName := 'office').

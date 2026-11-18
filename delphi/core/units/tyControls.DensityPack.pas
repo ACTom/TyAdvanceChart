@@ -10,7 +10,7 @@ unit tyControls.DensityPack;
   高度 ×1.4、图标槽 ×1.25、大布局宽 ×1.2。真机观感需要人眼再调 ——
   这正是把不确定性集中到这一层的原因。 }
 
-{$mode objfpc}{$H+}
+{$I tyControls.Compiler.inc}
 
 interface
 

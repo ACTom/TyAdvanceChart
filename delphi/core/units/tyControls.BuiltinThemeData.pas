@@ -7,7 +7,7 @@ unit tyControls.BuiltinThemeData;
   themes/builtin/ FILES are a REFERENCE copy for users to base their own themes on -- they
   are NOT scanned at runtime. Sync-tested byte-identical to the files (test.builtinthemes). }
 
-{$mode objfpc}{$H+}
+{$I tyControls.Compiler.inc}
 
 interface
 

@@ -1,5 +1,5 @@
 unit tyControls.ThemeBundle;
-{$mode objfpc}{$H+}
+{$I tyControls.Compiler.inc}
 { C — Theme bundle sources (theme-system v2, Phase 2).
 
   Abstracts "where a theme's bytes come from" behind ITyThemeSource so a directory
@@ -269,8 +269,8 @@ begin
   uz := TUnZipper.Create;
   try
     uz.FileName := FZipPath;
-    uz.OnCreateStream := @DoCreateStream;
-    uz.OnDoneStream := @DoDoneStream;
+    uz.OnCreateStream := DoCreateStream;
+    uz.OnDoneStream := DoDoneStream;
     uz.Examine;
     uz.UnZipAllFiles;                  // extracts every entry to an in-memory buffer
   finally
