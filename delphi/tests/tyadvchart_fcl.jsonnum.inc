@@ -17,7 +17,10 @@
     file-name order, from each file the first literal with a '.' not taken before); the bits are
     informational.
   - 68-73: more out-of-range literals (1e309, 2e308, 1e400, -1e400, 1.8e308, 1e4000): 'type' or the
-    exception, and the bits, informational. *)
+    exception, and the bits, informational.
+  - 74: 123456789012345678901234567890, an integer literal beyond QWord: the 'type' line is compared,
+    the bits are informational (a float's text, as for 28-67; the transcript's jsonx section leaves
+    the same literal out because of this). *)
 
 const
   cJsonNumRequired: array[0..8] of string = (
@@ -35,6 +38,7 @@ const
     '69.134');
   cJsonNumOutOfRange: array[0..5] of string = (
     '1e309', '2e308', '1e400', '-1e400', '1.8e308', '1e4000');
+  cJsonNumBeyondQWord = '123456789012345678901234567890';
 
 function JsonNumBits(AValue: Double): string;
 var
@@ -163,4 +167,5 @@ begin
     JsonNumCase(cJsonNumGallery[i], True, False);
   for i := Low(cJsonNumOutOfRange) to High(cJsonNumOutOfRange) do
     JsonNumCase(cJsonNumOutOfRange[i], True, True);
+  JsonNumCase(cJsonNumBeyondQWord, True, False);
 end;

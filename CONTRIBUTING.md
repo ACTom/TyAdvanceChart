@@ -103,6 +103,7 @@ tests/tyadvchart_tests --all --format=plain
   - 从字符串造字节流交给解析器时，两边的字节都得是 UTF-8：Delphi 下写 `TStringStream.Create(s, TEncoding.UTF8)`，FPC 下 `TStringStream.Create(s)` 就行。Delphi 的 `TStringStream.Create(s)` 默认按 ANSI 编码，FPC 的 `string` 本来就是 UTF-8 字节。
   - 改了 `TTyCustomAdvanceChart` / `TTyAdvanceChart` 的 public 或 published 部分，或者改了包的依赖，跑一遍 `python scripts/api-manifest.py --check`；和 `scripts/api-manifest.txt` 对不上时它会失败。改动是有意的，就用 `--write` 重写这份清单，和改动一起提交。
   - 装了 Delphi 的话，`python scripts/delphi-probe.py` 会用 dcc32 和 dcc64 编译只依赖 RTL 的那些单元；加上 `--values`，还会编译并运行一个小的 Delphi 程序，核对那些给 Delphi 单写了分支的辅助例程算出的值（可选，需要 RAD Studio）。
+- `delphi/core/` 是 TyControls 核心单元的副本，只给 Delphi 用，Lazarus 不编它。对它只许做让 FPC 和 Delphi 都能编的中立改写：不改行为，不修 bug，提交信息里写明这一点；要改行为，先改 TyControls。改完要跑 `python -B scripts/core-copy-check.py run --write`（二三十分钟），把它更新的 `CHECKSUMS`、`CONDITIONALS` 和 `delphi/tests/expected/core.txt` 一起提交，否则图表的测试 `TAdvChartCoreCopyTest` 会失败。细节见 `delphi/core/README.md`。
 - 其余照周围代码的写法来。
 
 **提交信息**用英文，格式 `类型(范围): 说明`，例如 `fix(tooltip): the box leaves the chart at the right edge`。修复某个 issue 的，正文里写 `Fixes #N`。

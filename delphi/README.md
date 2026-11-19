@@ -2,20 +2,32 @@
 
 Work in progress: what a Delphi build of `TTyAdvanceChart` needs besides `source/`, and the programs that
 check it. The chart cannot be used from Delphi yet: the control unit and five others (Render, Images,
-DirtyRect, ToolboxDlg, KeyNav) need the LCL or BGRABitmap, and seven units are still missing (see the
-last section). Lazarus never sees this folder: it is on none of the packages' or projects' search paths,
+DirtyRect, ToolboxDlg, KeyNav) need the LCL or BGRABitmap, and two units exist only as compile-only
+placeholders (see the last section). Lazarus never sees this folder: it is on none of the packages' or projects' search paths,
 and a Lazarus build uses FPC's own units.
+
+## core/ and core-delphi/
+
+`core/` is a copy of 20 core units of TyControls (the style engine), edited only so that both compilers
+compile them; `core-delphi/` holds the Delphi side of the units and the include that exist twice (the
+Lazarus side is `core/lazarus/`, which no dcc call sees). The chart's units under `source/` use them under
+Delphi. How the copy is kept honest, and what still differs from FPC, is in `core/README.md`. Lazarus
+never sees any of it: the chart builds against TyControls itself.
 
 ## fcl/
 
-Delphi-only units: under the names of the Free Pascal units the chart's sources use, so that the same
-`uses` clauses compile with both compilers, and two helper units of this project's own that the JSON
-ports use. Each unit's header says what it is and how it differs from FPC's.
+Delphi-only units: under the names of the Free Pascal units the chart's sources and the core copy use, so
+that the same `uses` clauses compile with both compilers, and two helper units of this project's own that
+the JSON ports use. Each unit's header says what it is and how it differs from FPC's.
 
 - `fpjson`, `jsonscanner`, `jsonreader`, `jsonparser`: ports of Free Pascal 3.2.2's fcl-json
   (`packages/fcl-json/src/`), under its licence (`COPYING.FPC` here; see `THIRD-PARTY-NOTICES.md`).
 - `DOM`, `XMLRead`: a small reader of this project's own with fcl-xml's names, for the part the map
   reader (`Geo`, `GeoSvg`) uses; it builds a read-only tree. Not a port of FPC's code.
+- `zipper`: the reading half of FPC's `TUnZipper` (`packages/paszlib/src/zipper.pp`), which the core copy's
+  theme bundles use. It reads ZIP itself, following FPC's order of reading, with `System.ZLib` doing the
+  inflating; it is not built over `System.Zip`, which decides some damaged archives otherwise than FPC
+  (see its header and `THIRD-PARTY-NOTICES.md`). It writes nothing.
 - `dynlibs`: FPC's `LoadLibrary`, `GetProcedureAddress` and `UnloadLibrary` over `Winapi.Windows`
   (`Data` reaches kernel32's time zone routines through it). Windows only.
 - `tyfclnum` (this project's own, no FPC unit of that name): every conversion between floating-point
@@ -47,7 +59,12 @@ ports use. Each unit's header says what it is and how it differs from FPC's.
   subject of a later plan. Measured on this branch with Delphi 13: under dcc64 a Double does not always
   survive `AsJSON` followed by `GetJSON` (87,410 of 199,957 pseudo-random doubles changed, and 4 of 48
   number literals of the gallery and the transcript; for example `8.3` is written
-  `8.3000000000000013E+000` and reads back one unit in the last place off); under dcc32 and FPC none did.
+  `8.3000000000000013E+000` and reads back one unit in the last place off); under FPC none did, and under
+  dcc32 none of those did either, but `-0.0` loses its sign there (it is written
+  `0.0000000000000000E+000`; `expected/fcl.dcc32.txt` pins it). dcc64 also reads
+  `1.7976931348623157e308` one unit in the last place low (`7FEFFFFFFFFFFFFE`, where FPC and dcc32 give
+  `7FEFFFFFFFFFFFFF`) and writes it `1.7976931348623158E+308`; the same unit off for
+  `123456789012345678901234567890`.
   Out-of-range literals (`1e309`, `2e308`, `1e400`, `-1e400`, `1.8e308`, `1e4000`, ...) raise
   `EJSONParser` under both Delphi compilers, where FPC reads them as +Inf or -Inf; `1e999` and `-1e999`
   are the ones dcc64 reads as +Inf and -Inf (dcc32 raises for them too). Both Delphi compilers write `-0.0` without its sign. The transcript shows
@@ -75,6 +92,10 @@ ports use. Each unit's header says what it is and how it differs from FPC's.
 
 ## tests/
 
+- `compile-only/`: two placeholders, `Graphics` and `tyControls.Painter`, that stand for the LCL's
+  `Graphics` and TyControls' painter so that the chart's measuring unit compiles. They are on dcc's paths
+  for `--all` and nowhere else: they compile, but are wrong at run time.
+
 - `tyadvchart_fcl.dpr` and its `.inc` files: the transcript. It prints one line per result for a fixed
   set of JSON and XML inputs, and is built with FPC (FPC's own units) and with dcc32 and dcc64 (the
   ports). Every compiler must print `expected/fcl.txt`, except that for dcc a line starting with `~ ` is
@@ -86,6 +107,10 @@ ports use. Each unit's header says what it is and how it differs from FPC's.
   expansion, `TTyHashList`, `dynlibs`. It prints `DELPHI VALUES OK` as its last line.
 - `expected/fcl.txt`: FPC's output of the transcript; `expected/fcl.dcc32.txt` and `fcl.dcc64.txt`: the
   informational lines each Delphi compiler prints differently.
+- `tyadvchart_core.dpr` with `core-fixtures/`: the transcript of the core copy, the same way: FPC builds it
+  against TyControls with the copy laid over it (`scripts/core-copy-check.py run` does that and writes
+  `expected/core.txt`), dcc32 and dcc64 build it with `--core`, and the lines they print differently are
+  pinned in `expected/core.dcc32.txt` and `core.dcc64.txt`.
 
 ## Running
 
@@ -94,18 +119,22 @@ From the repository root, on Windows with Delphi's `dcc32`/`dcc64` and FPC 3.2.2
 ```
 python -B scripts/delphi-probe.py --fcl      # the transcript with FPC, dcc32 and dcc64
 python -B scripts/delphi-probe.py --values   # the units that need only the RTL, then the values program
+python -B scripts/delphi-probe.py --core     # the core transcript with dcc32 and dcc64
+python -B scripts/delphi-probe.py --all      # every neutral unit of source/ and the core copy
 python -B scripts/delphi-probe.py            # the units that need only the RTL
 ```
 
 `--bin` and `--fpc` point at other installations. After changing the transcript program, regenerate the
 expected files with `python -B scripts/delphi-probe.py --fcl --write-expected` (it runs all three
 compilers and writes `expected/fcl.txt` and the two pinned files, or nothing when a compared line of
-dcc32 or dcc64 differs from FPC's), then review the diff before committing it.
+dcc32 or dcc64 differs from FPC's), then review the diff before committing it. For the core transcript,
+`core.txt` comes from `scripts/core-copy-check.py run --write`, and `--core --write-expected` writes only
+the two pinned files.
 
 ## Still missing
 
-`python -B scripts/delphi-probe.py --standins DIR --all` compiles every unit under `source/` except the
-six above (110 units) with both compilers. Seven units it needs have no Delphi implementation yet:
-`Graphics`, `tyControls.Painter`, `tyControls.FontUnits`, `tyControls.SubPixel`, `tyControls.StrConsts`,
-`tyControls.Css.AddOns` and `tyControls.Css.Catalog`. `DIR` is a folder of compile-only placeholders for
-them, kept outside the repository: they compile, but are wrong at run time.
+`python -B scripts/delphi-probe.py --all` compiles every unit under `source/` except the six above (110
+units) and every unit of the core copy except `tyControls.Controller` (19 units), with both compilers
+(129 on each). It needs no placeholder folder: the two placeholders in `tests/compile-only/` are on
+dcc's paths. `Graphics` and `tyControls.Painter` have no Delphi implementation yet, and neither has
+`tyControls.Controller`, which needs the painter and the control classes.

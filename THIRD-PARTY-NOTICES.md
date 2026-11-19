@@ -403,6 +403,13 @@ with them. Each file keeps the original's header and lists, below it, the kinds 
 made. They are used on the Delphi side only: a Lazarus build uses Free Pascal's own units, and
 `delphi/` is on none of the Lazarus packages' paths.
 
+`delphi/fcl/zipper.pas` comes from the same project, from Free Pascal 3.2.2's `packages/paszlib/src/zipper.pp`
+(Copyright (c) 1999-2014 by the Free Pascal development team). It was written reading that file and follows the order in
+which FPC reads an archive, under FPC's names, and it keeps FPC's header. It is adapted for Delphi, not a port of the
+whole unit: it only reads archives (the theme bundles of TyControls use it), `System.ZLib` does the inflating, and it
+writes nothing. It is used on the Delphi side only, like the fcl-json units: a Lazarus build uses Free Pascal's own
+`zipper`. The licence below applies to it as well.
+
 Free Pascal states its licence in `COPYING.FPC`, a copy of which is `delphi/fcl/COPYING.FPC`: its
 run-time library and packages are distributed under the GNU Library General Public License (the
 file it names, `COPYING`, is the GNU Lesser General Public License version 2.1 in Free Pascal

@@ -160,3 +160,7 @@
 1932	~ asjson -
 1933	~ asstring -
 1934	~ roundtrip -
+1938	~ bits 45F8EE90FF6C373D
+1939	~ asjson 1.2345678901234565E+029
+1940	~ asstring 1.2345678901234565E+029
+1941	~ roundtrip changed

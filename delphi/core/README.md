@@ -1,0 +1,94 @@
+# delphi/core/
+
+A copy of 20 core units of TyControls (the style engine: CSS lexer, parser and values, the style model,
+theme bundles, the controller, built-in themes), for Delphi's use only. Copied from TyControls commit
+`126d20a2193d8475ae773215ff85269bf29554fa` (the file `BASELINE`), under TyControls' licence (modified
+LGPL, see `COPYING.modifiedLGPL.txt` at the root). The chart under Lazarus never compiles this copy: it
+uses TyControls itself.
+
+## Three guard rails
+
+1. The copy receives only changes that make it compile under both compilers: neutral rewrites, no
+   change of behaviour on Lazarus, no bug fixes. The units contain no conditional compilation by
+   compiler or framework (`CONDITIONALS` holds the number of directives allowed, 0; one that names only
+   operating systems does not count). What must differ goes into a unit or include of the same name:
+   `lazarus/` holds the Lazarus side, `../core-delphi/` the Delphi side.
+2. `scripts/core-copy-check.py run` overlays the copy on a pristine export of TyControls at the baseline,
+   builds, and runs TyControls' tests and the chart's tests: both trees must give the same suites with
+   the same counts, all green.
+3. No Lazarus package or project of this repository has a path under `delphi/` (`verify` checks the
+   four it names, in any letter case).
+
+## What is here
+
+- `BASELINE`: the TyControls commit. `CHECKSUMS`: FNV-1a 64 of every file under `units/` and `lazarus/`
+  (line ends read as LF). `CONDITIONALS`: the number of conditional directives.
+- `units/`: the 20 units, CRLF, with their encoding and non-ASCII characters kept.
+- `lazarus/`: the Lazarus side of what exists twice: `tyControls.Compiler.inc` (`{$mode objfpc}{$H+}` and
+  the `classicprocvars` switch), `tyControls.FwGraphics.pas`, `tyControls.RtlCompat.pas`. In the check
+  `run` adds them to `tycontrols.lpk` of the overlay tree. They are not part of TyControls.
+- `../core-delphi/`: the Delphi side of the same names, and `tyControls.PlatformWS.pas` (TyControls has
+  its own, which is not in the copy). `../fcl/` holds the Delphi versions of the FPC units the core
+  uses (`zipper` among them).
+- `../tests/tyadvchart_core.dpr` with `../tests/core-fixtures/`: the transcript, what the copied units give
+  for a fixed set of inputs. `../tests/expected/core.txt` is FPC's output on the overlay tree;
+  `core.dcc32.txt` and `core.dcc64.txt` pin the informational lines each Delphi compiler prints differently.
+
+## Commands (from the repository root)
+
+```
+python -B scripts/core-copy-check.py verify   # no compiler; format, checksums, conditionals, project paths
+python -B scripts/core-copy-check.py diff     # lines added and removed per file against the baseline
+python -B scripts/core-copy-check.py run      # the proof: builds and tests both trees; 20 to 40 minutes
+python -B scripts/delphi-probe.py --core      # the transcript with dcc32 and dcc64 against core.txt
+python -B scripts/delphi-probe.py --all       # every neutral unit of source/ and the copy, both compilers
+```
+
+`run` ends with `CORE CHECK OK` or `CORE CHECK FAILED`. `run --write` also rewrites `CHECKSUMS`,
+`CONDITIONALS` and `core.txt`, only after `CORE CHECK OK`. `run --no-cache` runs the pristine tree again.
+`diff --patch FILE` writes what would go back to TyControls as a unified diff. The chart's test
+`TAdvChartCoreCopyTest` fails when `CHECKSUMS` and the files disagree, so a change to the copy needs
+`run --write` and its result committed.
+
+## Changing the copy
+
+Only neutral rewrites, and the commit message says so. A change of behaviour goes into TyControls first,
+and comes here with a new baseline.
+
+Moving to a new baseline, by hand: export the old and the new baseline commit of TyControls (`git archive`);
+for each unit, `git merge-file` the copy (current), the old baseline (base) and the new baseline (other);
+put the new commit into `BASELINE`; run `run --write`.
+
+Changes that go back into TyControls need the two generators changed with them: the generated units
+`tyControls.DefaultTheme.pas` and `tyControls.BuiltinThemeData.pas` have split long lines and a
+`uses tyControls.RtlCompat`, so `scripts/gen-defaulttheme.ps1` and `scripts/gen-builtinthemes.ps1` of
+TyControls must write that too, or the next generation undoes it.
+
+## Things a maintainer would trip over
+
+- `tyControls.Css.AddOns` compares procedural values as `@GListeners[i] = @AProc`. That is right only under
+  the `classicprocvars` switch of `lazarus/tyControls.Compiler.inc`; the include must keep it.
+- The edits are behaviour-neutral, not always code-identical on Lazarus. `TTyStyleModel.CacheCurrent`
+  lost `inline`, because Delphi refuses the directive there, so one call site in `ResolveStyle` is a real
+  call now. The names of generic specializations get other `$crc` values in five TyControls units outside the
+  copy (the ones with `specialize TDictionary`); the code is the same after renaming.
+
+## Known differences from FPC that are not handled
+
+Under dcc32 and dcc64 these print differently from FPC. They are pinned as informational (`~ `) lines in
+`../tests/expected/core.dcc32.txt` and `core.dcc64.txt` (43 lines each; line number, tab, the line): a
+line that starts or stops differing, or differs otherwise, fails `--core`.
+
+- Columns: after non-ASCII text earlier in the source, the lexer's column counts bytes under FPC and the
+  characters of the string under Delphi (20 lines).
+- Non-ASCII outside a string or comment: FPC's lexer makes one delimiter token per byte, Delphi's one per
+  character (3 lines). The same shows in an unquoted value such as a Chinese font name: FPC keeps the bytes
+  apart in the raw value, Delphi keeps the characters (4 lines).
+- Exception text: the message of a failed float conversion, of a damaged deflate stream, and the part of a
+  parser message that quotes the offending character (5 lines).
+- Bytes that are not valid UTF-8 in a stylesheet, a manifest, a file in a theme folder or archive, or an
+  entry name: FPC keeps them, Delphi gives U+FFFD (9 lines).
+- `\u` escapes in `theme.json`: FPC 3.2.2's JSON scanner damages some (a second escape in a row loses
+  bytes, a surrogate pair after one escape is dropped); the Delphi port in `../fcl/` does not copy that, so
+  a theme whose manifest writes its name that way loads with a damaged name on Lazarus and a correct one on
+  Delphi (2 lines).
