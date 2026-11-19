@@ -234,6 +234,7 @@ class Archive:
 LOCAL_FLAGS = 6
 LOCAL_METHOD = 8
 LOCAL_CRC = 14
+LOCAL_STORED_SIZE = 18
 LOCAL_NAME_LEN = 26
 CENTRAL_FLAGS = 8
 CENTRAL_METHOD = 10
@@ -242,12 +243,15 @@ CENTRAL_OFFSET = 42
 END_THIS_DISK = 8
 
 
-def zip64_archive(name, data):
-    """One stored entry whose sizes and offset are in zip64 records (28 bytes of extra field each)."""
+def zip64_archive(name, data, local_stored_size=None):
+    """One stored entry whose sizes and offset are in zip64 records (28 bytes of extra field each).
+    LOCAL_STORED_SIZE puts another compressed size into the local record."""
     crc = zlib.crc32(data) & 0xFFFFFFFF
     raw = name.encode("ascii")
     extra_head = struct.pack("<HH", 1, 28)
-    local_extra = extra_head + struct.pack("<QQQI", len(data), len(data), 0, 0)
+    if local_stored_size is None:
+        local_stored_size = len(data)
+    local_extra = extra_head + struct.pack("<QQQI", len(data), local_stored_size, 0, 0)
     out = bytearray()
     out += LOCAL.pack(SIG_LOCAL, 45, 0, STORED, DOS_TIME, DOS_DATE, crc, 0xFFFFFFFF, 0xFFFFFFFF, len(raw),
                       len(local_extra)) + raw + local_extra
@@ -355,6 +359,11 @@ def make_zips():
     put("bad-method-central", good.patched(good.central[1] + CENTRAL_METHOD, struct.pack("<H", 12)))
     put("flag-encrypted", good.patched(good.local[1] + LOCAL_FLAGS, struct.pack("<H", 1)))
     put("flag-patch", good.patched(good.local[1] + LOCAL_FLAGS, struct.pack("<H", 1 << 5)))
+
+    # a size field that promises far more than the file holds, or (zip64, top bit set) less than nothing
+    put("huge-stored-size", stored.patched(stored.local[1] + LOCAL_STORED_SIZE, struct.pack("<I", 0xFFFFFFFF)))
+    put("huge-zip64-size", zip64_archive("theme.tycss", css, 8 << 30))
+    put("negative-zip64-size", zip64_archive("theme.tycss", css, 0xFFFFFFFFFFFFFFF0))
 
 
 make_files()

@@ -134,6 +134,7 @@ const
   { how far from the end an end record can be: the longest comment, the record, and some slack }
   END_SEARCH = 65536 + 22 + 128;
   BUFFER_SIZE = 16384;
+  STORED_CHUNK = 65536;
 
   SNoFileName = 'No archive filename for examine operation.';
   SCorruptZip = 'Corrupt ZIP file %s.';
@@ -464,6 +465,32 @@ begin
   end;
 end;
 
+{ ACount bytes from where AZip stands, into ATarget. Not TStream.CopyFrom: Delphi's sizes the target to the count
+  before it reads anything, so a damaged size field would decide an allocation, and for a negative count it copies
+  the whole source. Here the file's end stops the copy with EReadError, and a count of 0 or less (a zip64 size with
+  its top bit set) copies nothing, as FPC's CopyFrom does. }
+procedure CopyStored(AZip, ATarget: TStream; ACount: Int64);
+var
+  buffer: TBytes;
+  chunk: Integer;
+begin
+  if ACount <= 0 then
+    Exit;
+  if ACount < STORED_CHUNK then
+    SetLength(buffer, ACount)
+  else
+    SetLength(buffer, STORED_CHUNK);
+  while ACount > 0 do
+  begin
+    chunk := Length(buffer);
+    if ACount < chunk then
+      chunk := ACount;
+    AZip.ReadBuffer(buffer[0], chunk);
+    ATarget.WriteBuffer(buffer[0], chunk);
+    Dec(ACount, chunk);
+  end;
+end;
+
 procedure TUnZipper.UnZipOneFile(AItem: TFullZipFileEntry);
 var
   header: TLocalHeader;
@@ -511,9 +538,9 @@ begin
         METHOD_STORED:
           if header.CompressedSize <> 0 then
             if zip64.CompressedSize > 0 then
-              stream.CopyFrom(FZip, Int64(zip64.CompressedSize))
+              CopyStored(FZip, stream, Int64(zip64.CompressedSize))
             else
-              stream.CopyFrom(FZip, header.CompressedSize);
+              CopyStored(FZip, stream, header.CompressedSize);
         METHOD_DEFLATED:
           if InflateTo(FZip, stream, AItem.ArchiveFileName) <> AItem.FCrc32 then
             raise EZipError.CreateFmt(SInvalidCrc, [AItem.ArchiveFileName]);

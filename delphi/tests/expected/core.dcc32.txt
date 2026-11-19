@@ -36,8 +36,8 @@
 1627	~ manifest loaded=True name=[a\xEF\xBF\xBDb] author=[\xE4\xBD\x9C\xE8\x80\x85\xE7\x94\xB2] version=[1.2] extends=[\xE5\x9F\xBA\xE7\xA1\x80] entry=[main.tycss] dual=True
 1630	~ read [theme.json] True [{"name": "a\xEF\xBF\xBDb", "author": "\xE4\xBD\x9C\xE8\x80\x85\xE7\x94\xB2", "version": "1.2", "extends": "\xE5\x9F\xBA\xE7\xA1\x80", "entry": "main.tycss", "dualMode": true}\x0D\x0A]
 2395	~ message [Cannot read the deflated data (zlib error -3).]
-2449	~ manifest loaded=True name=[\xE6\xB5\x8B\xE8\xAF\x95\xE4\xB8\xBB\xE9\xA2\x98] author=[\xE4\xBD\x9C\xE8\x80\x85\xE7\x94\xB2] version=[1.2] extends=[\xE5\x9F\xBA\xE7\xA1\x80] entry=[x\xEF\xBF\xBD.tycss] dual=True
-2450	~ rootname [<fx>/zips\x5Cinvalid-utf8.zip!x\xEF\xBF\xBD.tycss] assets []
-2452	~ read [theme.json] True [{"name": "\xE6\xB5\x8B\xE8\xAF\x95\xE4\xB8\xBB\xE9\xA2\x98", "author": "\xE4\xBD\x9C\xE8\x80\x85\xE7\x94\xB2", "version": "1.2", "extends": "\xE5\x9F\xBA\xE7\xA1\x80", "entry": "x\xEF\xBF\xBD.tycss", "dualMode": true}\x0D\x0A]
-2454	~ read [theme.tycss] True [TyButton { font-family: "a\xEF\xBF\xBDb"; }\x0D\x0A]
-2506	~ message [add-on tycss "bad": add-on tycss that does not load was unregistered: "bad": Expected selector or :root at line 1587, col 1 (got "\xE4\xB8\xAD")]
+2482	~ manifest loaded=True name=[\xE6\xB5\x8B\xE8\xAF\x95\xE4\xB8\xBB\xE9\xA2\x98] author=[\xE4\xBD\x9C\xE8\x80\x85\xE7\x94\xB2] version=[1.2] extends=[\xE5\x9F\xBA\xE7\xA1\x80] entry=[x\xEF\xBF\xBD.tycss] dual=True
+2483	~ rootname [<fx>/zips\x5Cinvalid-utf8.zip!x\xEF\xBF\xBD.tycss] assets []
+2485	~ read [theme.json] True [{"name": "\xE6\xB5\x8B\xE8\xAF\x95\xE4\xB8\xBB\xE9\xA2\x98", "author": "\xE4\xBD\x9C\xE8\x80\x85\xE7\x94\xB2", "version": "1.2", "extends": "\xE5\x9F\xBA\xE7\xA1\x80", "entry": "x\xEF\xBF\xBD.tycss", "dualMode": true}\x0D\x0A]
+2487	~ read [theme.tycss] True [TyButton { font-family: "a\xEF\xBF\xBDb"; }\x0D\x0A]
+2539	~ message [add-on tycss "bad": add-on tycss that does not load was unregistered: "bad": Expected selector or :root at line 1587, col 1 (got "\xE4\xB8\xAD")]

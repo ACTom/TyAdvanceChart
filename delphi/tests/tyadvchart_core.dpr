@@ -876,14 +876,14 @@ end;
 
 procedure SectionZips;
 const
-  Compared: array[0..44] of string = ('stored', 'deflated', 'mixed-methods', 'zh-names', 'zh-names-no-flag',
+  Compared: array[0..47] of string = ('stored', 'deflated', 'mixed-methods', 'zh-names', 'zh-names-no-flag',
     'no-manifest', 'bom', 'utf16', 'line-ends', 'bad-json', 'zero-length', 'comment', 'directories', 'attributes',
     'duplicate', 'case', 'spaces', 'backslash', 'zip64', 'not-a-zip', 'short', 'empty-file', 'empty-archive',
     'empty-archive-comment', 'junk-then-empty-archive', 'junk-before-archive', 'cut-in-directory', 'cut-in-data',
     'cut-in-end-record', 'bad-central-signature', 'bad-local-signature', 'bad-local-name-length', 'bad-offset',
     'bad-disk-count', 'bad-crc-local-deflated', 'bad-crc-central-deflated', 'bad-crc-stored', 'bad-data-stored',
     'bad-block-type', 'bad-data-deflated', 'bad-method', 'bad-method-central', 'flag-encrypted', 'flag-patch',
-    'no-such-archive');
+    'huge-stored-size', 'huge-zip64-size', 'negative-zip64-size', 'no-such-archive');
 var
   i: Integer;
 begin

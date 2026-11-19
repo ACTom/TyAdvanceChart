@@ -2440,10 +2440,43 @@ zip flag-patch
 raises EZipError
 ~ message [Cannot unzip item "main.tycss" : Patch sets are not supported.]
 == zips 45
+zip huge-stored-size
+raises EReadError
+~ message [Stream read error]
+== zips 46
+zip huge-zip64-size
+raises EReadError
+~ message [Stream read error]
+== zips 47
+zip negative-zip64-size
+opened
+manifest loaded=False name=[negative-zip64-size] author=[] version=[] extends=[] entry=[theme.tycss] dual=False
+rootname [<fx>/zips\x5Cnegative-zip64-size.zip!theme.tycss] assets []
+rootcss []
+read [theme.json] False []
+read [theme.tycss] True []
+asset [theme.tycss] 0\x20
+read [main.tycss] False []
+read [sub/notes.txt] False []
+read [SUB/NOTES.TXT] False []
+read [/sub/notes.txt] False []
+read [sub\x5Cnotes.txt] False []
+read [\xE5\xAD\x90\xE7\x9B\xAE\xE5\xBD\x95/\xE8\xB5\x84\xE6\xBA\x90.txt] False []
+read [ab.txt] False []
+read [ a b.txt] False []
+read [\xC3\x89.txt] False []
+read [\xC3\xA9.txt] False []
+read [sub/] False []
+read [missing.txt] False []
+loaded
+var accent [#3B82F6] label [] raw []
+token label [] gap -1 ratio []
+style present=11111101100000000 k=1 bg=FFFFFFFF from=00000000 to=00000000 stops=[] ga=00000000 img=[] slice=0,0,0,0 rep=False mode=0 blur=0 glass=0 tint=00000000 under=False wsh=False tx=FF1F2937 bd=FFD1D5DB bw=1 bs=0 rs=0 br=6 corners=6,6,6,6 pad=6,6,6,6 font=[] fs=9 fw=400 op=3F800000 sh=00000000 sb=0 so=0,0 oc=00000000 ow=0 oo=0
+== zips 48
 zip no-such-archive
 raises EFOpenError
 ~ message file [<fx>/zips\x5Cno-such-archive.zip]
-== zips 46
+== zips 49
 ~ zip invalid-utf8
 ~ opened
 ~ manifest loaded=True name=[\xE6\xB5\x8B\xE8\xAF\x95\xE4\xB8\xBB\xE9\xA2\x98] author=[\xE4\xBD\x9C\xE8\x80\x85\xE7\x94\xB2] version=[1.2] extends=[\xE5\x9F\xBA\xE7\xA1\x80] entry=[x\xFF.tycss] dual=True
