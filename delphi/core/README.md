@@ -15,9 +15,9 @@ uses TyControls itself.
    `lazarus/` holds the Lazarus side, `../core-delphi/` the Delphi side.
 2. `scripts/core-copy-check.py run` overlays the copy on a pristine export of TyControls at the baseline,
    builds, and runs TyControls' tests and the chart's tests: both trees must give the same suites with
-   the same counts, all green.
-3. No Lazarus package or project of this repository has a path under `delphi/` (`verify` checks the
-   four it names, in any letter case).
+   the same counts, all green, and the same core transcript.
+3. No Lazarus package or project of this repository has a path under `delphi/` (`verify` and the chart's
+   test `TAdvChartCoreCopyTest` check every `.lpk` and `.lpi` outside `delphi/`, in any letter case).
 
 ## What is here
 
@@ -31,7 +31,8 @@ uses TyControls itself.
   its own, which is not in the copy). `../fcl/` holds the Delphi versions of the FPC units the core
   uses (`zipper` among them).
 - `../tests/tyadvchart_core.dpr` with `../tests/core-fixtures/`: the transcript, what the copied units give
-  for a fixed set of inputs. `../tests/expected/core.txt` is FPC's output on the overlay tree;
+  for a fixed set of inputs. `../tests/expected/core.txt` is FPC's output, the same on the pristine and
+  the overlay tree;
   `core.dcc32.txt` and `core.dcc64.txt` pin the informational lines each Delphi compiler prints differently.
 
 ## Commands (from the repository root)
@@ -39,16 +40,39 @@ uses TyControls itself.
 ```
 python -B scripts/core-copy-check.py verify   # no compiler; format, checksums, conditionals, project paths
 python -B scripts/core-copy-check.py diff     # lines added and removed per file against the baseline
-python -B scripts/core-copy-check.py run      # the proof: builds and tests both trees; 20 to 40 minutes
+python -B scripts/core-copy-check.py run      # the proof: builds and tests both trees (see below for how long)
 python -B scripts/delphi-probe.py --core      # the transcript with dcc32 and dcc64 against core.txt
 python -B scripts/delphi-probe.py --all       # every neutral unit of source/ and the copy, both compilers
 ```
 
-`run` ends with `CORE CHECK OK` or `CORE CHECK FAILED`. `run --write` also rewrites `CHECKSUMS`,
-`CONDITIONALS` and `core.txt`, only after `CORE CHECK OK`. `run --no-cache` runs the pristine tree again.
-`diff --patch FILE` writes what would go back to TyControls as a unified diff. The chart's test
-`TAdvChartCoreCopyTest` fails when `CHECKSUMS` and the files disagree, so a change to the copy needs
-`run --write` and its result committed.
+`run` ends with `CORE CHECK OK` or `CORE CHECK FAILED`. It builds the core transcript on both trees:
+the overlay's must equal the pristine one line by line, with `--write` too, since a line that differs is
+a change of behaviour on Lazarus whether or not a test counts it; without `--write` it must also equal
+`core.txt`. `run --write` also rewrites `CHECKSUMS`, `CONDITIONALS` and `core.txt`, only after
+`CORE CHECK OK`. `diff --patch FILE` writes what would go back to TyControls as a unified diff. The
+chart's test `TAdvChartCoreCopyTest` fails when `CHECKSUMS` and the files disagree, so a change to the
+copy needs `run --write` and its result committed.
+
+`run` takes about 20 minutes when the pristine tree's results are cached and 40 to 50 minutes when they
+are not. They are cached in the work folder with the pristine transcript, keyed on the baseline and on
+what the chart's tests are built from and read, and used only while the transcript's program and fixtures
+are still those the cached transcript was built from; a commit that only touches `delphi/core/` keeps
+them. `run --no-cache`
+runs the pristine tree again. Nothing in the key covers `scripts/core-copy-check.py`, Lazarus, FPC or
+BGRABitmap: after changing one of them, use `--no-cache`.
+
+What `run` needs, with the script's defaults:
+
+- Windows.
+- Lazarus in `C:\lazarus` (`--lazbuild PATH` names another `lazbuild.exe`), with its configuration in
+  `%LOCALAPPDATA%\lazarus`: each tree's private configuration starts from its `environmentoptions.xml`.
+- BGRABitmap as Lazarus' online package manager installs it,
+  `%LOCALAPPDATA%\lazarus\onlinepackagemanager\packages\BGRABitmap\bgrabitmap\bgrabitmappack.lpk`
+  (`--bgrabitmap LPK` names another).
+- A clone of TyControls named `ty-controls` or `TyControls` next to this repository (for a worktree:
+  next to its main checkout) that holds the commit in `BASELINE` (`--ty-repo DIR` names another). Only
+  `git archive` is run in it.
+- A work folder: `tyadvancechart-core-check` in the temporary directory, or `--work DIR`.
 
 ## Changing the copy
 

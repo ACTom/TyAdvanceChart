@@ -25,6 +25,9 @@ const
   // Fewer listed or found files than this means the folder was not found or the list was cut.
   MinCopiedFiles = 20;
   KeepFile = '.gitkeep';
+  // The top-level folder Lazarus must never compile, and the package a walk of the repository must find.
+  DelphiFolder = 'delphi';
+  ChartPackage = 'tyadvancechart.lpk';
   EditHint = 'The copy under delphi/core was changed; a change there only counts after '
     + '"python scripts/core-copy-check.py run --write" has proved that Lazarus builds and tests '
     + 'stay the same. ';
@@ -125,6 +128,40 @@ begin
   end;
 end;
 
+{ Every .lpk and .lpi under ADir and its subfolders, as ARelative + its path with '/'. Leaves out the
+  top-level delphi folder and every file or folder whose name starts with a dot (.git, a tool's folder),
+  as scripts/core-copy-check.py verify does. }
+procedure CollectProjects(const ADir, ARelative: string; AFiles: TStrings);
+var
+  sr: TSearchRec;
+  ext: string;
+begin
+  if FindFirst(ADir + '*', faAnyFile, sr) <> 0 then
+  begin
+    FindClose(sr);
+    Exit;
+  end;
+  try
+    repeat
+      if (sr.Name = '') or (sr.Name[1] = '.') then
+        Continue;
+      if (sr.Attr and faDirectory) <> 0 then
+      begin
+        if (ARelative <> '') or (LowerCase(sr.Name) <> DelphiFolder) then
+          CollectProjects(ADir + sr.Name + PathDelim, ARelative + sr.Name + '/', AFiles);
+      end
+      else
+      begin
+        ext := LowerCase(ExtractFileExt(sr.Name));
+        if (ext = '.lpk') or (ext = '.lpi') then
+          AFiles.Add(ARelative + sr.Name);
+      end;
+    until FindNext(sr) <> 0;
+  finally
+    FindClose(sr);
+  end;
+end;
+
 procedure TAdvChartCoreCopyTest.TestChecksumsMatch;
 var
   paths, values: TStringList;
@@ -187,22 +224,25 @@ begin
 end;
 
 procedure TAdvChartCoreCopyTest.TestLazarusProjectsDoNotNameTheDelphiFolder;
-const
-  Projects: array[0..3] of string = (
-    'tyadvancechart.lpk',
-    'tyadvancechart_dt.lpk',
-    'tests/tyadvchart_tests.lpi',
-    'examples/advchart/advchart_example.lpi');
 var
+  projects: TStringList;
   i: Integer;
   text: string;
 begin
-  for i := Low(Projects) to High(Projects) do
-  begin
-    text := LowerCase(ReadWhole(RepoRoot + NativePath(Projects[i])));
-    AssertTrue(Projects[i] + ' names the delphi folder: Lazarus must never compile what is under '
-      + 'delphi/, the copy under delphi/core included',
-      (Pos('delphi/', text) = 0) and (Pos('delphi\', text) = 0));
+  projects := TStringList.Create;
+  try
+    CollectProjects(RepoRoot, '', projects);
+    AssertTrue('the walk for Lazarus projects found no ' + ChartPackage + ', so it did not start at the '
+      + 'repository''s root', projects.IndexOf(ChartPackage) >= 0);
+    for i := 0 to projects.Count - 1 do
+    begin
+      text := LowerCase(ReadWhole(RepoRoot + NativePath(projects[i])));
+      AssertTrue(projects[i] + ' names the delphi folder: Lazarus must never compile what is under '
+        + 'delphi/, the copy under delphi/core included',
+        (Pos('delphi/', text) = 0) and (Pos('delphi\', text) = 0));
+    end;
+  finally
+    projects.Free;
   end;
 end;
 

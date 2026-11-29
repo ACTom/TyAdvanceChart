@@ -111,9 +111,9 @@ the JSON ports use. Each unit's header says what it is and how it differs from F
 - `expected/fcl.txt`: FPC's output of the transcript; `expected/fcl.dcc32.txt` and `fcl.dcc64.txt`: the
   informational lines each Delphi compiler prints differently.
 - `tyadvchart_core.dpr` with `core-fixtures/`: the transcript of the core copy, the same way: FPC builds it
-  against TyControls with the copy laid over it (`scripts/core-copy-check.py run` does that and writes
-  `expected/core.txt`), dcc32 and dcc64 build it with `--core`, and the lines they print differently are
-  pinned in `expected/core.dcc32.txt` and `core.dcc64.txt`.
+  against TyControls as it is and with the copy laid over it (`scripts/core-copy-check.py run` does both,
+  requires the same output, and writes `expected/core.txt`), dcc32 and dcc64 build it with `--core`, and
+  the lines they print differently are pinned in `expected/core.dcc32.txt` and `core.dcc64.txt`.
 
 ## Running
 

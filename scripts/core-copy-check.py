@@ -25,10 +25,12 @@ spelling ({$INCLUDE ...}, {$i ...}), and has no {$mode, {$modeswitch, {$LONGSTRI
 own, also not in a list of switches such as {$R+,H-} (those belong to the include, whose Lazarus side
 is lazarus/tyControls.Compiler.inc); that
 CHECKSUMS and the files agree one by one, with nothing extra on either side; that the number of
-conditional directives equals CONDITIONALS; and that none of the Lazarus packages and projects in
-LAZARUS_PROJECTS names delphi/ or delphi\\ in any letter case. It prints every conditional directive
-it counts as file:line, then every problem, and ends with CORE COPY OK (exit code 0) or
-CORE COPY FAILED (exit code 1).
+conditional directives equals CONDITIONALS; and that no Lazarus package or project of this repository
+names delphi/ or delphi\\ in any letter case: every .lpk and .lpi outside the top-level delphi/ folder,
+found by walking the repository (a file or folder whose name starts with a dot, .git or a tool's
+folder, is not looked at), and the walk must find tyadvancechart.lpk. It prints every conditional
+directive it counts as file:line, then the projects it checked, then every problem, and ends with
+CORE COPY OK (exit code 0) or CORE COPY FAILED (exit code 1).
 
 diff compares the copy with the baseline file by file, with every CRLF read as LF, and prints the
 lines added and removed per changed file and in total. Files under lazarus/ count as new, and each
@@ -53,11 +55,14 @@ themselves after probing their surroundings (does WSL answer, did a window get t
 and a probe can come out differently from one run to the next. A suite settled that way is printed
 as "flaky: <tree> <program> <suite>".
 
-On the overlay tree run also builds delphi/tests/tyadvchart_core (the program, its project and the
-folder core-fixtures are snapshotted like the copy, and built in a folder of the tree) and runs it on the
-fixtures: that is FPC's transcript of what the copied units do. It must equal
-delphi/tests/expected/core.txt line by line, the '~ ' lines too. With --write it is not held against that
-file; run says how many lines differ from it, and writes it after CORE CHECK OK.
+On each tree, after its tests, run also builds delphi/tests/tyadvchart_core (the program, its project and
+the folder core-fixtures are snapshotted like the copy, once, and built in a folder of the tree) and runs
+it on the fixtures: FPC's transcript of what the core units do, with TyControls' own units on the
+pristine tree and with the copy on the overlay tree. The program uses nothing that only the copy has
+under FPC. The overlay's transcript must equal the pristine one line by line, the '~ ' lines too, with
+or without --write: a line that differs is a change of behaviour on Lazarus, whether or not a test
+counts it. Without --write the overlay's transcript must also equal delphi/tests/expected/core.txt;
+with --write run only says how many lines differ from that file, and writes it after CORE CHECK OK.
 
 The pristine tree does not contain the copy, so a failure there says nothing about it. A pristine
 suite that still fails gets two more runs alone and passes if one of them passes. If it fails those
@@ -74,10 +79,13 @@ raise it: more directives than CONDITIONALS records stop run at the start, and r
 a deliberate edit of that file by hand. A unit that breaks verify's rule about tyControls.Compiler.inc
 stops run at the start too.
 
-The pristine results are kept in <work>/cache/<baseline>-<digest>.json, the digest taken from the
-ids in HEAD of everything the chart's test runner is built from or reads (CHART_TEST_INPUTS), so a
-commit that only touches delphi/ keeps them. --no-cache runs the pristine tree again. The overlay
-tree always runs.
+The pristine results and the pristine transcript are kept in <work>/cache/<baseline>-<digest>.json,
+the digest taken from the ids in HEAD of everything the chart's test runner is built from or reads
+(CHART_TEST_INPUTS), so a commit that only touches delphi/ keeps them. The entry also records a digest
+of the transcript's snapshot (the program, its project, the fixtures); an entry without a pristine
+transcript, or with one built from another snapshot, is not used, and the pristine tree runs again.
+--no-cache runs the pristine tree again in any case. The overlay tree always runs. Nothing in the key
+covers this script, Lazarus, FPC or BGRABitmap: after changing one of them, run with --no-cache.
 
 --ty-repo defaults to ty-controls or TyControls next to this repository, --work to a folder in the
 system's temporary directory. The work folder must lie outside both repositories and hold neither of
@@ -126,12 +134,9 @@ UNITS = (
 COPIED_DIRS = ("units", "lazarus")
 KEEP_FILE = ".gitkeep"
 
-LAZARUS_PROJECTS = (
-    "tyadvancechart.lpk",
-    "tyadvancechart_dt.lpk",
-    "tests/tyadvchart_tests.lpi",
-    "examples/advchart/advchart_example.lpi",
-)
+# The Lazarus packages and projects: every file with one of these extensions, outside DELPHI_FOLDER.
+LAZARUS_PROJECT_EXTENSIONS = (".lpk", ".lpi")
+DELPHI_FOLDER = "delphi"
 
 FNV_OFFSET = 0xCBF29CE484222325
 FNV_PRIME = 0x100000001B3
@@ -484,13 +489,28 @@ def check_conditional_limit(core, sites):
     return []
 
 
+def lazarus_projects():
+    """Every .lpk and .lpi of this repository outside the top-level delphi/ folder, sorted, as paths relative
+    to ROOT with /. A file or folder whose name starts with a dot (.git, a tool's folder) is not looked at."""
+    found = []
+    for current, dirs, names in os.walk(ROOT):
+        rel = os.path.relpath(current, ROOT).replace(os.sep, "/")
+        prefix = "" if rel == "." else rel + "/"
+        dirs[:] = [name for name in dirs if not name.startswith(".")
+                   and not (prefix == "" and name.lower() == DELPHI_FOLDER)]
+        found.extend(prefix + name for name in names
+                     if not name.startswith(".") and name.lower().endswith(LAZARUS_PROJECT_EXTENSIONS))
+    return sorted(found)
+
+
 def check_projects():
     problems = []
-    for rel in LAZARUS_PROJECTS:
+    projects = lazarus_projects()
+    if CHART_PACKAGE not in projects:
+        problems.append("%s: not found under %s, so the Lazarus projects were looked for in the wrong place"
+                        % (CHART_PACKAGE, ROOT))
+    for rel in projects:
         path = os.path.join(ROOT, rel)
-        if not os.path.isfile(path):
-            problems.append("%s: missing" % rel)
-            continue
         for number, line in enumerate(normalized(path).lower().split(b"\n"), 1):
             if b"delphi/" in line or b"delphi\\" in line:
                 problems.append("%s:%d: names the delphi folder" % (rel, number))
@@ -1252,18 +1272,38 @@ def run_transcript(args, tree, timings):
     return lines
 
 
-def transcript_differences(lines):
-    """(how many lines differ from core.txt, what to print about the first of them)."""
-    expected = list_lines(TRANSCRIPT_EXPECTED)
-    if expected is None:
-        return 1, ["delphi/tests/expected/core.txt: missing (write it with run --write)"]
+def transcript_differences(lines, expected, source):
+    """(how many of the overlay's lines differ from expected, what to print about the first of them).
+
+    source says where expected comes from, with its verb: "core.txt has" or "the pristine tree gave"."""
     differing = [number for number, (got, want) in enumerate(zip(lines, expected), 1) if got != want]
     count = len(differing) + abs(len(lines) - len(expected))
-    notes = ["core transcript line %d: core.txt has [%s], FPC gave [%s]" % (
-        number, expected[number - 1][:200], lines[number - 1][:200]) for number in differing[:MAX_TRANSCRIPT_DIFFS]]
+    notes = ["core transcript line %d: %s [%s], the overlay tree gave [%s]" % (
+        number, source, expected[number - 1][:200], lines[number - 1][:200])
+        for number in differing[:MAX_TRANSCRIPT_DIFFS]]
     if len(lines) != len(expected):
-        notes.append("core transcript: %d lines, core.txt has %d" % (len(lines), len(expected)))
+        notes.append("core transcript: the overlay tree gave %d lines, %s %d" % (len(lines), source, len(expected)))
     return count, notes
+
+
+def compare_transcripts(args, transcript, pristine_transcript, cached):
+    """The problems of the overlay's transcript: every line that differs from the pristine tree's, and
+    without --write every line that differs from core.txt. Prints both counts."""
+    differing, problems = transcript_differences(transcript, pristine_transcript, "the pristine tree gave")
+    print("core transcript: %d lines, %d differ from the pristine tree's (%d lines%s)" % (
+        len(transcript), differing, len(pristine_transcript), ", cached" if cached else ""))
+    expected = list_lines(TRANSCRIPT_EXPECTED)
+    if expected is None:
+        differing, notes = 1, ["delphi/tests/expected/core.txt: missing (write it with run --write)"]
+    else:
+        differing, notes = transcript_differences(transcript, expected, "core.txt has")
+    print("core transcript: %d lines, %d differ from delphi/tests/expected/core.txt" % (len(transcript), differing))
+    if not args.write:
+        problems.extend(notes)
+    elif not problems:
+        for note in notes:
+            print("(--write replaces this) " + note)
+    return problems
 
 
 # ---------------------------------------------------------------------------------------------
@@ -1297,26 +1337,56 @@ def check_cached_outcome(outcome):
         raise ValueError("the results did not pass")
 
 
-def load_cache(path):
-    """The cached pristine outcome, or None, saying why, when there is none to use."""
+def transcript_snapshot_digest(folder):
+    """Changes exactly when a file the transcript is built from or reads changes: its name or its bytes."""
+    digest = hashlib.sha256()
+    for rel, path in sorted(transcript_inputs(folder).items()):
+        with open(path, "rb") as f:
+            data = f.read()
+        name = rel.encode("utf-8")
+        digest.update(b"%d:%s %d:" % (len(name), name, len(data)))
+        digest.update(data)
+    return digest.hexdigest()[:16]
+
+
+def check_cached_transcript(entry, snapshot_digest):
+    """Raises ValueError, KeyError or TypeError unless entry holds a whole pristine transcript built from
+    the snapshot whose digest is snapshot_digest."""
+    if "transcript" not in entry or "transcript_snapshot" not in entry:
+        raise ValueError("it holds no pristine transcript")
+    if entry["transcript_snapshot"] != snapshot_digest:
+        raise ValueError("its transcript was built from another snapshot of delphi/tests (%s, now %s)"
+                         % (entry["transcript_snapshot"], snapshot_digest))
+    lines = entry["transcript"]
+    if not isinstance(lines, list) or not all(isinstance(line, str) for line in lines):
+        raise ValueError("the transcript is not a list of lines")
+    if not lines or lines[-1] != TRANSCRIPT_END:
+        raise ValueError("the transcript does not end with %s" % TRANSCRIPT_END)
+
+
+def load_cache(path, snapshot_digest):
+    """(the cached pristine outcome, the pristine transcript), or None, saying why, when there is none to use."""
     if not os.path.isfile(path):
         print("no cached pristine results at %s" % path)
         return None
     try:
         with open(path, "r", encoding="utf-8") as f:
-            outcome = json.load(f)["outcome"]
+            entry = json.load(f)
+        outcome = entry["outcome"]
         check_cached_outcome(outcome)
+        check_cached_transcript(entry, snapshot_digest)
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
         print("no usable cached pristine results in %s: %s: %s" % (path, type(error).__name__, error))
         return None
-    return outcome
+    return outcome, entry["transcript"]
 
 
-def save_cache(path, head, outcome):
+def save_cache(path, head, outcome, transcript, snapshot_digest):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     partial = path + ".partial"
     with open(partial, "w", encoding="utf-8", newline="\n") as f:
-        json.dump({"chart_commit": head, "outcome": outcome}, f, indent=0, sort_keys=True)
+        json.dump({"chart_commit": head, "outcome": outcome, "transcript": transcript,
+                   "transcript_snapshot": snapshot_digest}, f, indent=0, sort_keys=True)
     os.replace(partial, path)
 
 
@@ -1377,29 +1447,25 @@ def run_check(args, timings):
     baseline = read_baseline(args.snapshot)
     head = git(ROOT, "rev-parse", "HEAD").decode("ascii").strip()
     cache = cache_path(args.work, baseline)
-    pristine = None if args.no_cache else load_cache(cache)
-    cached = pristine is not None
-    if cached:
-        print("pristine results from %s" % cache)
+    snapshot_digest = transcript_snapshot_digest(args.transcript_snapshot)
+    cached = None if args.no_cache else load_cache(cache, snapshot_digest)
+    if cached is not None:
+        print("pristine results and transcript from %s" % cache)
+        pristine, pristine_transcript = cached
     else:
         pristine = run_tree(args, "pristine", baseline, head, timings)
         stop_on_pristine_failure(pristine)
+        pristine_transcript = run_transcript(args, Tree(args.work, "pristine"), timings)
         if not outcome_failed(pristine):
-            save_cache(cache, head, pristine)
+            save_cache(cache, head, pristine, pristine_transcript, snapshot_digest)
     overlay = run_tree(args, "overlay", baseline, head, timings, pristine)
     transcript = run_transcript(args, Tree(args.work, "overlay"), timings)
-    print_outcome("pristine", pristine, " (cached)" if cached else "")
+    print_outcome("pristine", pristine, " (cached)" if cached is not None else "")
     print_outcome("overlay", overlay)
     problems = compare_outcomes(pristine, overlay)
     if problems:
         print("the output of every suite is under %s" % os.path.join(args.work, "<tree>", "results"))
-    differing, notes = transcript_differences(transcript)
-    print("core transcript: %d lines, %d differ from delphi/tests/expected/core.txt" % (len(transcript), differing))
-    if args.write:
-        for note in notes:
-            print("(--write replaces this) " + note)
-    else:
-        problems.extend(notes)
+    problems.extend(compare_transcripts(args, transcript, pristine_transcript, cached is not None))
     problems.extend("%s: changed during the run, so it is not what was built and tested" % rel
                     for rel in changed_since_snapshot(args.core, args.snapshot))
     problems.extend("delphi/tests/%s: changed during the run, so it is not what was built and run" % rel
@@ -1414,6 +1480,7 @@ def command_verify(args):
     core = args.core
     sites = conditional_sites(core)
     print_sites(sites)
+    print("Lazarus projects checked: %s" % ", ".join(lazarus_projects()))
     problems = (check_baseline(core) + check_units(core) + check_unit_settings(core) + check_checksums(core)
                 + check_conditionals(core, sites) + check_projects())
     for problem in problems:

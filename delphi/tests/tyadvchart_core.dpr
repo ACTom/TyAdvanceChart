@@ -1,8 +1,10 @@
 { The core transcript: what the copied TyControls core units give for a fixed set of inputs, one line per
-  result. scripts/core-copy-check.py builds it with FPC against the overlay tree (TyControls with the copy
-  over it) and keeps the output as delphi/tests/expected/core.txt; scripts/delphi-probe.py --core builds it
-  with dcc32 and dcc64 and compares. Lines that start with '~ ' are informational: those that differ under a
-  Delphi compiler must be the ones pinned in delphi/tests/expected/core.dcc32.txt and core.dcc64.txt.
+  result. scripts/core-copy-check.py builds it with FPC against the pristine tree (TyControls as it is) and
+  against the overlay tree (TyControls with the copy over it), requires the two outputs to be equal, and
+  keeps the output as delphi/tests/expected/core.txt; so under FPC it uses nothing that only the copy has.
+  scripts/delphi-probe.py --core builds it with dcc32 and dcc64 and compares. Lines that start with '~ ' are
+  informational: those that differ under a Delphi compiler must be the ones pinned in
+  delphi/tests/expected/core.dcc32.txt and core.dcc64.txt.
 
       tyadvchart_core <fixture folder> [--detail]
 
