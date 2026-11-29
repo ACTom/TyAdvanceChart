@@ -3,6 +3,9 @@
 TyAdvanceChart itself is Modified LGPL. This file covers third-party material **bundled in the
 source tree**, and what an application that ships it has to carry.
 
+The TyControls units under `delphi/core/` are not third-party material: they have the same author and
+licence as this library, and were copied from TyControls at the commit named in `delphi/core/BASELINE`.
+
 Nothing here asks anything of your **end users**: no on-screen attribution, no link back, no
 notice displayed at run time. The obligation is only that the copyright and permission text
 below travels with the binary — a copy of this file in your release package satisfies it.
@@ -391,7 +394,7 @@ limitations under the License.
 
 ---
 
-## Free Pascal's fcl-json — `delphi/fcl/`
+## Free Pascal's fcl-json and paszlib's zipper — `delphi/fcl/`
 
 Upstream: <https://www.freepascal.org> · Free Pascal 3.2.2, `packages/fcl-json/src/`
 (fpjson, jsonscanner, jsonreader, jsonparser). Copyright (c) 2007 by Michael Van Canneyt and the

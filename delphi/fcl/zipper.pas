@@ -28,8 +28,10 @@
   - the archive is what the end record says, found at the very end or searched for backwards. An end record
     at offset 0 counts as none, so an archive without entries is corrupt unless something stands before it;
   - offsets are taken as they are written (bytes in front of the archive are not allowed for). A zip64 end
-    record and zip64 extra fields are followed. An entry's name, flags, method and CRC come from its local
-    header, and only the name's bytes and those fields are looked at there: not its signature;
+    record and zip64 extra fields are followed. From an entry's local header come its name, flags and method,
+    the compressed size of a stored entry, and its CRC when that is not 0 (else the directory's stays); the
+    extra fields there are read for a zip64 compressed size. Its signature, version, time, date and
+    uncompressed size are not looked at;
   - a name is decoded as UTF-8 whether or not its flag says so, an invalid sequence as U+FFFD. FPC keeps the
     bytes;
   - an entry is a directory or a link by its attributes when they are of a known system, else a directory
@@ -41,7 +43,9 @@
   Edecompressionerror for a deflate stream that cannot be read or ends early; EReadError where the file ends
   before a header or stored data does; EFOpenError for a file that cannot be opened. One case cannot be
   followed exactly: zlib stops at a distance reaching back before the start of the data, which FPC's older
-  inflate lets through, going on to fail at the CRC. Here that distance raises the same EZipError at once.
+  inflate lets through and goes on: FPC then mostly fails at the CRC (EZipError), on some inputs with
+  Edecompressionerror instead. Here that distance raises EZipError at once, so in the second case the class
+  differs.
 
   What it is not: it never writes to disk, so a file entry for which OnCreateStream gives no stream raises
   EZipError (FPC would create the file). No Entries list, no file selection, no progress events, no

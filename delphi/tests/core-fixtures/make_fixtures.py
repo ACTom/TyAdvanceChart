@@ -7,9 +7,11 @@ files/    single theme files: line ends, byte order marks, invalid UTF-8, @impor
 bundles/  theme folders (theme.json, entry stylesheet, a text file in a subfolder)
 zips/     theme archives, whole and damaged
 
-The result is committed, byte for byte (.gitattributes here switches line-end conversion off), and running
-this again gives the same bytes. The archives are put together here field by field, because many of them
-are wrong on purpose. Nothing outside this folder is touched. The source is ASCII: every non-ASCII
+The result is committed, byte for byte (.gitattributes here switches line-end conversion off). Running this
+again gives the same bytes with zlib 1.3.1 behind Python (checked with Python 3.13.13 for Windows, which has
+it: every committed file came out the same). The deflated entries are what the zlib behind Python makes of level 9, so another version or
+build of zlib may give other bytes there; nothing else depends on it. The archives are put together here
+field by field, because many of them are wrong on purpose. Nothing outside this folder is touched. The source is ASCII: every non-ASCII
 character is written as an escape.
 """
 import os

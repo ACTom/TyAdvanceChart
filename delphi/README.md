@@ -97,7 +97,8 @@ the JSON ports use. Each unit's header says what it is and how it differs from F
 
 - `compile-only/`: two placeholders, `Graphics` and `tyControls.Painter`, that stand for the LCL's
   `Graphics` and TyControls' painter so that the chart's measuring unit compiles. They are on dcc's paths
-  for `--all` and nowhere else: they compile, but are wrong at run time.
+  in every mode of `scripts/delphi-probe.py` (its `DCC_PATH`), but only `--all` compiles units that use
+  them: they compile, but are wrong at run time.
 
 - `tyadvchart_fcl.dpr` and its `.inc` files: the transcript. It prints one line per result for a fixed
   set of JSON and XML inputs, and is built with FPC (FPC's own units) and with dcc32 and dcc64 (the
