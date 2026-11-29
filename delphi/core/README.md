@@ -72,6 +72,17 @@ TyControls must write that too, or the next generation undoes it.
   lost `inline`, because Delphi refuses the directive there, so one call site in `ResolveStyle` is a real
   call now. The names of generic specializations get other `$crc` values in five TyControls units outside the
   copy (the ones with `specialize TDictionary`); the code is the same after renaming.
+- On Delphi for macOS the system appearance is not read. `tyControls.SystemTheme` reads it under `DARWIN`
+  through `MacOSAll`, an FPC unit, into a `Char` buffer it fills with UTF-8 (a `Char` is UTF-16 under
+  Delphi), so `../core-delphi/tyControls.Compiler.inc` does not define `DARWIN`, and on macOS Delphi takes
+  the unit's branch for other systems: the scheme comes back `tssUnknown`, and a theme that follows the
+  system keeps its mode. `tyControls.Controller`, which does not compile under Delphi yet, would take its
+  branch for other systems there too and not seed `PingFang SC` as the fallback font. Both need a unit
+  of the same name on each side; it is to come with Controller's Delphi side (phase 3).
+- The conditional count treats a directive whose symbols are all operating-system names as one by
+  operating system. But in the copy `DARWIN`, `UNIX` and `BSD` are defined only by FPC, `POSIX` and
+  `MACOS` only by Delphi (`WINDOWS` by both: the Delphi include defines it from `MSWINDOWS`), so away from
+  Windows a directive on those names selects by compiler, though it is not counted.
 
 ## Known differences from FPC that are not handled
 
