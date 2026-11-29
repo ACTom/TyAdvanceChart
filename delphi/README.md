@@ -57,14 +57,17 @@ the JSON ports use. Each unit's header says what it is and how it differs from F
   0, and raises for `Nan` as a Boolean, where the port raises `EConvertError` (and reads `Nan` as True).
 - Floating-point numbers and text do not yet convert as in FPC; matching FPC digit for digit is the
   subject of a later plan. Measured on this branch with Delphi 13: under dcc64 a Double does not always
-  survive `AsJSON` followed by `GetJSON` (87,410 of 199,957 pseudo-random doubles changed, and 4 of 48
-  number literals of the gallery and the transcript; for example `8.3` is written
-  `8.3000000000000013E+000` and reads back one unit in the last place off); under FPC none did, and under
+  survive `AsJSON` followed by `GetJSON` (87,410 of 199,957 pseudo-random doubles changed, and in the
+  transcript's `jsonnum` section the literals `0.30000000000000004` (case 17),
+  `2.2250738585072014e-308` (20), `-8.901463875624668` (33), `8.3` (36) and
+  `123456789012345678901234567890` (74), and the double `1/3` made by `TJSONFloatNumber.Create` (25); for
+  example `8.3` is written `8.3000000000000013E+000` and reads back one unit in the last place off);
+  under FPC none did, and under
   dcc32 none of those did either, but `-0.0` loses its sign there (it is written
   `0.0000000000000000E+000`; `expected/fcl.dcc32.txt` pins it). dcc64 also reads
   `1.7976931348623157e308` one unit in the last place low (`7FEFFFFFFFFFFFFE`, where FPC and dcc32 give
-  `7FEFFFFFFFFFFFFF`) and writes it `1.7976931348623158E+308`; the same unit off for
-  `123456789012345678901234567890`.
+  `7FEFFFFFFFFFFFFF`) and writes it `1.7976931348623158E+308`; it reads
+  `123456789012345678901234567890` one unit low too (`45F8EE90FF6C373D`, FPC `45F8EE90FF6C373E`).
   Out-of-range literals (`1e309`, `2e308`, `1e400`, `-1e400`, `1.8e308`, `1e4000`, ...) raise
   `EJSONParser` under both Delphi compilers, where FPC reads them as +Inf or -Inf; `1e999` and `-1e999`
   are the ones dcc64 reads as +Inf and -Inf (dcc32 raises for them too). Both Delphi compilers write `-0.0` without its sign. The transcript shows
