@@ -81,9 +81,10 @@ stops run at the start too.
 
 The pristine results and the pristine transcript are kept in <work>/cache/<baseline>-<digest>.json,
 the digest taken from the ids in HEAD of everything the chart's test runner is built from or reads
-(CHART_TEST_INPUTS), so a commit that only touches delphi/ keeps them. The entry also records a digest
-of the transcript's snapshot (the program, its project, the fixtures); an entry without a pristine
-transcript, or with one built from another snapshot, is not used, and the pristine tree runs again.
+(CHART_TEST_INPUTS). The entry also records a digest of the transcript's snapshot (the program, its
+project, the fixtures); an entry without a pristine transcript, or with one built from another
+snapshot, is not used, and the pristine tree runs again. So a commit that only touches delphi/ outside
+delphi/tests keeps them.
 --no-cache runs the pristine tree again in any case. The overlay tree always runs. Nothing in the key
 covers this script, Lazarus, FPC or BGRABitmap: after changing one of them, run with --no-cache.
 
