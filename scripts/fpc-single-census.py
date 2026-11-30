@@ -47,6 +47,7 @@ def load_probe():
     """scripts/delphi-probe.py, imported by its path (its name has a dash)."""
     spec = importlib.util.spec_from_file_location('delphi_probe', os.path.join(HERE, 'delphi-probe.py'))
     mod = importlib.util.module_from_spec(spec)
+    sys.dont_write_bytecode = True  # the import must not leave scripts/__pycache__ in the repo
     spec.loader.exec_module(mod)
     return mod
 
