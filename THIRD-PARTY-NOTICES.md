@@ -361,11 +361,13 @@ is preserved.
 
 ## Free Pascal's float and text conversions — `source/tyControls.NumberText.pas`
 
-Upstream: <https://www.freepascal.org> · Free Pascal 3.2.2's run-time library: `rtl/inc/flt_conv.inc`,
-`flt_core.inc` and `flt_pack.inc` (Copyright (C) 2013 by Max Nazhalov), `rtl/inc/sstrings.inc`
-(Copyright (c) 1999-2000 by the Free Pascal development team), `rtl/inc/astrings.inc` (Copyright (c)
-1999-2000 by Michael Van Canneyt, member of the Free Pascal development team), and
-`rtl/objpas/sysutils/sysstr.inc` and `syspch.inc` (Copyright (C) 1997, 1998 Gertjan Schouten).
+Upstream: <https://www.freepascal.org> · Free Pascal 3.2.2's run-time library: `rtl/inc/flt_conv.inc`
+and `flt_core.inc` (Copyright (C) 2013 by Max Nazhalov), `rtl/inc/flt_pack.inc` (no copyright line of
+its own: its header says its routines "were gathered from various places of FPC RTL"),
+`rtl/inc/sstrings.inc` (Copyright (c) 1999-2000 by the Free Pascal development team),
+`rtl/inc/astrings.inc` (Copyright (c) 1999-2000 by Michael Van Canneyt, member of the Free Pascal
+development team), and `rtl/objpas/sysutils/sysstr.inc` and `syspch.inc` (Copyright (C) 1997, 1998
+Gertjan Schouten).
 
 `tyControls.NumberText.pas` is a port of the code with which Free Pascal converts a Double to text and
 back: Grisu1 and its reverse in `flt_core.inc` (`str_real`, `val_real` and their helpers, the Double's
@@ -380,7 +382,8 @@ took from which file and how it was changed.
 `flt_conv.inc` and `flt_core.inc` state their licence in their header: the GNU Library General Public
 License, version 2 or (at your option) any later version, with a special exception for linking.
 `sstrings.inc`, `astrings.inc`, `sysstr.inc` and `syspch.inc` refer to `COPYING.FPC` (a copy of which is
-`delphi/fcl/COPYING.FPC`): Free Pascal's run-time library is distributed under the GNU Library General
+`delphi/fcl/COPYING.FPC`), which also covers `flt_pack.inc`, a file of the same run-time library that
+states no licence itself: Free Pascal's run-time library is distributed under the GNU Library General
 Public License with the same exception. The text of that exception is the same as the one in this
 project's `COPYING.modifiedLGPL.txt`, and the licence is the one whose text this project ships as
 `COPYING.LGPL.txt`; see the fcl-json section below for how the two printings of it differ.

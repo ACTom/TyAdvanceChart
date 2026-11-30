@@ -40,9 +40,16 @@ unit tyControls.NumberText;
   ValSInt is Integer and ValReal Double. FPC's hi() and lo() of a qword are qhi and qlo; its BSRdword
   and BSRqword intrinsics are written out; UpCase is the ASCII one written out. A function's name used
   for its result is Result; "with Result do" is spelt out; inc(qword, int64(shortint)) adds the
-  shortint's two's complement. The Double's format profile is two constants. The sysutils routines
-  take the separators as parameters instead of a TFormatSettings. Range and overflow checks are off
-  for all of it and booleans are evaluated short-circuit, as flt_conv.inc's $Q-,R-,B- has it.
+  shortint's two's complement. An integer of the rtl/inc files is the system unit's, a SmallInt
+  (rtl/inc/systemh.inc line 110), and here a 32-bit Integer (sysutils' is 32 bits already). That
+  matters in one place, str_real's min_width, which gets Str's width cut to 16 bits: FloatToStrFIntl
+  passes precision + 7, which wraps around below a precision of -32,775 and from -65,520 down gives
+  other digits than a 32-bit width would (-65530 gives 6 digits, Low(Integer) 2). So str_real keeps
+  SmallInt for min_width and frac_digits, and the general format passes SmallInt(Precision + 7);
+  every other integer of that code stays well within 16 bits (positions up to 256, decimal exponents
+  within 1,000, binary ones within 3,500). The Double's format profile is two constants. The sysutils
+  routines take the separators as parameters instead of a TFormatSettings. Range and overflow checks
+  are off for all of it and booleans are evaluated short-circuit, as flt_conv.inc's $Q-,R-,B- has it.
 
   WHAT IS STILL FPC-SPECIFIC IN THE RESULTS. A text's characters are the native string's: under FPC a
   UTF-8 byte, under Delphi a UTF-16 unit. Every character outside ASCII ends the number where it
@@ -403,7 +410,8 @@ end;
 
 { ---- flt_core.inc lines 687-1902: str_real, with flt_pack.inc's unpack_float (lines 134-162) ---- }
 
-procedure str_real( min_width, frac_digits: integer; const v: Double; out str: string );
+// min_width and frac_digits are integers of FPC's system unit, SmallInt: a width arrives cut to 16 bits
+procedure str_real( min_width, frac_digits: SmallInt; const v: Double; out str: string );
 
 // flt_pack.inc: double; format [MSB]: 1 sign bit, 11 bit exponent, 52 bit mantissa
 function unpack_float( const f: Double; out minus: boolean ): TDIY_FP;
@@ -1757,8 +1765,10 @@ var
 
 begin
   If (Precision = -1) Or (Precision > maxdigits) Then Precision := maxdigits;
-  { First convert to scientific format, with correct precision }
-  str_real(Precision + 7, -1, Value, Result);
+  { First convert to scientific format, with correct precision. The width, Precision + 7, reaches
+    str_real cut to 16 bits, as in FPC: Str passes it to fpc_AnsiStr_Float's SizeInt len, which goes
+    to str_real's min_width, an integer of the system unit (SmallInt). }
+  str_real(SmallInt(Precision + 7), -1, Value, Result);
   { Delete leading spaces }
   while Result[1] = ' ' do
     Delete(Result, 1, 1);

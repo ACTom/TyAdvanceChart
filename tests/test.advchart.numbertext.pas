@@ -19,7 +19,7 @@ type
     procedure TestStrFloatIsFpcStr;
     procedure TestValFloatIsFpcVal;
     procedure TestTextToFloatIsFpcTryStrToFloat;
-    procedure TestThousandSeparatorDoesNotMatter;
+    procedure TestThousandSeparatorOnlyChangesWhatACommaLeaves;
     procedure TestFloatToStrIsFpcFloatToStr;
     procedure TestFloatToStrGIsFpcFloatToStrF;
     procedure TestFormatGIsFloatToStrG;
@@ -433,37 +433,68 @@ begin
   end;
 end;
 
-{ FPC's own TryStrToFloat reads every text alike whether the thousand separator is ',' or #0 (with
-  '.' for the decimal one): the same result, and the same bits when the out variable holds +0 before
-  both calls. The ground for task 6, which gives every read of the chart ',' (four set #0 today).
-  What differs is only what a refused text with a ',' in it leaves in the variable: with ',' the
-  text is refused before Val and the variable keeps what it held, with #0 Val refuses it and writes
-  +0. So a caller that reads the variable after a refusal sees +0 either way only if it held +0. }
-procedure TAdvChartNumberTextTest.TestThousandSeparatorDoesNotMatter;
+{ With '.' for the decimal separator, ',' and #0 for the thousand separator read every text alike
+  but for one known difference, in FPC's own TryStrToFloat and in TyTextToFloat: a text that has a
+  ',' (before any #0) is refused either way, but with ',' it is refused before Val, so the out
+  variable keeps what it held, while with #0 Val refuses it and writes +0. Every other text gives
+  the same result and the same bits; the variable holds the same sentinel before both calls. The
+  test fails on any other difference, and when a text with a ',' shows anything but exactly that
+  one (refused twice, the sentinel kept with ',', +0 written with #0). Task 6 rests on this: it
+  keeps #0 where a read of the chart had it, and the equality covers every other read. }
+procedure TAdvChartNumberTextTest.TestThousandSeparatorOnlyChangesWhatACommaLeaves;
 var
   diffs: TDiffs;
-  i: Integer;
+  i, k, p, commas: Integer;
   comma, nul: TFormatSettings;
-  r1, r2: Boolean;
+  r1, r2, hasComma, ok: Boolean;
   d1, d2: Double;
+  t, what: string;
 begin
   LoadCorpus;
   comma := FormatWith('.', ',');
   nul := FormatWith('.', #0);
+  commas := 0;
   diffs := TDiffs.Create;
   try
-    for i := 0 to GTexts.Count - 1 do
-    begin
-      d1 := DoubleOf(0);
-      d2 := DoubleOf(0);
-      r1 := TryStrToFloat(GTexts[i], d1, comma);
-      r2 := TryStrToFloat(GTexts[i], d2, nul);
-      Inc(diffs.Compared);
-      if (r1 <> r2) or (BitsOf(d1) <> BitsOf(d2)) then
-        diffs.Add(Format('%s %s: with '','' %s %s, with #0 %s %s', [SectionOf(i), Shown(GTexts[i]),
-          BoolToStr(r1, True), HexOf(d1), BoolToStr(r2, True), HexOf(d2)]));
-    end;
-    diffs.Check(Self, 'TryStrToFloat with '','' against TryStrToFloat with #0');
+    for k := 0 to 1 do
+      for i := 0 to GTexts.Count - 1 do
+      begin
+        t := GTexts[i];
+        d1 := DoubleOf(cSentinel);
+        d2 := DoubleOf(cSentinel);
+        if k = 0 then
+        begin
+          what := 'TryStrToFloat';
+          r1 := TryStrToFloat(t, d1, comma);
+          r2 := TryStrToFloat(t, d2, nul);
+        end
+        else
+        begin
+          what := 'TyTextToFloat';
+          r1 := TyTextToFloat(t, d1, '.', ',');
+          r2 := TyTextToFloat(t, d2, '.', #0);
+        end;
+        // TextToFloat looks at the text up to its first #0 (StrPas)
+        p := Pos(#0, t);
+        if p > 0 then
+          t := Copy(t, 1, p - 1);
+        hasComma := Pos(',', t) > 0;
+        if hasComma then
+        begin
+          if k = 0 then
+            Inc(commas);
+          ok := not r1 and not r2 and (BitsOf(d1) = cSentinel) and (BitsOf(d2) = 0);
+        end
+        else
+          ok := (r1 = r2) and (BitsOf(d1) = BitsOf(d2));
+        Inc(diffs.Compared);
+        if not ok then
+          diffs.Add(Format('%s %s %s%s: with '','' %s %s, with #0 %s %s', [what, SectionOf(i),
+            Shown(GTexts[i]), BoolToStr(hasComma, ' (has a comma)', ''), BoolToStr(r1, True), HexOf(d1),
+            BoolToStr(r2, True), HexOf(d2)]));
+      end;
+    AssertTrue('no text of the corpus has a comma, so the known difference is not checked', commas > 0);
+    diffs.Check(Self, 'the thousand separator '','' against #0');
   finally
     diffs.Free;
   end;
@@ -505,12 +536,16 @@ end;
 
 { TyFloatToStrG is FloatToStrF(x, ffGeneral, precision, digits): precisions 1, 6, 15 and 17 with
   digits 0, 2 and 3 on every double; then on every tenth double, with ',' for the decimal separator,
-  the precisions FPC clamps or widens (-5, -1, 0, 2, 16, 18 and 100; digits 0). }
+  the precisions FPC clamps or widens (-5, -1, 0, 2, 16, 18 and 100; digits 0), and four whose width,
+  precision + 7, FPC's Str cuts to 16 bits (str_real's min_width is an integer of FPC's system unit,
+  where integer is SmallInt): -65530 makes it 13 (6 digits), -70000, -98299 and Low(Integer) make it
+  negative or below 8 (2 digits), where a 32-bit width would give no minimum (17 digits). }
 procedure TAdvChartNumberTextTest.TestFloatToStrGIsFpcFloatToStrF;
 const
   cPrecisions: array[0..3] of Integer = (1, 6, 15, 17);
   cDigits: array[0..2] of Integer = (0, 2, 3);
-  cOddPrecisions: array[0..6] of Integer = (-5, -1, 0, 2, 16, 18, 100);
+  cOddPrecisions: array[0..10] of Integer = (-5, -1, 0, 2, 16, 18, 100, -65530, -70000, -98299,
+    Low(Integer));
 var
   diffs: TDiffs;
   i, p, d: Integer;
