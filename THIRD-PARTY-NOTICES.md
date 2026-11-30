@@ -359,34 +359,39 @@ is preserved.
 ====================================================
 ```
 
-## Free Pascal's float and text conversions — `source/tyControls.NumberText.pas`
+## Free Pascal's conversions between numbers and text — `source/tyControls.NumberText.pas`
 
 Upstream: <https://www.freepascal.org> · Free Pascal 3.2.2's run-time library: `rtl/inc/flt_conv.inc`
 and `flt_core.inc` (Copyright (C) 2013 by Max Nazhalov), `rtl/inc/flt_pack.inc` (no copyright line of
 its own: its header says its routines "were gathered from various places of FPC RTL"),
 `rtl/inc/sstrings.inc` (Copyright (c) 1999-2000 by the Free Pascal development team),
 `rtl/inc/astrings.inc` (Copyright (c) 1999-2000 by Michael Van Canneyt, member of the Free Pascal
-development team), and `rtl/objpas/sysutils/sysstr.inc` and `syspch.inc` (Copyright (C) 1997, 1998
-Gertjan Schouten).
+development team), `rtl/objpas/sysutils/sysstr.inc` and `syspch.inc` (Copyright (C) 1997, 1998
+Gertjan Schouten), and `rtl/objpas/sysconst.pp` (Copyright (c) 2003 by Florian Klaempfl, member of the
+Free Pascal development team).
 
 `tyControls.NumberText.pas` is a port of the code with which Free Pascal converts a Double to text and
 back: Grisu1 and its reverse in `flt_core.inc` (`str_real`, `val_real` and their helpers, the Double's
 path only), the wrappers that `Str` and `Val` compile to, and from `sysstr.inc` `TextToFloat` (as
 `TryStrToFloat` calls it) and the general format of `FloatToStrFIntl` (as `FloatToStr`, `FloatToStrF`
-and `Format`'s `%g` use it). It gives Free Pascal's digits, values and errors under every compiler, so
-that a Delphi build reads and writes numbers as Lazarus does. Unlike the ports under `delphi/fcl/`, it is
-not for Delphi only: it is a unit of the Lazarus package too, and Lazarus compiles it as Delphi does.
+and `Format`'s `%g` use it). It also ports Free Pascal's readers of integers and Booleans: `Val` for
+integers (`InitVal`, `fpc_Val_SInt_ShortStr` and `fpc_Val_UInt_Shortstr` in `sstrings.inc`, with their
+`astrings.inc` wrappers), `StrToInt` and its family and `TryStrToBool` from `sysstr.inc`, and the
+message text of `SInvalidInteger` from `sysconst.pp`. It gives Free Pascal's digits, values and errors
+under every compiler, so that a Delphi build reads and writes numbers as Lazarus does. Unlike the ports
+under `delphi/fcl/`, it is not for Delphi only: it is a unit of the Lazarus package too, and Lazarus
+compiles it as Delphi does.
 The unit's header keeps `flt_core.inc`'s header and the other files' copyright lines, and says what it
 took from which file and how it was changed.
 
 `flt_conv.inc` and `flt_core.inc` state their licence in their header: the GNU Library General Public
 License, version 2 or (at your option) any later version, with a special exception for linking.
-`sstrings.inc`, `astrings.inc`, `sysstr.inc` and `syspch.inc` refer to `COPYING.FPC` (a copy of which is
-`delphi/fcl/COPYING.FPC`), which also covers `flt_pack.inc`, a file of the same run-time library that
-states no licence itself: Free Pascal's run-time library is distributed under the GNU Library General
-Public License with the same exception. The text of that exception is the same as the one in this
-project's `COPYING.modifiedLGPL.txt`, and the licence is the one whose text this project ships as
-`COPYING.LGPL.txt`; see the fcl-json section below for how the two printings of it differ.
+`sstrings.inc`, `astrings.inc`, `sysstr.inc`, `syspch.inc` and `sysconst.pp` refer to `COPYING.FPC` (a
+copy of which is `delphi/fcl/COPYING.FPC`), which also covers `flt_pack.inc`, a file of the same
+run-time library that states no licence itself: Free Pascal's run-time library is distributed under the
+GNU Library General Public License with the same exception. The text of that exception is the same as
+the one in this project's `COPYING.modifiedLGPL.txt`, and the licence is the one whose text this project
+ships as `COPYING.LGPL.txt`; see the fcl-json section below for how the two printings of it differ.
 
 **You would ship this with any program that uses `TTyAdvanceChart`**, built with Lazarus or with Delphi.
 The exception lets such a program link it under terms of your choice; changes to the unit stay under the

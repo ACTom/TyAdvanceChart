@@ -14,8 +14,8 @@
   its floating-point inputs from NumNext's bits, never by floating-point arithmetic (dcc32 computes on
   the x87, which could change them on the way). Every section starts NumNext from the same seed, so
   its inputs do not depend on the sections before it. A section that sums up many results prints
-  their NumDigestAdd digest. The text section also reads texts: tests/fixtures/numtext-corpus.txt, by
-  a path relative to delphi/tests, the folder the program runs in.
+  their NumDigestAdd digest. The text and int sections also read texts: tests/fixtures/numtext-corpus.txt,
+  by a path relative to delphi/tests, the folder the program runs in.
 
   The program includes the chart's tyControls.AdvanceChart.Compiler.inc first, as the chart's units do,
   so it is compiled with their switches. The sources are ASCII. }
@@ -102,11 +102,13 @@ end;
 {$I tyadvchart_num.single.inc}
 {$I tyadvchart_num.jsmath.inc}
 {$I tyadvchart_num.text.inc}
+{$I tyadvchart_num.int.inc}
 
 begin
   SectionSelfTest;
   SectionSingle;
   SectionJsMath;
   SectionText;
+  SectionInt;
   Writeln('NUM TRANSCRIPT END');
 end.

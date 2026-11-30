@@ -8,8 +8,9 @@ Q2, Q8 and tools/syntax_probe.dpr), drawn from a fixed seed, so every run writes
 writes nothing and exits 1 when the file differs from what this script makes.
 
 Who reads it: tests/test.advchart.numbertext.pas (TAdvChartNumberTextTest compares the unit's readers
-with FPC's own Val and TryStrToFloat on every text) and the number transcript's text section
-(delphi/tests/tyadvchart_num.text.inc, built with FPC, dcc32 and dcc64).
+with FPC's own Val, TryStrToFloat, the StrToInt family and TryStrToBool on every text) and the number
+transcript's text and int sections (delphi/tests/tyadvchart_num.text.inc and tyadvchart_num.int.inc,
+built with FPC, dcc32 and dcc64).
 
 The format, one text per line, UTF-8 with LF line ends (.gitattributes keeps them so):
 - a line that starts with '#' names the section the texts after it belong to;
@@ -24,7 +25,10 @@ Sections: rdec (random decimals of 1 to 25 digits, value exponents -400 to 400, 
 half, halfup and halfdn (the exact midpoint of two neighbouring doubles, and that plus and minus a
 relative 1e-40), short (short decimals), rt17 (repr and %.17g of random doubles), shapes (every odd
 shape of Q8 and syntax_probe.dpr, and more of the grammar's corners), edge (the research's edge texts),
-long (texts of 255 characters and more: FPC's Val refuses those over 255, with code 256)."""
+long (texts of 255 characters and more: FPC's Val refuses those over 255, with code 256), int (the
+integer readers' texts: the 92 shapes of the research's tools/int_probe.dpr, more corners of Val's
+integer grammar and of TryStrToBool, the values around the 32-bit and 64-bit limits in every base Val
+knows, random integers in decimal and in '$' hexadecimal, and texts of 255 characters and more)."""
 import argparse
 import math
 import os
@@ -42,6 +46,7 @@ COUNT_RDEC = 20000
 COUNT_HALF = 2500     # per class: half, halfup, halfdn
 COUNT_SHORT = 10000
 COUNT_RT17 = 8000
+COUNT_INT = 2000      # random integers, each written in decimal and in '$' hexadecimal
 
 getcontext().prec = 2000
 
@@ -204,6 +209,95 @@ def long_texts():
             '1,' + '0' * 300, '\uff11'.encode('utf-8').decode('latin-1') * 86]
 
 
+def int_texts(r):
+    """The integer readers' texts. FPC's Val for integers skips spaces and tabs, takes one sign, then
+    '$', 'x', 'X' or '0x' for hexadecimal, '%' for binary, '&' for octal, and stops at a #0; it wraps
+    a value that fits 64 bits into a 32-bit variable. TryStrToBool reads a number first (Val of the
+    upper-cased text, then TryStrToFloat), then 'TRUE' and 'FALSE'."""
+    # tools/int_probe.dpr's 92 shapes, in its order ('-1' is there twice; the section keeps the first)
+    probe = ['0', '7', '12', '100', '2147483647', '4294967294', '9007199254740993',
+             '$ff', '$FF', '$7FFFFFFF', '$80000000', '$FFFFFFFF', '$100000000', '$FFFFFFFFFFFFFFFF',
+             '%101', '&17', '&o17', '0x1F', '0X1f', '0b101', '0o17', 'x1F', '#12', '$', '0x',
+             '-$ff', '+$ff', '$-1',
+             '+12', '-12', '-0', '+0', '--1', '+-1', ' 12', '12 ', ' 12 ', '\t12', '12\t',
+             '\n12', '12\n', '12\r\n', '\r12', '1 2', '012', '00', '1_000', '1,000',
+             '1.0', '1.5', '1e3', '1E3', '.5', '5.', '12px', 'Inf', 'NaN', 'true',
+             '2147483648', '-2147483648', '-2147483649', '4294967295', '4294967296', '9223372036854775807',
+             '9223372036854775808', '-9223372036854775808', '-9223372036854775809', '18446744073709551615',
+             '18446744073709551616', '99999999999999999999', '-1', '-5',
+             '', ' ', '0' * 254 + '1', '0' * 255 + '1', '0' * 300 + '7',
+             'True', 'TRUE', 'false', 'False', '1', '-1', '2', 'yes', 'no', 't', 'f',
+             ' true', 'true ', '0.5', '1e0']
+    more = [
+        # a #0 ends the number where it stands
+        '12\x00', '12\x0034', '0\x00', '00\x00', '-0\x00', '+0\x00', '\x00', '\x0012', '-\x00', '+\x00',
+        '$\x00', '$0\x00', '$1\x00', '$FF\x00junk', '0x\x00', '0x0\x00', '0x1\x00', 'x\x00', '%\x00',
+        '%1\x00', '&\x00', '&7\x00', ' \x00', ' 0\x00', '\t\x00', '-12\x00', '1\x00x', '12 \x00',
+        # prefixes alone, doubled, after a sign, and digits out of their base
+        'x', 'X', 'X1F', 'x1f', '0X', '0x0', '0X0', '00x1', '0xx1', '0x0x1', '-0x10', '+0x10', '-x10',
+        '+X10', '$$1', '$x1', 'x$1', '0$1', '%', '&', '%2', '%102', '&8', '&9', '&78', '-%101', '+&17',
+        '-&17', '%-1', '&-1', '$+1', '0%1', '0&1', '#1', '0b1', '0o7', '0d9', '0h', '1h', '0FFh',
+        '$G', '$fg', '$aBcDeF', '$abcdef0123456789', '$0123456789ABCDEF', '$0123456789ABCDEF0',
+        '$8000000000000000', '-$8000000000000000', '$FFFFFFFFFFFFFFFF0', '$7fffffff', '$80000001',
+        '-$80000000', '-$80000001', '-$FFFFFFFF', '-$100000000', '-$FFFFFFFFFFFFFFFF',
+        '1A', '1a', 'A', 'F', 'f', 'ff', 'FF', 'a1',
+        # signs and white space
+        '-', '+', '- 1', '+ 1', ' -1', '\t-1', ' \t -1', '-\t1', '- 0', '--0', '-+0', '+-0', '++1',
+        '\t', '  ', '\t\t12', '\n', '\r', '\x0b12', '\x0c12', '12\x0b', '\xa012', '12\xa0',
+        # leading zeros
+        '0000000000000000000000000000012', '-000000000000000000000000000000012',
+        '$000000000000000000000000000FF', '0x00000000000000000000000001', '%0000000001', '&000017',
+        '000000000018446744073709551615', '-00000000009223372036854775808', '0000000000000000000000000',
+        '-0000000000000000000000000', '$0000000000000000000000000', '00012', '-00012']
+    # decimal digit counts at the limits
+    for k in (9, 10, 18, 19, 20):
+        for v in (10 ** k - 1, 10 ** k, 10 ** k + 1):
+            more += ['%d' % v, '-%d' % v]
+    more += [
+        # what TryStrToBool reads: numbers, then TRUE and FALSE in any case
+        'TRUE', 'True', 'true', 'tRuE', 'FALSE', 'False', 'false', 'fAlSe', 'True\x00', 'TRUE\x00x',
+        'T', 'F', 'Y', 'N', 'yes', 'no', 'on', 'off', 'tru', 'truee', 'falsee', ' TRUE', 'TRUE ',
+        '\tTRUE', 'TRUE\t', 'tru\xe9', 'TRU\xc9', 'tr\xc3\xbce',
+        '0.0', '-0.0', '+0.0', '0e0', '0e999', '0e-999', '1e-400', '-1e-400', '4.9e-324', '1e400', '-1e400',
+        '-Inf', '+Inf', 'Infinity', 'inf', '0,0', '1,5', '0,5', ',5', ',0', '0,', '1.000,5', '1,000.5',
+        '0.000', '.0', '0.', '.', 'e', 'E0', '0e', '-.0', '0x0', '$0', '$1', '%0', '&0', '-$0', '-00',
+        '0 ', ' 0', '0\t', '\t0', '0\n', '\n0',
+        'NaN', 'nan', '-nan', '+NaN', ' NaN', 'NaN ', 'NAN\x00', 'NaN\x00x', 'nAn', '-NaN ', '\tNaN\t']
+    # the 32-bit and 64-bit limits, three either side, in every base Val knows
+    limits = []
+    for b in (1 << 31, 1 << 32, 1 << 63, 1 << 64):
+        for v in range(b - 3, b + 4):
+            limits += ['%d' % v, '+%d' % v, '-%d' % v, '$%X' % v, '$%x' % v, '0x%X' % v, '-$%X' % v,
+                       '%' + format(v, 'b'), '&%o' % v]
+    # random integers of 1 to 68 bits, in decimal and in '$' hexadecimal, a third of them signed
+    rand = []
+    for _ in range(COUNT_INT):
+        bits = r.randint(1, 68)
+        v = r.randint(1 << (bits - 1), (1 << bits) - 1)
+        x = r.random()
+        sign = '-' if x < .3 else '+' if x < .35 else ''
+        rand.append(sign + '%d' % v)
+        rand.append(sign + '$' + (('%X' if r.random() < .5 else '%x') % v))
+    # 255 characters and more: Val refuses a text over 255 with code 256 before it looks at it;
+    # TryStrToBool's TryStrToFloat trims white space first and cuts at a #0
+    longs = ['0' * 255, '0' * 256, ' ' * 254 + '1', ' ' * 255 + '1', '\t' * 254 + '1', '\t' * 255 + '1',
+             '-' + '0' * 254, '-' + '0' * 255, '+' + '0' * 253 + '12', '$' + '0' * 254, '$' + '0' * 255 + 'F',
+             '0x' + '0' * 253, '0x' + '0' * 254, '%' + '0' * 254, '&' + '0' * 255 + '7', '1' * 256, '9' * 300,
+             '0' * 254 + 'x', 'x' + '0' * 255, '1' + ' ' * 255, '1' + '\x00' * 255, '12\x00' + '9' * 300,
+             '0' * (255 - 10) + '2147483648', '0' * (256 - 10) + '2147483648',
+             '-' + '0' * (254 - 19) + '9223372036854775808', '-' + '0' * (255 - 19) + '9223372036854775808',
+             '$' + '0' * (254 - 16) + 'FFFFFFFFFFFFFFFF', '$' + '0' * (255 - 16) + 'FFFFFFFFFFFFFFFF',
+             'TRUE' + ' ' * 252, ' ' * 251 + 'TRUE', '1.5' + ' ' * 253, ' ' * 253 + '0.0', '0' * 300,
+             ' ' * 300 + 'NaN', '1,5' + ' ' * 253]
+    seen = set()
+    out = []
+    for t in probe + more + limits + rand + longs:
+        if t not in seen:
+            seen.add(t)
+            out.append(t)
+    return out
+
+
 def escape(t):
     out = []
     for i, ch in enumerate(t):
@@ -223,7 +317,7 @@ def make():
     sections = [('rdec', rdec(r))]
     h, u, d = halves(r)
     sections += [('half', h), ('halfup', u), ('halfdn', d), ('short', short(r)), ('rt17', rt17(r)),
-                 ('shapes', shapes()), ('edge', edge()), ('long', long_texts())]
+                 ('shapes', shapes()), ('edge', edge()), ('long', long_texts()), ('int', int_texts(r))]
     lines = []
     for name, texts in sections:
         lines.append('#' + name)

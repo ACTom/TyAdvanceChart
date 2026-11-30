@@ -123,7 +123,10 @@ the JSON ports use. Each unit's header says what it is and how it differs from F
   and dcc32 differs in all ten digests and in one of the sampled results. The `text` section runs
   `source/tyControls.NumberText.pas`, the port of FPC's own float and text conversions, on the texts of
   `tests/fixtures/numtext-corpus.txt` and on the doubles of its Lazarus test; its lines are compared
-  lines, and dcc32 and dcc64 print every one of them as FPC does.
+  lines, and dcc32 and dcc64 print every one of them as FPC does. The `int` section runs the same unit's
+  readers of integers and Booleans (FPC's `Val` for integers, its `StrToInt` family and `TryStrToBool`)
+  on the same texts; dcc32 and dcc64 print every line as FPC does but one, pinned for both: the texts
+  `TyTextToBool` reads as a NaN, which raise `EInvalidOp` under FPC and give True under Delphi.
 - `tyadvchart_core.dpr` with `core-fixtures/`: the transcript of the core copy, the same way: FPC builds it
   against TyControls as it is and with the copy laid over it (`scripts/core-copy-check.py run` does both,
   requires the same output, and writes `expected/core.txt`), dcc32 and dcc64 build it with `--core`, and

@@ -1,8 +1,9 @@
 unit test.advchart.numbertext;
 {$mode objfpc}{$H+}
-{ Tests for tyControls.NumberText, the port of FPC 3.2.2's own float <-> text conversions. The
-  reference answer is FPC's own run-time library (the plan's decision 15): each test calls the RTL
-  routine and the unit's on the same input and wants the same text, or the same code, result and bits.
+{ Tests for tyControls.NumberText, the port of FPC 3.2.2's own conversions between numbers and text.
+  The reference answer is FPC's own run-time library (the plan's decision 15): each test calls the RTL
+  routine and the unit's on the same input and wants the same text, or the same code, result, bits or
+  value, or an exception of the same class with the same message.
 
   The texts are tests/fixtures/numtext-corpus.txt (scripts/numtext-corpus.py writes it; its docstring
   has the format). The doubles are built from integer bits by the generator of the number transcript
@@ -24,6 +25,11 @@ type
     procedure TestFloatToStrGIsFpcFloatToStrF;
     procedure TestFormatGIsFloatToStrG;
     procedure TestFloatToStrF17IsFloatToStr;
+    procedure TestValIntsAreFpcVal;
+    procedure TestTextToIntsAreFpcTryStrTo;
+    procedure TestStrToIntsRaiseAsFpc;
+    procedure TestStrToIntDefIsFpc;
+    procedure TestTextToBoolIsFpcTryStrToBool;
   end;
 
 implementation
@@ -39,6 +45,13 @@ const
   cMinDoubles = 200000;
   { what an out variable holds before a call, where a refusal may leave it as it was }
   cSentinel = UInt64($4091A2B3C4D5E6F7);
+  { what the integer out variables hold before a call }
+  cIntSentinel = 1588572353;   // $5EAFB0C1
+  cCardinalSentinel = Cardinal($DEAFB0C1);
+  cInt64Sentinel = Int64($5A6B7C8D9EAFB0C1);
+  cUInt64Sentinel = UInt64($DA6B7C8D9EAFB0C1);
+  { the byte a Boolean out variable holds before a call: neither False nor True }
+  cBoolSentinel = $5A;
   { how many differences a failure message lists }
   cShown = 5;
 
@@ -646,6 +659,267 @@ begin
         diffs.Add(HexOf(GDoubles[i]) + ': FloatToStrF 17 [' + s + '], TyFloatToStr [' + t + ']');
     end;
     diffs.Check(Self, 'FloatToStrF(ffGeneral, 17, 0) against TyFloatToStr');
+  finally
+    diffs.Free;
+  end;
+end;
+
+{ ---- the integer half ---- }
+
+{ What a call raised, as the integer tests compare it: the class and the message. }
+function Raised(E: Exception): string;
+begin
+  Result := 'raises ' + E.ClassName + ' [' + E.Message + ']';
+end;
+
+{ TyValInt, TyValInt64 and TyValUInt64 are Val into an Integer, an Int64 and a UInt64: the same code
+  (0, the position of the first character Val could not read, or 256 for a text over 255 characters)
+  and the same value, also where Val fails (it writes 0 then). FPC's Val reads a value that fits 64
+  bits into a 32-bit variable wrapped around ('4294967295' is -1), and the port must do the same. Both
+  variables hold the same sentinel before the calls. }
+procedure TAdvChartNumberTextTest.TestValIntsAreFpcVal;
+var
+  diffs: TDiffs;
+  i, c1, c2, i1, i2: Integer;
+  l1, l2: Int64;
+  q1, q2: UInt64;
+  t: string;
+begin
+  LoadCorpus;
+  diffs := TDiffs.Create;
+  try
+    for i := 0 to GTexts.Count - 1 do
+    begin
+      t := GTexts[i];
+      i1 := cIntSentinel;
+      i2 := cIntSentinel;
+      Val(t, i1, c1);
+      c2 := TyValInt(t, i2);
+      Inc(diffs.Compared);
+      if (c1 <> c2) or (i1 <> i2) then
+        diffs.Add(Format('Integer %s %s: Val %d %d, TyValInt %d %d', [SectionOf(i), Shown(t), c1, i1, c2, i2]));
+      l1 := cInt64Sentinel;
+      l2 := cInt64Sentinel;
+      Val(t, l1, c1);
+      c2 := TyValInt64(t, l2);
+      Inc(diffs.Compared);
+      if (c1 <> c2) or (l1 <> l2) then
+        diffs.Add(Format('Int64 %s %s: Val %d %d, TyValInt64 %d %d', [SectionOf(i), Shown(t), c1, l1, c2, l2]));
+      q1 := cUInt64Sentinel;
+      q2 := cUInt64Sentinel;
+      Val(t, q1, c1);
+      c2 := TyValUInt64(t, q2);
+      Inc(diffs.Compared);
+      if (c1 <> c2) or (q1 <> q2) then
+        diffs.Add(Format('UInt64 %s %s: Val %d %s, TyValUInt64 %d %s', [SectionOf(i), Shown(t), c1, UIntToStr(q1),
+          c2, UIntToStr(q2)]));
+    end;
+    diffs.Check(Self, 'TyValInt, TyValInt64 and TyValUInt64 against Val');
+  finally
+    diffs.Free;
+  end;
+end;
+
+{ TyTextToInt, TyTextToInt64, TyTextToUInt and TyTextToUInt64 are TryStrToInt, TryStrToInt64,
+  TryStrToUInt and TryStrToUInt64, and TyTextToUInt64 is TryStrToQWord too (TryStrToUInt64 calls it):
+  the same result and the same value in the out variable, which holds the same sentinel before both
+  calls (FPC's write Val's 0 when they refuse). }
+procedure TAdvChartNumberTextTest.TestTextToIntsAreFpcTryStrTo;
+var
+  diffs: TDiffs;
+  i, i1, i2: Integer;
+  l1, l2: Int64;
+  c1, c2: Cardinal;
+  q1, q2: UInt64;
+  r1, r2: Boolean;
+  t: string;
+begin
+  LoadCorpus;
+  diffs := TDiffs.Create;
+  try
+    for i := 0 to GTexts.Count - 1 do
+    begin
+      t := GTexts[i];
+      i1 := cIntSentinel;
+      i2 := cIntSentinel;
+      r1 := TryStrToInt(t, i1);
+      r2 := TyTextToInt(t, i2);
+      Inc(diffs.Compared);
+      if (r1 <> r2) or (i1 <> i2) then
+        diffs.Add(Format('%s %s: TryStrToInt %s %d, TyTextToInt %s %d', [SectionOf(i), Shown(t),
+          BoolToStr(r1, True), i1, BoolToStr(r2, True), i2]));
+      l1 := cInt64Sentinel;
+      l2 := cInt64Sentinel;
+      r1 := TryStrToInt64(t, l1);
+      r2 := TyTextToInt64(t, l2);
+      Inc(diffs.Compared);
+      if (r1 <> r2) or (l1 <> l2) then
+        diffs.Add(Format('%s %s: TryStrToInt64 %s %d, TyTextToInt64 %s %d', [SectionOf(i), Shown(t),
+          BoolToStr(r1, True), l1, BoolToStr(r2, True), l2]));
+      c1 := cCardinalSentinel;
+      c2 := cCardinalSentinel;
+      r1 := TryStrToUInt(t, c1);
+      r2 := TyTextToUInt(t, c2);
+      Inc(diffs.Compared);
+      if (r1 <> r2) or (c1 <> c2) then
+        diffs.Add(Format('%s %s: TryStrToUInt %s %s, TyTextToUInt %s %s', [SectionOf(i), Shown(t),
+          BoolToStr(r1, True), UIntToStr(c1), BoolToStr(r2, True), UIntToStr(c2)]));
+      q2 := cUInt64Sentinel;
+      r2 := TyTextToUInt64(t, q2);
+      q1 := cUInt64Sentinel;
+      r1 := TryStrToUInt64(t, q1);
+      Inc(diffs.Compared);
+      if (r1 <> r2) or (q1 <> q2) then
+        diffs.Add(Format('%s %s: TryStrToUInt64 %s %s, TyTextToUInt64 %s %s', [SectionOf(i), Shown(t),
+          BoolToStr(r1, True), UIntToStr(q1), BoolToStr(r2, True), UIntToStr(q2)]));
+      q1 := cUInt64Sentinel;
+      r1 := TryStrToQWord(t, q1);
+      Inc(diffs.Compared);
+      if (r1 <> r2) or (q1 <> q2) then
+        diffs.Add(Format('%s %s: TryStrToQWord %s %s, TyTextToUInt64 %s %s', [SectionOf(i), Shown(t),
+          BoolToStr(r1, True), UIntToStr(q1), BoolToStr(r2, True), UIntToStr(q2)]));
+    end;
+    diffs.Check(Self, 'TyTextToInt, TyTextToInt64, TyTextToUInt and TyTextToUInt64 against TryStrTo*');
+  finally
+    diffs.Free;
+  end;
+end;
+
+{ Routine AWhich of StrToIntOutcome: even numbers FPC's, odd ones the port's. }
+function StrToIntOutcome(AWhich: Integer; const AText: string): string;
+begin
+  try
+    case AWhich of
+      0: Result := IntToStr(StrToInt(AText));
+      1: Result := IntToStr(TyStrToInt(AText));
+      2: Result := IntToStr(StrToInt64(AText));
+      3: Result := IntToStr(TyStrToInt64(AText));
+      4: Result := UIntToStr(StrToUInt64(AText));
+    else
+      Result := UIntToStr(TyStrToUInt64(AText));
+    end;
+  except
+    on E: Exception do
+      Result := Raised(E);
+  end;
+end;
+
+{ TyStrToInt, TyStrToInt64 and TyStrToUInt64 are StrToInt, StrToInt64 and StrToUInt64 (which is
+  StrToQWord): the same value, or an exception of the same class with the same message, FPC 3.2.2's
+  SInvalidInteger with the text ('"12px" is an invalid integer'). The test also wants both outcomes. }
+procedure TAdvChartNumberTextTest.TestStrToIntsRaiseAsFpc;
+const
+  cNames: array[0..2] of string = ('StrToInt', 'StrToInt64', 'StrToUInt64');
+var
+  diffs: TDiffs;
+  i, k, raises: Integer;
+  s1, s2: string;
+begin
+  LoadCorpus;
+  raises := 0;
+  diffs := TDiffs.Create;
+  try
+    for k := 0 to High(cNames) do
+      for i := 0 to GTexts.Count - 1 do
+      begin
+        s1 := StrToIntOutcome(2 * k, GTexts[i]);
+        s2 := StrToIntOutcome(2 * k + 1, GTexts[i]);
+        Inc(diffs.Compared);
+        if Copy(s1, 1, 7) = 'raises ' then
+          Inc(raises);
+        if s1 <> s2 then
+          diffs.Add(Format('%s %s %s: FPC %s, port %s', [cNames[k], SectionOf(i), Shown(GTexts[i]), Shown(s1),
+            Shown(s2)]));
+      end;
+    AssertTrue('no call raised, so no exception is compared', raises > 0);
+    AssertTrue('every call raised, so no value is compared', raises < diffs.Compared);
+    diffs.Check(Self, 'TyStrToInt, TyStrToInt64 and TyStrToUInt64 against FPC''s');
+  finally
+    diffs.Free;
+  end;
+end;
+
+{ TyStrToIntDef is StrToIntDef, with three defaults. }
+procedure TAdvChartNumberTextTest.TestStrToIntDefIsFpc;
+const
+  cDefaults: array[0..2] of Integer = (-999, 0, Low(Integer));
+var
+  diffs: TDiffs;
+  i, k, v1, v2: Integer;
+begin
+  LoadCorpus;
+  diffs := TDiffs.Create;
+  try
+    for k := 0 to High(cDefaults) do
+      for i := 0 to GTexts.Count - 1 do
+      begin
+        v1 := StrToIntDef(GTexts[i], cDefaults[k]);
+        v2 := TyStrToIntDef(GTexts[i], cDefaults[k]);
+        Inc(diffs.Compared);
+        if v1 <> v2 then
+          diffs.Add(Format('default %d %s %s: StrToIntDef %d, TyStrToIntDef %d', [cDefaults[k], SectionOf(i),
+            Shown(GTexts[i]), v1, v2]));
+      end;
+    diffs.Check(Self, 'TyStrToIntDef against StrToIntDef');
+  finally
+    diffs.Free;
+  end;
+end;
+
+{ FPC's TryStrToBool (AFpc) or TyTextToBool on AText: the result and the byte left in the out
+  variable, which holds cBoolSentinel before the call; or what the call raised and that byte. }
+function TextToBoolOutcome(AFpc: Boolean; const AText: string; const AFs: TFormatSettings; ADecimal,
+  AThousand: Char): string;
+var
+  v, ok: Boolean;
+begin
+  PByte(@v)^ := cBoolSentinel;
+  try
+    if AFpc then
+      ok := TryStrToBool(AText, v, AFs)
+    else
+      ok := TyTextToBool(AText, v, ADecimal, AThousand);
+    Result := BoolToStr(ok, True) + ' ' + IntToStr(PByte(@v)^);
+  except
+    on E: Exception do
+      Result := Raised(E) + ' ' + IntToStr(PByte(@v)^);
+  end;
+end;
+
+{ TyTextToBool is TryStrToBool with the same two separators: the same result and the same byte in the
+  out variable, which holds a byte that is neither False nor True before both calls (a refusal leaves
+  it as it was); or, where the call raises, an exception of the same class with the same message. A
+  text that reads as a NaN compares that way: FPC's TryStrToBool compares the NaN with 0, which raises
+  EInvalidOp where invalid operations are not masked (FPC's default), and the port makes the same
+  comparison, so both raise; with the exception masked both give True. Three pairs of separators, as
+  for TyTextToFloat: ('.', ','), ('.', #0) and (',', '.'). }
+procedure TAdvChartNumberTextTest.TestTextToBoolIsFpcTryStrToBool;
+const
+  cDecimal: array[0..2] of Char = ('.', '.', ',');
+  cThousand: array[0..2] of Char = (',', #0, '.');
+var
+  diffs: TDiffs;
+  i, k: Integer;
+  fs: TFormatSettings;
+  s1, s2: string;
+begin
+  LoadCorpus;
+  diffs := TDiffs.Create;
+  try
+    for k := 0 to High(cDecimal) do
+    begin
+      fs := FormatWith(cDecimal[k], cThousand[k]);
+      for i := 0 to GTexts.Count - 1 do
+      begin
+        s1 := TextToBoolOutcome(True, GTexts[i], fs, cDecimal[k], cThousand[k]);
+        s2 := TextToBoolOutcome(False, GTexts[i], fs, cDecimal[k], cThousand[k]);
+        Inc(diffs.Compared);
+        if s1 <> s2 then
+          diffs.Add(Format('#%d #%d %s %s: TryStrToBool %s, TyTextToBool %s', [Ord(cDecimal[k]),
+            Ord(cThousand[k]), SectionOf(i), Shown(GTexts[i]), s1, s2]));
+      end;
+    end;
+    diffs.Check(Self, 'TyTextToBool against TryStrToBool');
   finally
     diffs.Free;
   end;

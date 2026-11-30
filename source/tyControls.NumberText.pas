@@ -1,17 +1,21 @@
 unit tyControls.NumberText;
 {$I tyControls.AdvanceChart.Compiler.inc}
-{ tyControls.NumberText -- Free Pascal 3.2.2's own conversions between a Double and its text, ported so
-  that both compilers give FPC's digits, FPC's values and FPC's errors.
+{ tyControls.NumberText -- Free Pascal 3.2.2's own conversions between numbers and their text, ported
+  so that both compilers give FPC's digits, FPC's values and FPC's errors: a Double to text and back,
+  and the readers of integers and Booleans.
 
   WHY FPC'S, NOT CORRECTLY ROUNDED ONES. FPC 3.2.2 converts both ways with Grisu1 and no fallback: its
   Str gets the 17th digit one off now and then (all of them still read back), and its Val reads some
   texts one unit in the last place off. On Lazarus the JSON numbers go through FPC's own fpjson, which
   calls these routines and cannot be changed. So the one way for Delphi to compute the numbers Lazarus
-  computes is to run FPC's algorithm there too, errors included (the plan's decision 1). Under FPC the
-  routines here give the run-time library's results bit for bit; tests/test.advchart.numbertext.pas
-  compares them with the run-time library's on the corpus tests/fixtures/numtext-corpus.txt and on
-  202,892 doubles, and delphi/tests/tyadvchart_num.text.inc compares FPC's, dcc32's and dcc64's results
-  on the same inputs.
+  computes is to run FPC's algorithm there too, errors included (the plan's decision 1). The readers of
+  integers are FPC's for the same reason: FPC's Val wraps a 64-bit value around into a 32-bit variable,
+  takes the prefixes '%' and '&' and a leading tab, and refuses a text over 255 characters; Delphi's
+  readers refuse the first three and read the last. Under FPC the routines here give the run-time
+  library's results bit for bit; tests/test.advchart.numbertext.pas compares them with the run-time
+  library's on the corpus tests/fixtures/numtext-corpus.txt and on 202,892 doubles, and delphi/tests/
+  tyadvchart_num.text.inc and tyadvchart_num.int.inc compare FPC's, dcc32's and dcc64's results on the
+  same inputs.
 
   WHERE EACH PART COMES FROM. Free Pascal 3.2.2's sources, as Lazarus 4.4 ships them, the x86_64-win64
   path (VALREAL_64: ValReal is Double, and Extended is Double too). Ported on 2026-11-30.
@@ -32,6 +36,22 @@ unit tyControls.NumberText;
     Trim (624-636) and StrPas (syspch.inc 33-36): TyTextToFloat; FloatToStrFIntl's ffGeneral branch
     (1402-1532, 1696-1697) as FloatToStrF(Value: Double, ...) (1840-1846) and FloatToStr(Value:
     Double, ...) (1729-1735) call it: TyFloatToStrG and TyFloatToStr.
+  - rtl/inc/sstrings.inc: InitVal (1086-1141), fpc_Val_SInt_ShortStr (1144-1201) and
+    fpc_Val_UInt_Shortstr (1211-1246) as a 64-bit CPU compiles them, where ValSInt is Int64 and ValUInt
+    UInt64 (rtl/inc/systemh.inc 333-334). There Val into an Int64 is fpc_Val_SInt_ShortStr with DestSize
+    8 and Val into a UInt64 fpc_Val_UInt_Shortstr, the code of fpc_val_int64_shortstr and
+    fpc_val_qword_shortstr (1251-1351), which FPC compiles for 32-bit CPUs only. With astrings.inc's
+    fpc_Val_UInt_AnsiStr and fpc_Val_SInt_AnsiStr (1043-1070: over 255 characters code 256, else Val of
+    the shortstring): TyValInt (DestSize 4, the Int64 cut to the Integer's 32 bits), TyValInt64 and
+    TyValUInt64.
+  - rtl/objpas/sysutils/sysstr.inc: TryStrToInt (962-967), StrToInt (972-977), StrToInt64 (980-985),
+    TryStrToInt64 (988-993), StrToQWord (996-1001) as StrToUInt64 (1003-1006) calls it, TryStrToDWord
+    (1015-1020) as TryStrToUInt (1027-1030) calls it, TryStrToQWord (1032-1037) as TryStrToUInt64
+    (1039-1042) calls it, and StrToIntDef (1047-1052); rtl/objpas/sysconst.pp line 79 (SInvalidInteger,
+    the EConvertError's message): TyTextToInt, TyStrToInt, TyStrToInt64, TyTextToInt64, TyStrToUInt64,
+    TyTextToUInt, TyTextToUInt64 and TyStrToIntDef. TryStrToBool with a TFormatSettings (2075-2112),
+    with CheckBoolStrs' 'True' and 'False' (2019-2031) and UpCase of an AnsiString (astrings.inc
+    1451-1458, which upper-cases each character with sstrings.inc 208-225): TyTextToBool.
 
   WHAT WAS CHANGED, so that FPC and Delphi compile the same text (2026-11-30): only the Double's path
   is kept, its conditionals resolved, the code for the other types dropped; str_real_iso is not here.
@@ -51,14 +71,32 @@ unit tyControls.NumberText;
   routines take the separators as parameters instead of a TFormatSettings. Range and overflow checks
   are off for all of it and booleans are evaluated short-circuit, as flt_conv.inc's $Q-,R-,B- has it.
 
+  The integer half, ported on 2026-11-30: ValSInt and ValUInt are Int64 and UInt64 under every compiler,
+  as on FPC's 64-bit CPUs (a 32-bit FPC reads a decimal into an Integer only up to High(Integer), where
+  a 64-bit one wraps the 64-bit value around); MaxSIntValue + ord(negative), which FPC computes in Int64
+  and wraps to 2^63, is computed in UInt64, and a byte added to a UInt64 is typecast to one. InitVal
+  looks for a sign one character past the end of a text of spaces and tabs only (FPC reads its
+  shortstring's buffer there, whatever an earlier text left in it, and takes a '+' or '-' there for a
+  sign); the port reads nothing there, which is FPC's result for any other byte. An 'in' test of a
+  character is written out as comparisons. FPC's sysutils routines keep Val's code in a Word; here it
+  stays an Integer, which is the same, as the codes go up to 256. TryStrToBool's TrueBoolStrs and
+  FalseBoolStrs are FPC's defaults, 'True' and 'False'; an FPC application may change those arrays, and
+  the port does not read them. SInvalidInteger, FPC's message text, is a constant here, so a Delphi
+  build raises EConvertError with FPC's message. SysUtils is used for EConvertError only; none of its
+  conversions is called here.
+
   WHAT IS STILL FPC-SPECIFIC IN THE RESULTS. A text's characters are the native string's: under FPC a
   UTF-8 byte, under Delphi a UTF-16 unit. Every character outside ASCII ends the number where it
   stands, so a text that has one is refused under both compilers at the same position; only the
-  255-character limit of TyValFloat (and so of TyTextToFloat) counts them differently, which can turn
-  such a refusal's code from a position into 256. A text of ASCII characters gives the same results.
+  255-character limit of TyValFloat and of the integer readers (and so of TyTextToFloat and
+  TyTextToBool) counts them differently, which can turn such a refusal's code from a position into 256.
+  A text of ASCII characters gives the same results. TyTextToBool compares a NaN with 0 as the compiler
+  compiles D <> 0.0: under FPC the comparison raises EInvalidOp where invalid operations are not masked
+  (FPC's default), as FPC's TryStrToBool does; under Delphi, with the exception masked (its default),
+  the result is True (the plan's decision 17).
 
   The licences: flt_conv.inc and flt_core.inc carry the header below, flt_pack.inc is part of the
-  same set and carries none; sstrings.inc, astrings.inc, sysstr.inc and syspch.inc refer to
+  same set and carries none; sstrings.inc, astrings.inc, sysstr.inc, syspch.inc and sysconst.pp refer to
   COPYING.FPC, Free Pascal's statement that its run-time library is under the GNU Library General
   Public License with the same exception for linking; THIRD-PARTY-NOTICES.md has the details. }
 {
@@ -106,6 +144,10 @@ unit tyControls.NumberText;
 
     sysstr.inc and syspch.inc: Copyright (C) 1997, 1998 Gertjan Schouten
 
+    sysconst.pp: This file is part of the Free Pascal run time library.
+    Copyright (c) 2003 by Florian Klaempfl
+    member of the Free Pascal development team
+
     See the file COPYING.FPC, included in this distribution,
     for details about the copyright.
 
@@ -145,7 +187,51 @@ function TyFloatToStrG(AValue: Double; APrecision, ADigits: Integer;
 { FPC's FloatToStr(AValue) with ADecimalSep for the decimal separator: TyFloatToStrG(AValue, 15, 0). }
 function TyFloatToStr(AValue: Double; ADecimalSep: Char = '.'): string;
 
+{ FPC's Val(AText, AValue, Code) for an Integer; returns Code: 0 when the number was read up to the end
+  or up to a #0 after one of its digits, 256 when the text is longer than 255 characters (nothing is
+  read then), else the position of the first character that could not be read. AValue is 0 when Code
+  is not 0. Spaces and tabs may lead, then one sign, then '$', 'x', 'X' or '0x' for hexadecimal, '%'
+  for binary or '&' for octal; nothing may follow. The value is read in 64 bits, as FPC does on a
+  64-bit CPU: a decimal from -2^63 to 2^63 - 1, another base up to 2^64 - 1; AValue gets its low 32
+  bits ('4294967295' is -1, '$100000000' is 0). }
+function TyValInt(const AText: string; out AValue: Integer): Integer;
+{ FPC's Val(AText, AValue, Code) for an Int64: TyValInt's grammar and codes; a decimal from -2^63 to
+  2^63 - 1, another base up to 2^64 - 1, whose bits AValue gets ('$FFFFFFFFFFFFFFFF' is -1). }
+function TyValInt64(const AText: string; out AValue: Int64): Integer;
+{ FPC's Val(AText, AValue, Code) for a UInt64: TyValInt's grammar and codes, but a '-' is refused, even
+  in '-0' (the code is then a position after the '-'); any base up to 2^64 - 1. }
+function TyValUInt64(const AText: string; out AValue: UInt64): Integer;
+{ FPC's TryStrToInt: TyValInt(AText, AValue) = 0. }
+function TyTextToInt(const AText: string; out AValue: Integer): Boolean;
+{ FPC's TryStrToInt64: TyValInt64(AText, AValue) = 0. }
+function TyTextToInt64(const AText: string; out AValue: Int64): Boolean;
+{ FPC's TryStrToUInt: TyValUInt64's reading, AValue its low 32 bits ('4294967296' is 0). }
+function TyTextToUInt(const AText: string; out AValue: Cardinal): Boolean;
+{ FPC's TryStrToUInt64, which is TryStrToQWord: TyValUInt64(AText, AValue) = 0. }
+function TyTextToUInt64(const AText: string; out AValue: UInt64): Boolean;
+{ FPC's StrToInt: TyValInt's value; where TyValInt's code is not 0 it raises EConvertError with FPC
+  3.2.2's message, '"<AText>" is an invalid integer'. }
+function TyStrToInt(const AText: string): Integer;
+{ FPC's StrToInt64: the same with TyValInt64. }
+function TyStrToInt64(const AText: string): Int64;
+{ FPC's StrToUInt64, which is StrToQWord: the same with TyValUInt64. }
+function TyStrToUInt64(const AText: string): UInt64;
+{ FPC's StrToIntDef: TyValInt's value, or ADefault where TyValInt's code is not 0. }
+function TyStrToIntDef(const AText: string; ADefault: Integer): Integer;
+{ FPC's TryStrToBool(AText, AValue, FS) where FS has these two separators. A number is read first: with
+  TyValFloat of AText with 'a' to 'z' upper-cased, and where that fails with TyTextToFloat(AText, ...,
+  ADecimalSep, AThousandSep); AValue is then whether the number is not 0. Else the upper-cased text
+  'TRUE' gives True and 'FALSE' False (FPC's default TrueBoolStrs and FalseBoolStrs), and any other
+  text gives False, with AValue left as it was. A NaN is compared with 0 as the compiler compiles it:
+  FPC raises EInvalidOp where invalid operations are not masked (its default), as its own TryStrToBool
+  does; Delphi, with the exception masked, gives True. }
+function TyTextToBool(const AText: string; out AValue: Boolean;
+  ADecimalSep: Char = '.'; AThousandSep: Char = ','): Boolean;
+
 implementation
+
+uses
+  SysUtils;
 
 { flt_conv.inc line 123: the code below relies on short-circuit evaluation }
 {$B-}
@@ -1860,6 +1946,315 @@ end;
 function TyFloatToStr(AValue: Double; ADecimalSep: Char): string;
 begin
   Result := float_to_str_general(AValue, 15, ADecimalSep);
+end;
+
+{ ---- sstrings.inc lines 1086-1141: InitVal ---- }
+
+function init_val(const s: string; out negativ: boolean; out base: byte): Integer;
+var
+  Code : Integer;
+begin
+  code:=1;
+  negativ:=false;
+  base:=10;
+  if length(s)=0 then
+    begin
+      Result:=code;
+      Exit;
+    end;
+{Skip Spaces and Tab}
+  while (code<=length(s)) and ((s[code]=' ') or (s[code]=#9)) do
+   inc(code);
+{Sign}
+  { FPC reads s[code] here also when code is past the end, in a shortstring's buffer; the port reads a
+    sign only within the text }
+  if code<=length(s) then
+  case s[code] of
+   '-' : begin
+           negativ:=true;
+           inc(code);
+         end;
+   '+' : inc(code);
+  end;
+{Base}
+  if code<=length(s) then
+   begin
+     case s[code] of
+      '$',
+      'X',
+      'x' : begin
+              base:=16;
+              inc(code);
+            end;
+      '%' : begin
+              base:=2;
+              inc(code);
+            end;
+      '&' : begin
+              Base:=8;
+              inc(code);
+            end;
+      '0' : begin
+              if (code < length(s)) and ((s[code+1]='x') or (s[code+1]='X')) then
+              begin
+                inc(code, 2);
+                base := 16;
+              end;
+            end;
+     end;
+  end;
+  { strip leading zeros }
+  while ((code < length(s)) and (s[code] = '0')) do begin
+    inc(code);
+  end;
+  Result:=code;
+end;
+
+{ ---- sstrings.inc lines 1144-1201: fpc_Val_SInt_ShortStr, where ValSInt is Int64 and ValUInt UInt64
+  (a 64-bit CPU) ---- }
+
+const
+  // rtl/inc/systemh.inc lines 631-632
+  MaxSIntValue = High(Int64);
+  MaxUIntValue = High(UInt64);
+
+function val_sint(DestSize: Integer; const S: string; out Code: Integer): Int64;
+var
+  temp, prev, maxPrevValue, maxNewValue: UInt64;
+  base,u : byte;
+  negative : boolean;
+begin
+  Result := 0;
+  Temp:=0;
+  Code:=init_val(s,negative,base);
+  if Code>length(s) then
+   exit;
+  if (s[Code]=#0) then
+    begin
+      if (Code>1) and (s[Code-1]='0') then
+        Code:=0;
+      exit;
+    end;
+  maxPrevValue := UInt64(MaxUIntValue) div UInt64(Base);
+  if (base = 10) then
+    maxNewValue := UInt64(MaxSIntValue) + UInt64(ord(negative))
+  else
+    maxNewValue := MaxUIntValue;
+  while Code<=Length(s) do
+   begin
+     case s[Code] of
+       '0'..'9' : u:=Ord(S[Code])-Ord('0');
+       'A'..'F' : u:=Ord(S[Code])-(Ord('A')-10);
+       'a'..'f' : u:=Ord(S[Code])-(Ord('a')-10);
+       #0 : break;
+     else
+      u:=16;
+     end;
+     Prev := Temp;
+     Temp := Temp*UInt64(base);
+     If (u >= base) or
+        (UInt64(maxNewValue-UInt64(u)) < Temp) or
+        (prev > maxPrevValue) Then
+       Begin
+         Result := 0;
+         Exit
+       End;
+     Temp:=Temp+UInt64(u);
+     inc(code);
+   end;
+  code := 0;
+  Result := Int64(Temp);
+  If Negative Then
+    Result := -Result;
+  If Not(Negative) and (base <> 10) Then
+   {sign extend the result to allow proper range checking}
+    Case DestSize of
+      1: Result := shortint(Result);
+      2: Result := smallint(Result);
+      4: Result := Integer(Result);
+    End;
+end;
+
+{ ---- sstrings.inc lines 1211-1246: fpc_Val_UInt_Shortstr, where ValUInt is UInt64 (a 64-bit CPU) ---- }
+
+function val_uint(const S: string; out Code: Integer): UInt64;
+var
+  base,u : byte;
+  negative : boolean;
+begin
+  Result:=0;
+  Code:=init_val(s,negative,base);
+  If Negative or (Code>length(s)) Then
+    Exit;
+  if (s[Code]=#0) then
+    begin
+      if (Code>1) and (s[Code-1]='0') then
+        Code:=0;
+      exit;
+    end;
+  while Code<=Length(s) do
+   begin
+     case s[Code] of
+       '0'..'9' : u:=Ord(S[Code])-Ord('0');
+       'A'..'F' : u:=Ord(S[Code])-(Ord('A')-10);
+       'a'..'f' : u:=Ord(S[Code])-(Ord('a')-10);
+       #0 : break;
+     else
+      u:=16;
+     end;
+     If (u>=base) or
+        (UInt64(MaxUIntValue-UInt64(u)) div UInt64(Base)<Result) then
+      begin
+        Result:=0;
+        exit;
+      end;
+     Result:=Result*UInt64(base) + UInt64(u);
+     inc(code);
+   end;
+  code := 0;
+end;
+
+{ ---- astrings.inc lines 1043-1070: fpc_Val_UInt_AnsiStr and fpc_Val_SInt_AnsiStr ---- }
+
+function val_uint_ansistr(const S: string; out Code: Integer): UInt64;
+begin
+  Result := 0;
+  if length(S) > 255 then
+    code := 256
+  else
+    Result := val_uint(S, code);
+end;
+
+function val_sint_ansistr(DestSize: Integer; const S: string; out Code: Integer): Int64;
+begin
+  Result:=0;
+  if length(S)>255 then
+    code:=256
+  else
+    Result := val_sint(DestSize, S, Code);
+end;
+
+{ Val into an Integer: fpc_Val_SInt_AnsiStr with DestSize 4, its Int64 cut to 32 bits }
+function TyValInt(const AText: string; out AValue: Integer): Integer;
+begin
+  AValue := Integer(val_sint_ansistr(4, AText, Result));
+end;
+
+{ Val into an Int64: fpc_Val_SInt_AnsiStr with DestSize 8 }
+function TyValInt64(const AText: string; out AValue: Int64): Integer;
+begin
+  AValue := val_sint_ansistr(8, AText, Result);
+end;
+
+{ Val into a UInt64: fpc_Val_UInt_AnsiStr }
+function TyValUInt64(const AText: string; out AValue: UInt64): Integer;
+begin
+  AValue := val_uint_ansistr(AText, Result);
+end;
+
+{ ---- sysstr.inc lines 962-1052: the StrToInt family, with sysconst.pp line 79 ---- }
+
+const
+  // sysconst.pp line 79: SInvalidInteger
+  C_SINVALIDINTEGER = '"%s" is an invalid integer';
+
+{ sysstr.inc lines 962-967: TryStrToInt }
+function TyTextToInt(const AText: string; out AValue: Integer): Boolean;
+begin
+  Result := TyValInt(AText, AValue) = 0;
+end;
+
+{ sysstr.inc lines 972-977: StrToInt }
+function TyStrToInt(const AText: string): Integer;
+begin
+  if TyValInt(AText, Result) <> 0 then
+    raise EConvertError.CreateFmt(C_SINVALIDINTEGER, [AText]);
+end;
+
+{ sysstr.inc lines 980-985: StrToInt64 }
+function TyStrToInt64(const AText: string): Int64;
+begin
+  if TyValInt64(AText, Result) <> 0 then
+    raise EConvertError.CreateFmt(C_SINVALIDINTEGER, [AText]);
+end;
+
+{ sysstr.inc lines 988-993: TryStrToInt64 }
+function TyTextToInt64(const AText: string; out AValue: Int64): Boolean;
+begin
+  Result := TyValInt64(AText, AValue) = 0;
+end;
+
+{ sysstr.inc lines 1003-1006 (StrToUInt64) and 996-1001 (StrToQWord, which it calls) }
+function TyStrToUInt64(const AText: string): UInt64;
+begin
+  if TyValUInt64(AText, Result) <> 0 then
+    raise EConvertError.CreateFmt(C_SINVALIDINTEGER, [AText]);
+end;
+
+{ sysstr.inc lines 1027-1030 (TryStrToUInt) and 1015-1020 (TryStrToDWord, which it calls): Val into a
+  DWord, which a 64-bit CPU compiles to fpc_Val_UInt_AnsiStr with its UInt64 cut to 32 bits }
+function TyTextToUInt(const AText: string; out AValue: Cardinal): Boolean;
+var
+  v: UInt64;
+begin
+  Result := TyValUInt64(AText, v) = 0;
+  AValue := Cardinal(v);
+end;
+
+{ sysstr.inc lines 1039-1042 (TryStrToUInt64) and 1032-1037 (TryStrToQWord, which it calls) }
+function TyTextToUInt64(const AText: string; out AValue: UInt64): Boolean;
+begin
+  Result := TyValUInt64(AText, AValue) = 0;
+end;
+
+{ sysstr.inc lines 1047-1052: StrToIntDef }
+function TyStrToIntDef(const AText: string; ADefault: Integer): Integer;
+begin
+  if TyValInt(AText, Result) <> 0 then
+    Result := ADefault;
+end;
+
+{ ---- sysstr.inc lines 2075-2112 (TryStrToBool with a TFormatSettings) and 2019-2031 (CheckBoolStrs),
+  astrings.inc lines 1451-1458 (UpCase of an AnsiString) ---- }
+
+{ UpCase of a string: each character with UpCase, 'a' to 'z' upper-cased (FPC's sets the result's
+  length and fills it; here a copy is upper-cased in place) }
+function upcase_text(const s: string): string;
+var
+  i: Integer;
+begin
+  Result := s;
+  for i := 1 to length(Result) do
+    Result[i] := upcase_ascii(Result[i]);
+end;
+
+function TyTextToBool(const AText: string; out AValue: Boolean; ADecimalSep: Char;
+  AThousandSep: Char): Boolean;
+var
+  Temp : string;
+  D : Double;
+  Code: Integer;
+begin
+  Temp:=upcase_text(AText);
+  Code:=TyValFloat(Temp,D);
+  Result:=true;
+  If (Code=0) or TyTextToFloat(AText,D,ADecimalSep,AThousandSep) then
+    AValue:=(D<>0.0)
+  else
+    begin
+      // CheckBoolStrs: TrueBoolStrs is ['True'] and FalseBoolStrs ['False'], each compared upper-cased
+      if Temp='TRUE' then
+        begin
+          AValue:=true;
+          exit;
+        end;
+      if Temp='FALSE' then
+        begin
+          AValue:=false;
+          exit;
+        end;
+      Result:=false;
+    end;
 end;
 
 {$I tyControls.AdvanceChart.ChecksBack.inc}
