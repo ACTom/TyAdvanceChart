@@ -121,26 +121,31 @@ what it affects and what pins it.
   `TY_FP_MASK_ALL=1` run, which masks them as Delphi does (`CONTRIBUTING.md` asks for both runs after
   changing such code).
 - RTL routines at a NaN, a signed zero or an infinity. Measured with FPC 3.2.2 and dcc64, every
-  exception masked under both, on the RTL routines `source/` calls: `Min` and `Max` of two Doubles
-  with a NaN first argument (FPC returns the second argument, dcc64 the NaN) and with zeros of both
-  signs (FPC returns the second argument; dcc64's `Min` returns -0 and its `Max` +0); `MinValue` and
-  `MaxValue` with a NaN after the first element (FPC skips it, dcc64 returns it) and with zeros of
-  both signs (FPC keeps the first; dcc64's `MinValue` gives -0 and its `MaxValue` +0); `Hypot` with a
-  NaN first argument and a second that is not one (FPC gives the second's absolute value, dcc64 NaN);
-  `Sign` of a NaN (FPC 0, dcc64 -1 or 1 by its sign bit); `Frac` of a NaN or an infinity (FPC NaN,
-  dcc64 +0); and `Ldexp` beyond the exponent range: FPC multiplies by `IntPower(2, P)`, which is
-  infinite from P = 1024 and 0 below P = -1074, so it gives an infinity, a zero, or NaN (a zero times
-  an infinity) where dcc64 scales exactly (`Ldexp(1.5, -1075)`: FPC +0, dcc64 the smallest
-  subnormal; `Ldexp(0.5, 1024)`: FPC +Inf, dcc64 2^1023). `source/` calls `Min` and `Max` at 1,081
-  places (integer and Double ones together), `Frac` at 67, `MinValue` and `MaxValue` at 6 each, `Sign`
-  at 4, `Hypot` at 2 and `Ldexp` at 1. JsMath also falls back on the RTL's `Sin`, `Cos` and `Tan` past
-  2^19 pi/2 (about 823,550 radians, further than a chart turns anything), and there FPC and dcc64
-  differ: for a quarter of 20,000 random sines and cosines between 2^20 and 2^60, and for every
-  tangent. The other RTL routines `source/` calls (`Abs`, `Sqrt`, `Sqr`, `Int`, `Trunc`, `Round`,
-  `Floor`, `Ceil`, FPC's `Floor64` and `Ceil64` against the Delphi branch of `TyFloor64` and
-  `TyCeil64`, `IsNan`, `IsInfinite`, `DegToRad`, `RadToDeg`, `SameValue`, `IfThen` and `Pi`) gave the
-  same bits on NaNs, signed zeros, infinities and 20,000 random arguments each. Nothing pins any of
-  this yet; whether the chart should get neutral versions of these routines is the user's decision.
+  exception masked under both, on the RTL routines `source/` calls: `Min` and `Max` of two Doubles with
+  a NaN first argument (FPC returns the second argument, dcc64 the NaN) and with zeros of both signs
+  (FPC returns the second argument; dcc64's `Min` returns -0 and its `Max` +0); `MinValue` and
+  `MaxValue` with a NaN after the first element (FPC skips it, dcc64 returns it) and with zeros of both
+  signs (FPC keeps the first; dcc64's `MinValue` gives -0 and its `MaxValue` +0); `Hypot` with a NaN
+  first argument and a second that is not one (FPC gives the second's absolute value, dcc64 NaN); `Sign`
+  of a NaN (FPC 0, dcc64 -1 or 1 by its sign bit); `Frac` of a NaN or an infinity (FPC NaN, dcc64 +0);
+  and `Ldexp` beyond the exponent range: FPC multiplies by `IntPower(2, P)`, which is infinite from P =
+  1024 and 0 below P = -1074, so it gives an infinity, a zero, or NaN (a zero times an infinity) where
+  dcc64 scales exactly (`Ldexp(1.5, -1075)`: FPC +0, dcc64 the smallest subnormal; `Ldexp(0.5, 1024)`:
+  FPC +Inf, dcc64 2^1023). `source/` calls `Min` and `Max` at 1,081 places (integer and Double ones
+  together), `Frac` at 67, `MinValue` and `MaxValue` at 6 each, `Sign` at 4, `Hypot` at 2 and `Ldexp`
+  once. That call cannot meet the `Ldexp` difference: it is in
+  `source/tyControls.AdvanceChart.Scale.pas`'s `WideDivToDouble`, which only `TyJsToFixed` reaches, with
+  a numerator of at least 2^53 (a smaller one takes a single division instead) and a denominator of 10^p
+  for p at most 20, of a number below 2^53; so the quotient it scales lies between 2^53 / 10^20 (about
+  9e-5) and 2^53, the power of two it scales by between 2^-66 and 1, and FPC and dcc64 give the same,
+  exact result. JsMath also falls back on the RTL's `Sin`, `Cos` and `Tan` past 2^19 pi/2 (about 823,550
+  radians, further than a chart turns anything), and there FPC and dcc64 differ: for a quarter of 20,000
+  random sines and cosines between 2^20 and 2^60, and for every tangent. The other RTL routines
+  `source/` calls (`Abs`, `Sqrt`, `Sqr`, `Int`, `Trunc`, `Round`, `Floor`, `Ceil`, FPC's `Floor64` and
+  `Ceil64` against the Delphi branch of `TyFloor64` and `TyCeil64`, `IsNan`, `IsInfinite`, `DegToRad`,
+  `RadToDeg`, `SameValue`, `IfThen` and `Pi`) gave the same bits on NaNs, signed zeros, infinities and
+  20,000 random arguments each. Nothing pins any of this yet; whether the chart should get neutral
+  versions of these routines is the user's decision.
 - The core copy's own conversions stay Delphi's RTL, since the copy takes only neutral edits: ten
   sites, the float reads in `tyControls.Css.Values` (one) and `tyControls.StyleModel` (two),
   `StrToInt` and `StrToIntDef` in `tyControls.StyleModel` (five), and a `FloatToStr` and a `Format` in

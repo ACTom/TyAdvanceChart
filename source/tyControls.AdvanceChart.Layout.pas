@@ -1348,10 +1348,10 @@ begin
       Break;
   end;
   { NOT A NUMBER AT ALL. A MUTANT OF THIS LINE SURVIVES and is recorded rather
-    than chased: every prefix that reaches here without a digit -- '', '+',
-    '-', '.', '--5' -- is one TryStrToFloat refuses on its own two lines down.
-    The check says the rule where the rule belongs; it is not, today, the thing
-    enforcing it. }
+    than chased: of the prefixes that reach here without a digit, '', '+',
+    '-' and the '-' of '--5' are ones TyTextToFloat, one line down, refuses on
+    its own. A lone point ('.', '+.', '-.') is not: FPC's Val, and so
+    TyTextToFloat, reads it as 0, and only this check keeps it out. }
   if not seenDigit then Exit;
   Result := TyTextToFloat(Copy(AText, 1, i - 1), AValue);
 end;

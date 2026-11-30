@@ -749,50 +749,93 @@ begin
   Result := 'raises ' + E.ClassName + ' [' + E.Message + ']';
 end;
 
+{ A text FPC's Val of an integer reads past the end of: spaces and tabs only, at most 255 characters
+  (a longer one is refused before it is read). InitVal looks for a sign one character past its end, in
+  the ShortString buffer of fpc_Val_SInt_AnsiStr and fpc_Val_UInt_AnsiStr, which holds whatever an
+  earlier call left there, and FPC's code is one higher when that byte is a '+' or a '-'. The port
+  reads nothing there (the unit's header): code the length plus one, value 0, FPC's outcome for any
+  other byte. }
+function ValReadsPastTheEnd(const AText: string): Boolean;
+var
+  i: Integer;
+begin
+  Result := (AText <> '') and (Length(AText) <= 255);
+  for i := 1 to Length(AText) do
+    if (AText[i] <> ' ') and (AText[i] <> #9) then
+      Exit(False);
+end;
+
 { TyValInt, TyValInt64 and TyValUInt64 are Val into an Integer, an Int64 and a UInt64: the same code
   (0, the position of the first character Val could not read, or 256 for a text over 255 characters)
   and the same value, also where Val fails (it writes 0 then). FPC's Val reads a value that fits 64
   bits into a 32-bit variable wrapped around ('4294967295' is -1), and the port must do the same. Both
-  variables hold the same sentinel before the calls. }
+  variables hold the same sentinel before the calls. A text of spaces and tabs only is compared with
+  the port's documented outcome instead (ValReadsPastTheEnd), so that the test does not depend on what
+  the texts before it left in FPC's buffer. }
 procedure TAdvChartNumberTextTest.TestValIntsAreFpcVal;
 var
   diffs: TDiffs;
-  i, c1, c2, i1, i2: Integer;
+  i, c1, c2, i1, i2, blanks: Integer;
   l1, l2: Int64;
   q1, q2: UInt64;
   t: string;
+  blank: Boolean;
 begin
   if not RunsOnTheRtlsTwin then
     Exit;
   LoadCorpus;
+  blanks := 0;
   diffs := TDiffs.Create;
   try
     for i := 0 to GTexts.Count - 1 do
     begin
       t := GTexts[i];
+      blank := ValReadsPastTheEnd(t);
+      if blank then
+        Inc(blanks);
       i1 := cIntSentinel;
       i2 := cIntSentinel;
-      Val(t, i1, c1);
+      if blank then
+      begin
+        c1 := Length(t) + 1;
+        i1 := 0;
+      end
+      else
+        Val(t, i1, c1);
       c2 := TyValInt(t, i2);
       Inc(diffs.Compared);
       if (c1 <> c2) or (i1 <> i2) then
         diffs.Add(Format('Integer %s %s: Val %d %d, TyValInt %d %d', [SectionOf(i), Shown(t), c1, i1, c2, i2]));
       l1 := cInt64Sentinel;
       l2 := cInt64Sentinel;
-      Val(t, l1, c1);
+      if blank then
+      begin
+        c1 := Length(t) + 1;
+        l1 := 0;
+      end
+      else
+        Val(t, l1, c1);
       c2 := TyValInt64(t, l2);
       Inc(diffs.Compared);
       if (c1 <> c2) or (l1 <> l2) then
         diffs.Add(Format('Int64 %s %s: Val %d %d, TyValInt64 %d %d', [SectionOf(i), Shown(t), c1, l1, c2, l2]));
       q1 := cUInt64Sentinel;
       q2 := cUInt64Sentinel;
-      Val(t, q1, c1);
+      if blank then
+      begin
+        c1 := Length(t) + 1;
+        q1 := 0;
+      end
+      else
+        Val(t, q1, c1);
       c2 := TyValUInt64(t, q2);
       Inc(diffs.Compared);
       if (c1 <> c2) or (q1 <> q2) then
         diffs.Add(Format('UInt64 %s %s: Val %d %s, TyValUInt64 %d %s', [SectionOf(i), Shown(t), c1, UIntToStr(q1),
           c2, UIntToStr(q2)]));
     end;
+    AssertTrue('no text of spaces and tabs only, so the port''s documented outcome is not checked',
+      blanks > 0);
     diffs.Check(Self, 'TyValInt, TyValInt64 and TyValUInt64 against Val');
   finally
     diffs.Free;

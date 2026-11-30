@@ -59,23 +59,23 @@ unit tyControls.NumberText;
     with CheckBoolStrs' 'True' and 'False' (2019-2031) and UpCase of an AnsiString (astrings.inc
     1451-1458, which upper-cases each character with sstrings.inc 208-225): TyTextToBool.
 
-  WHAT WAS CHANGED, so that FPC and Delphi compile the same text (2026-11-30): only the Double's path
-  is kept, its conditionals resolved, the code for the other types dropped; str_real_iso is not here.
-  A shortstring is a string (a Delphi string is UTF-16, and Delphi's shortstring holds ANSI), and
-  FillChar into one a loop of characters. qword, dword and longint are UInt64, Cardinal and Integer;
-  ValSInt is Integer and ValReal Double. FPC's hi() and lo() of a qword are qhi and qlo; its BSRdword
-  and BSRqword intrinsics are written out; UpCase is the ASCII one written out. A function's name used
-  for its result is Result; "with Result do" is spelt out; inc(qword, int64(shortint)) adds the
-  shortint's two's complement. An integer of the rtl/inc files is the system unit's, a SmallInt
-  (rtl/inc/systemh.inc line 110), and here a 32-bit Integer (sysutils' is 32 bits already). That
-  matters in one place, str_real's min_width, which gets Str's width cut to 16 bits: FloatToStrFIntl
-  passes precision + 7, which wraps around below a precision of -32,775 and from -65,520 down gives
-  other digits than a 32-bit width would (-65530 gives 6 digits, Low(Integer) 2). So str_real keeps
-  SmallInt for min_width and frac_digits, and the general format passes SmallInt(Precision + 7);
+  WHAT WAS CHANGED, so that FPC and Delphi compile the same text (2026-11-30): only the Double's path is
+  kept, its conditionals resolved, the code for the other types dropped; str_real_iso is not here. A
+  shortstring is a string (a Delphi string is UTF-16, and Delphi's shortstring holds ANSI), and FillChar
+  into one a loop of characters. qword, dword and longint are UInt64, Cardinal and Integer; val_real's
+  error position, a ValSInt, is an Integer, and ValReal is Double. FPC's hi() and lo() of a qword are
+  qhi and qlo; its BSRdword and BSRqword intrinsics are written out; UpCase is the ASCII one written
+  out. A function's name used for its result is Result; "with Result do" is spelt out; inc(qword,
+  int64(shortint)) adds the shortint's two's complement. An integer of the rtl/inc files is the system
+  unit's, a SmallInt (rtl/inc/systemh.inc line 110), and here a 32-bit Integer (sysutils' is 32 bits
+  already). That matters in one place, str_real's min_width, which gets Str's width cut to 16 bits:
+  FloatToStrFIntl passes precision + 7, which wraps around below a precision of -32,775 and from -65,520
+  down gives other digits than a 32-bit width would (-65530 gives 6 digits, Low(Integer) 2). So str_real
+  keeps SmallInt for min_width and frac_digits, and the general format passes SmallInt(Precision + 7);
   every other integer of that code stays well within 16 bits (positions up to 256, decimal exponents
   within 1,000, binary ones within 3,500). The Double's format profile is two constants. The sysutils
-  routines take the separators as parameters instead of a TFormatSettings. Range and overflow checks
-  are off for all of it and booleans are evaluated short-circuit, as flt_conv.inc's $Q-,R-,B- has it.
+  routines take the separators as parameters instead of a TFormatSettings. Range and overflow checks are
+  off for all of it and booleans are evaluated short-circuit, as flt_conv.inc's $Q-,R-,B- has it.
 
   THE PRECISION CLAMP FOLLOWS THE TARGET. FloatToStrFIntl clamps an ffGeneral precision of -1, or of
   more than maxdigits, to maxdigits, and sysstr.inc sets maxdigits by FPC_HAS_TYPE_EXTENDED: 17 where
@@ -94,19 +94,20 @@ unit tyControls.NumberText;
   digits now and then differ from these (delphi/README.md has the numbers). FloatToStr asks for 15
   digits and gives 15 everywhere.
 
-  The integer half, ported on 2026-11-30: ValSInt and ValUInt are Int64 and UInt64 under every compiler,
-  as on FPC's 64-bit CPUs (a 32-bit FPC reads a decimal into an Integer only up to High(Integer), where
-  a 64-bit one wraps the 64-bit value around); MaxSIntValue + ord(negative), which FPC computes in Int64
-  and wraps to 2^63, is computed in UInt64, and a byte added to a UInt64 is typecast to one. InitVal
-  looks for a sign one character past the end of a text of spaces and tabs only (FPC reads its
-  shortstring's buffer there, whatever an earlier text left in it, and takes a '+' or '-' there for a
-  sign); the port reads nothing there, which is FPC's result for any other byte. An 'in' test of a
-  character is written out as comparisons. FPC's sysutils routines keep Val's code in a Word; here it
-  stays an Integer, which is the same, as the codes go up to 256. TryStrToBool's TrueBoolStrs and
-  FalseBoolStrs are FPC's defaults, 'True' and 'False'; an FPC application may change those arrays, and
-  the port does not read them. SInvalidInteger, FPC's message text, is a constant here, so a Delphi
-  build raises EConvertError with FPC's message. SysUtils is used for EConvertError only; none of its
-  conversions is called here.
+  The integer half, ported on 2026-11-30: ValSInt and ValUInt, the types of the value read, are Int64
+  and UInt64 under every compiler, as on FPC's 64-bit CPUs (a 32-bit FPC reads a decimal into an Integer
+  only up to High(Integer), where a 64-bit one wraps the 64-bit value around); the Code parameters, a
+  ValSInt in FPC too, are Integer here, as in the float half (the codes go up to 256); MaxSIntValue +
+  ord(negative), which FPC computes in Int64 and wraps to 2^63, is computed in UInt64, and a byte added
+  to a UInt64 is typecast to one. InitVal looks for a sign one character past the end of a text of
+  spaces and tabs only (FPC reads its shortstring's buffer there, whatever an earlier text left in it,
+  and takes a '+' or '-' there for a sign); the port reads nothing there, which is FPC's result for any
+  other byte. An 'in' test of a character is written out as comparisons. FPC's sysutils routines keep
+  Val's code in a Word; here it stays an Integer, which is the same, as the codes go up to 256.
+  TryStrToBool's TrueBoolStrs and FalseBoolStrs are FPC's defaults, 'True' and 'False'; an FPC
+  application may change those arrays, and the port does not read them. SInvalidInteger, FPC's message
+  text, is a constant here, so a Delphi build raises EConvertError with FPC's message. SysUtils is used
+  for EConvertError only; none of its conversions is called here.
 
   WHAT IS STILL FPC-SPECIFIC IN THE RESULTS. A text's characters are the native string's: under FPC a
   UTF-8 byte, under Delphi a UTF-16 unit. Every character outside ASCII ends the number where it
@@ -117,6 +118,12 @@ unit tyControls.NumberText;
   compiles D <> 0.0: under FPC the comparison raises EInvalidOp where invalid operations are not masked
   (FPC's default), as FPC's TryStrToBool does; under Delphi, with the exception masked (its default),
   the result is True (the plan's decision 17).
+
+  THE SWITCHES. The unit includes the chart's tyControls.AdvanceChart.Compiler.inc: FPC compiles it in
+  Delphi mode with $MINFPCONSTPREC 64 (a float constant is a Double), dcc with $EXCESSPRECISION OFF.
+  When the unit moves to TyControls (the plan's decision 3), it will include that library's settings
+  instead, and the comparison with the run-time library (tests/test.advchart.numbertext.pas) and the
+  number transcript (delphi/tests/tyadvchart_num.dpr) must be run again with them.
 
   The licences: flt_conv.inc and flt_core.inc carry the header below, flt_pack.inc is part of the
   same set and carries none; sstrings.inc, astrings.inc, sysstr.inc, syspch.inc and sysconst.pp refer to
@@ -1067,13 +1074,14 @@ function k_comp( e, alpha{, gamma}: integer ): integer;
 var
     dexp: double;
 const
-    D_LOG10_2: double =
-    0.301029995663981195213738894724493027; // log10(2)
+    // log10(2): FPC's literal 0.301029995663981195213738894724493027 as the bits of the Double that
+    // FPC for x86_64 and for i386, dcc32 and dcc64 all read it as, so that no compiler reads a decimal
+    D_LOG10_2_BITS: UInt64 = UInt64($3FD34413509F79FF);
 var
     x, n: integer;
 begin
     x := alpha - e;
-    dexp := x * D_LOG10_2;
+    dexp := x * PDouble(@D_LOG10_2_BITS)^;
     // ceil( dexp )
     n := trunc( dexp );
     if ( x > 0 ) then
