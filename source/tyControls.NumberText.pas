@@ -11,11 +11,16 @@ unit tyControls.NumberText;
   computes is to run FPC's algorithm there too, errors included (the plan's decision 1). The readers of
   integers are FPC's for the same reason: FPC's Val wraps a 64-bit value around into a 32-bit variable,
   takes the prefixes '%' and '&' and a leading tab, and refuses a text over 255 characters; Delphi's
-  readers refuse the first three and read the last. Under FPC the routines here give the run-time
-  library's results bit for bit; tests/test.advchart.numbertext.pas compares them with the run-time
-  library's on the corpus tests/fixtures/numtext-corpus.txt and on 202,892 doubles, and delphi/tests/
-  tyadvchart_num.text.inc and tyadvchart_num.int.inc compare FPC's, dcc32's and dcc64's results on the
-  same inputs.
+  readers refuse the first three and read the last. Under FPC for x86_64 Windows (Win64, where Extended
+  is Double), the target whose code this is, the routines here give the run-time library's results bit
+  for bit; tests/test.advchart.numbertext.pas compares them there with the run-time library's on the
+  corpus tests/fixtures/numtext-corpus.txt and on 202,892 doubles. On every other target they give the
+  same results as on Win64, but for TyFloatToStrG's precision clamp, which follows the target as FPC's
+  does (THE PRECISION CLAMP below); and those results are not always that target's run-time library's:
+  on i386 and on x86_64 Linux and macOS FPC's library reads and writes through the 80-bit Extended, and
+  a 32-bit FPC reads integers in 32 bits (delphi/README.md lists what differs; the test ignores its
+  comparisons there). delphi/tests/tyadvchart_num.text.inc and tyadvchart_num.int.inc compare FPC's,
+  dcc32's and dcc64's results on the same inputs.
 
   WHERE EACH PART COMES FROM. Free Pascal 3.2.2's sources, as Lazarus 4.4 ships them, the x86_64-win64
   path (VALREAL_64: ValReal is Double, and Extended is Double too). Ported on 2026-11-30.

@@ -8,13 +8,22 @@ unit test.advchart.numbertext;
   The texts are tests/fixtures/numtext-corpus.txt (scripts/numtext-corpus.py writes it; its docstring
   has the format). The doubles are built from integer bits by the generator of the number transcript
   (delphi/tests/tyadvchart_num.dpr's NumNext, xorshift64* from the same seed) in the classes of
-  delphi/tests/tyadvchart_num.text.inc, which builds the same ones in the same order. }
+  delphi/tests/tyadvchart_num.text.inc, which builds the same ones in the same order.
+
+  THE COMPARISONS WITH THE RUN-TIME LIBRARY RUN ON ONE TARGET: FPC for x86_64 where Extended is Double,
+  which is Win64, the target whose code the unit copies. On the others FPC's library is not the port's
+  twin (on i386 and on x86_64 Linux and macOS it reads and writes through the 80-bit Extended, and a
+  32-bit CPU reads integers in 32 bits), and the port gives Win64's results there, which differ from it
+  as delphi/README.md lists; those tests report themselves ignored there. The generator's test and the
+  precision clamp's run everywhere. }
 interface
 uses
   Classes, SysUtils, fpcunit, testregistry, tyControls.NumberText;
 
 type
   TAdvChartNumberTextTest = class(TTestCase)
+  private
+    function RunsOnTheRtlsTwin: Boolean;
   published
     procedure TestGeneratorIsTheTranscripts;
     procedure TestStrFloatIsFpcStr;
@@ -55,6 +64,13 @@ const
   cBoolSentinel = $5A;
   { how many differences a failure message lists }
   cShown = 5;
+  { the target the unit copies, where its routines give the run-time library's results: FPC for x86_64
+    where Extended is Double (Win64) }
+  {$IF DEFINED(CPUX64) AND NOT DEFINED(FPC_HAS_TYPE_EXTENDED)}
+  cRtlTwin = True;
+  {$ELSE}
+  cRtlTwin = False;
+  {$ENDIF}
 
 var
   GNumState: UInt64;
@@ -345,6 +361,16 @@ end;
 
 { ---- the tests ---- }
 
+{ True on the target the unit copies; elsewhere it marks the running test ignored, saying why. Every
+  test that compares the unit with the run-time library starts with it. }
+function TAdvChartNumberTextTest.RunsOnTheRtlsTwin: Boolean;
+begin
+  Result := cRtlTwin;
+  if not Result then
+    Ignore('compares NumberText with FPC''s run-time library, whose twin it is only on FPC for x86_64 ' +
+      'where Extended is Double (Win64); on this target the library differs (delphi/README.md)');
+end;
+
 { The first three numbers from the seed are the transcript's (expected/num.txt, section selftest). }
 procedure TAdvChartNumberTextTest.TestGeneratorIsTheTranscripts;
 begin
@@ -361,6 +387,8 @@ var
   i: Integer;
   s, t: string;
 begin
+  if not RunsOnTheRtlsTwin then
+    Exit;
   BuildDoubles;
   diffs := TDiffs.Create;
   try
@@ -386,6 +414,8 @@ var
   i, c1, c2: Integer;
   d1, d2: Double;
 begin
+  if not RunsOnTheRtlsTwin then
+    Exit;
   LoadCorpus;
   diffs := TDiffs.Create;
   try
@@ -422,6 +452,8 @@ var
   r1, r2: Boolean;
   d1, d2: Double;
 begin
+  if not RunsOnTheRtlsTwin then
+    Exit;
   LoadCorpus;
   diffs := TDiffs.Create;
   try
@@ -464,6 +496,8 @@ var
   d1, d2: Double;
   t, what: string;
 begin
+  if not RunsOnTheRtlsTwin then
+    Exit;
   LoadCorpus;
   comma := FormatWith('.', ',');
   nul := FormatWith('.', #0);
@@ -526,6 +560,8 @@ var
   fs: TFormatSettings;
   s, t: string;
 begin
+  if not RunsOnTheRtlsTwin then
+    Exit;
   BuildDoubles;
   diffs := TDiffs.Create;
   try
@@ -566,6 +602,8 @@ var
   fs: TFormatSettings;
   s, t: string;
 begin
+  if not RunsOnTheRtlsTwin then
+    Exit;
   BuildDoubles;
   diffs := TDiffs.Create;
   try
@@ -615,6 +653,8 @@ var
   fs: TFormatSettings;
   s, t: string;
 begin
+  if not RunsOnTheRtlsTwin then
+    Exit;
   BuildDoubles;
   fs := FormatWith('.', ',');
   diffs := TDiffs.Create;
@@ -650,6 +690,8 @@ var
   fs: TFormatSettings;
   s, t: string;
 begin
+  if not RunsOnTheRtlsTwin then
+    Exit;
   BuildDoubles;
   fs := FormatWith('.', ',');
   diffs := TDiffs.Create;
@@ -675,10 +717,13 @@ end;
 procedure TAdvChartNumberTextTest.TestPrecisionClampFollowsExtended;
 var
   third: Double;
+  wider: Boolean;
   clamped, sixteen: string;
 begin
   third := DoubleOf(UInt64($3FD5555555555555));
-  if SizeOf(Extended) > SizeOf(Double) then
+  // a variable, so that the compiler does not call the other branch unreachable
+  wider := SizeOf(Extended) > SizeOf(Double);
+  if wider then
   begin
     clamped := '0.33333333333333331';
     sixteen := '0.3333333333333333';
@@ -717,6 +762,8 @@ var
   q1, q2: UInt64;
   t: string;
 begin
+  if not RunsOnTheRtlsTwin then
+    Exit;
   LoadCorpus;
   diffs := TDiffs.Create;
   try
@@ -766,6 +813,8 @@ var
   r1, r2: Boolean;
   t: string;
 begin
+  if not RunsOnTheRtlsTwin then
+    Exit;
   LoadCorpus;
   diffs := TDiffs.Create;
   try
@@ -847,6 +896,8 @@ var
   i, k, raises: Integer;
   s1, s2: string;
 begin
+  if not RunsOnTheRtlsTwin then
+    Exit;
   LoadCorpus;
   raises := 0;
   diffs := TDiffs.Create;
@@ -879,6 +930,8 @@ var
   diffs: TDiffs;
   i, k, v1, v2: Integer;
 begin
+  if not RunsOnTheRtlsTwin then
+    Exit;
   LoadCorpus;
   diffs := TDiffs.Create;
   try
@@ -935,6 +988,8 @@ var
   fs: TFormatSettings;
   s1, s2: string;
 begin
+  if not RunsOnTheRtlsTwin then
+    Exit;
   LoadCorpus;
   diffs := TDiffs.Create;
   try
