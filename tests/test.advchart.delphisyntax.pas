@@ -1332,7 +1332,8 @@ end;
 
 { The run-time library's trigonometric, logarithmic and power functions differ between FPC, dcc32
   and dcc64 in the last bits (and from V8's, which upstream's answers come from); JsMath's TyJs*
-  are fdlibm, as V8 is, and give the same bits on every compiler. }
+  are fdlibm, as V8 is, and give the same bits under FPC and dcc64 (under dcc32 the x87 may leave
+  a result a unit off in the last place). }
 procedure TAdvChartDelphiSyntaxTest.TestRtlMathFunctions;
 var
   w: TRtlMathCounter;

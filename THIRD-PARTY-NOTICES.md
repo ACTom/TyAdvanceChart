@@ -344,7 +344,8 @@ answers JavaScript's `Math.sin`, `cos`, `tan`, `atan`, `atan2`, `acos`, `asin`, 
 and argument reduction (`e_rem_pio2.c`, its small and medium ranges), `s_atan.c`, `e_atan2.c`,
 `e_acos.c`, `e_asin.c`, `e_log.c`, `e_log10.c`, `e_pow.c` (with V8's one change) and `s_scalbn.c`.
 The chart calls them for every trigonometric, logarithmic and power function, so that it computes
-upstream's bits under every compiler. The unit's header carries fdlibm's notice, as Free Pascal's
+upstream's bits under FPC and dcc64 (under dcc32 the x87 may leave a result a unit off in the last
+place). The unit's header carries fdlibm's notice, as Free Pascal's
 `rtl/inc/genmath.inc` reproduces it:
 
 ```

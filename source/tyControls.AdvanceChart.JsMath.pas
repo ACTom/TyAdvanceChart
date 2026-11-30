@@ -27,7 +27,9 @@ unit tyControls.AdvanceChart.JsMath;
   THE REST OF THE CHART calls these, never the run-time library's Sin, Cos,
   Tan, ArcTan, ArcTan2, ArcCos, ArcSin, Ln, Log10, Power or IntPower: those
   differ between FPC, dcc32 and dcc64 in the last bits, and these give the
-  same bits on all three (TAdvChartDelphiSyntaxTest.TestRtlMathFunctions).
+  same bits under FPC and dcc64; under dcc32 the x87 may leave a result a
+  unit off in the last place (TAdvChartDelphiSyntaxTest.TestRtlMathFunctions;
+  delphi/tests/tyadvchart_num.jsmath.inc).
 
   FDLIBM'S NOTICE, which the routines transcribed from it carry:
 
