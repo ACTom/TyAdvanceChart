@@ -92,19 +92,23 @@ the JSON ports use. Each unit's header says what it is and how it differs from F
 
 ### Numbers
 
-Under dcc64 the chart's arithmetic and its conversions between numbers and text give the numbers
-Lazarus's Win64 build gives, bit for bit, but for the items below. Each says how much differs, what it
-affects and what pins it.
+In what has been compared between dcc64 and Lazarus's Win64 build, the numbers come out the same, bit
+for bit, but for the items below. Compared are the number transcript (Single arithmetic, JsMath,
+NumberText's conversions), the numbers of the fcl transcript (the JSON ports) and of the core
+transcript, and, measured once, the RTL routines `source/` calls. The chart as a whole does not run
+under Delphi yet, so its results have not been compared end to end. Each item says how much differs,
+what it affects and what pins it.
 
 - dcc32 (Win32) is not a target. The x87 keeps intermediate results in 80 bits: six of the fourteen
   classes of Single expressions in the number transcript differ from FPC, and so do all ten JsMath
   functions (`TyJs*`) in their digests of 120,000 inputs each (one of the 30 sampled results shows it).
-  The chart compiles and runs there; its numbers may differ in the last bits. Pinned: the 17 `single`
-  and `jsmath` lines of `tests/expected/num.dcc32.txt`.
+  The neutral units compile there (`--all`), and so far only the probe's programs (the transcripts and
+  the values program) have run under it. Pinned: the 17 `single` and `jsmath` lines of
+  `expected/num.dcc32.txt`.
 - The square root of an expression FPC types as Single, stored in a Double: FPC takes it in single
   precision, dcc64 in double, so the results differ (the transcript's `d:=Sqrt(a*a)`, 200,000 inputs).
   No unit of `source/` or of the core copy takes such a square root (counted in FPC's assembler and in
-  the sources); new code must not either. Pinned: line 34 of `tests/expected/num.dcc64.txt`.
+  the sources); new code must not either. Pinned: line 34 of `expected/num.dcc64.txt`.
 - Floating-point exceptions. FPC starts a program with invalid operation, division by zero and
   overflow unmasked; Delphi 13 masks all six. The chart leaves the process's mask to the application
   and relies on no exception being raised: where JavaScript gives Inf or NaN, it masks all six around
@@ -114,14 +118,35 @@ affects and what pins it.
   the whole Lazarus test suite passes as it does unmasked. Pinned: the test program's
   `TY_FP_MASK_ALL=1` run, which masks them as Delphi does (`CONTRIBUTING.md` asks for both runs after
   changing such code).
+- RTL routines at a NaN, a signed zero or an infinity. Measured with FPC 3.2.2 and dcc64, every
+  exception masked under both, on the RTL routines `source/` calls: `Min` and `Max` of two Doubles
+  with a NaN first argument (FPC returns the second argument, dcc64 the NaN) and with zeros of both
+  signs (FPC returns the second argument; dcc64's `Min` returns -0 and its `Max` +0); `MinValue` and
+  `MaxValue` with a NaN after the first element (FPC skips it, dcc64 returns it) and with zeros of
+  both signs (FPC keeps the first; dcc64's `MinValue` gives -0 and its `MaxValue` +0); `Hypot` with a
+  NaN first argument and a second that is not one (FPC gives the second's absolute value, dcc64 NaN);
+  `Sign` of a NaN (FPC 0, dcc64 -1 or 1 by its sign bit); `Frac` of a NaN or an infinity (FPC NaN,
+  dcc64 +0); and `Ldexp` beyond the exponent range: FPC multiplies by `IntPower(2, P)`, which is
+  infinite from P = 1024 and 0 below P = -1074, so it gives an infinity, a zero, or NaN (a zero times
+  an infinity) where dcc64 scales exactly (`Ldexp(1.5, -1075)`: FPC +0, dcc64 the smallest
+  subnormal; `Ldexp(0.5, 1024)`: FPC +Inf, dcc64 2^1023). `source/` calls `Min` and `Max` at 1,081
+  places (integer and Double ones together), `Frac` at 67, `MinValue` and `MaxValue` at 6 each, `Sign`
+  at 4, `Hypot` at 2 and `Ldexp` at 1. JsMath also falls back on the RTL's `Sin`, `Cos` and `Tan` past
+  2^19 pi/2 (about 823,550 radians, further than a chart turns anything), and there FPC and dcc64
+  differ: for a quarter of 20,000 random sines and cosines between 2^20 and 2^60, and for every
+  tangent. The other RTL routines `source/` calls (`Abs`, `Sqrt`, `Sqr`, `Int`, `Trunc`, `Round`,
+  `Floor`, `Ceil`, FPC's `Floor64` and `Ceil64` against the Delphi branch of `TyFloor64` and
+  `TyCeil64`, `IsNan`, `IsInfinite`, `DegToRad`, `RadToDeg`, `SameValue`, `IfThen` and `Pi`) gave the
+  same bits on NaNs, signed zeros, infinities and 20,000 random arguments each. Nothing pins any of
+  this yet; whether the chart should get neutral versions of these routines is the user's decision.
 - The core copy's own conversions stay Delphi's RTL, since the copy takes only neutral edits: ten
   sites, the float reads in `tyControls.Css.Values` (one) and `tyControls.StyleModel` (two),
   `StrToInt` and `StrToIntDef` in `tyControls.StyleModel` (five), and a `FloatToStr` and a `Format` in
   `tyControls.Types`. Every built-in theme's tokens read the same under both compilers; a theme that
   writes a number with more than 15 significant digits, or an integer in a shape only FPC reads
-  (`%101`, `&17`, a leading tab), may read differently under Delphi, and the message of a failed float
-  conversion differs (`core/README.md` lists it with the other exception texts). Pinned: the core
-  transcript, line 227 of `tests/expected/core.dcc32.txt` and `core.dcc64.txt` for the message.
+  (`%101`, `&17`), may read differently under Delphi, and the message of a failed float conversion
+  differs (`core/README.md` lists it with the other exception texts). Pinned: the core transcript,
+  line 227 of `expected/core.dcc32.txt` and `core.dcc64.txt` for the message.
 - `TyChartNumToStr` (`source/tyControls.AdvanceChart.Handlers.pas`) formats with the RTL's
   `FormatFloat`, the one RTL conversion left in `source/` (FPC's `FormatFloat` would be about 540 more
   lines to port). The chart no longer calls it; an application that does may get another last digit
@@ -131,7 +156,7 @@ affects and what pins it.
   `TryStrToBool` does, which raises `EInvalidOp` under FPC, where invalid operations trap, and gives
   True under Delphi (and under FPC in an application that masks them). It affects a text read as a
   Boolean that reads as a NaN (`NaN`, `nan`, `-NaN`, ...), such as a JSON string's `AsBoolean`.
-  Pinned: line 1312 of `tests/expected/num.dcc32.txt` and `num.dcc64.txt`.
+  Pinned: line 1312 of `expected/num.dcc32.txt` and `num.dcc64.txt`.
 - FPC's own errors, on both sides. NumberText copies FPC 3.2.2's conversions, which are not correctly
   rounded (Grisu1 without a fallback), so Lazarus and Delphi now share their errors: measured before
   the port, FPC's `Str` gets the 17th digit one off for 246 of 202,828 doubles (all of them still read
@@ -149,12 +174,16 @@ affects and what pins it.
   `tests/test.advchart.numbertext.pas`: the port gives the x86_64 results there too (but for the out
   variable of `TyTextToBool` on a text read as a NaN: the x87 reports the `EInvalidOp` only after True
   is stored), and the i386 RTL differs in `Str` for 251 of 202,892 doubles (248 one off in the 17th
-  digit, two signalling NaNs it will not load), in `Val` and `TryStrToFloat` for 4,292 of 50,165 texts
-  (2,303 beyond the Double's range, for which the i386 `Val` raises `EOverflow` and `TryStrToFloat`
-  returns False where a 64-bit FPC gives an infinity; 1,989 one unit in the last place off, nearly all
-  of them texts of more than 17 digits), in `FloatToStr` only for those two NaNs, and in the readers of
-  32-bit integers for the decimals beyond their range (2,607 texts for `StrToInt`); the readers of
-  64-bit integers agree. x86_64 Linux was not measured. Nothing pins this.
+  digit, one whose 17 digits the port rounds up to the next power of ten, `1.0000000000000000E-090`
+  against `9.9999999999999999E-091`, and two signalling NaNs it will not load), in `Val` and
+  `TryStrToFloat` for 4,292 of 50,165 texts (2,303 beyond the Double's range, for which the i386 `Val`
+  raises `EOverflow` and `TryStrToFloat` returns False where a 64-bit FPC gives an infinity; 1,989 one
+  unit in the last place off, nearly all of them texts of more than 17 digits), in `FloatToStr` only
+  for those two NaNs, and in the readers of 32-bit integers for the decimals beyond their range (2,607
+  texts for `StrToInt`; `Val` into an Integer also reports another position for 5,927 texts both
+  refuse). The readers of 64-bit integers agree but for one text, a lone tab, where FPC reads a byte
+  past the end of the text (NumberText's header describes it). x86_64 Linux was not measured. Nothing
+  pins this.
 
 ## tests/
 
