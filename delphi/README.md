@@ -111,6 +111,14 @@ the JSON ports use. Each unit's header says what it is and how it differs from F
   expansion, `TTyHashList`, `dynlibs`. It prints `DELPHI VALUES OK` as its last line.
 - `expected/fcl.txt`: FPC's output of the transcript; `expected/fcl.dcc32.txt` and `fcl.dcc64.txt`: the
   informational lines each Delphi compiler prints differently.
+- `tyadvchart_num.dpr` and its `.inc` files: the number transcript, the same way: what the chart's
+  arithmetic gives for fixed inputs, built with FPC, dcc32 and dcc64 under the chart's switches (it
+  includes `source/tyControls.AdvanceChart.Compiler.inc`). Its inputs come from an integer generator
+  (`NumNext`, xorshift64*), and a section that sums up many results prints their FNV-1a digest
+  (`NumDigestAdd`). `expected/num.txt` is FPC's output; `expected/num.dcc32.txt` and `num.dcc64.txt` pin
+  the informational lines each Delphi compiler prints differently. In the `single` section (Single
+  arithmetic) dcc64 differs only for the square root of a Single expression stored in a Double (FPC
+  takes it in single precision, dcc64 in double), dcc32 (the x87) in six classes.
 - `tyadvchart_core.dpr` with `core-fixtures/`: the transcript of the core copy, the same way: FPC builds it
   against TyControls as it is and with the copy laid over it (`scripts/core-copy-check.py run` does both,
   requires the same output, and writes `expected/core.txt`), dcc32 and dcc64 build it with `--core`, and
@@ -122,6 +130,7 @@ From the repository root, on Windows with Delphi's `dcc32`/`dcc64` and FPC 3.2.2
 
 ```
 python -B scripts/delphi-probe.py --fcl      # the transcript with FPC, dcc32 and dcc64
+python -B scripts/delphi-probe.py --num      # the number transcript with FPC, dcc32 and dcc64
 python -B scripts/delphi-probe.py --values   # the units that need only the RTL, then the values program
 python -B scripts/delphi-probe.py --core     # the core transcript with dcc32 and dcc64
 python -B scripts/delphi-probe.py --all      # every neutral unit of source/ and the core copy
@@ -131,9 +140,10 @@ python -B scripts/delphi-probe.py            # the units that need only the RTL
 `--bin` and `--fpc` point at other installations. After changing the transcript program, regenerate the
 expected files with `python -B scripts/delphi-probe.py --fcl --write-expected` (it runs all three
 compilers and writes `expected/fcl.txt` and the two pinned files, or nothing when a compared line of
-dcc32 or dcc64 differs from FPC's), then review the diff before committing it. For the core transcript,
-`core.txt` comes from `scripts/core-copy-check.py run --write`, and `--core --write-expected` writes only
-the two pinned files.
+dcc32 or dcc64 differs from FPC's), then review the diff before committing it; `--num --write-expected`
+does the same for the number transcript (`expected/num.txt` and its two pinned files). For the core
+transcript, `core.txt` comes from `scripts/core-copy-check.py run --write`, and `--core --write-expected`
+writes only the two pinned files.
 
 ## Still missing
 

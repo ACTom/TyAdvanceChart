@@ -53,6 +53,7 @@ type
     procedure TestFinalizationHasInitialization;
     procedure TestOptionLinksLazUtf8;
     procedure TestHighByteEscapesComeInRuns;
+    procedure TestFloatPrecisionSwitches;
   end;
 
 implementation
@@ -1134,6 +1135,126 @@ begin
       ExpLoneHighByteEscapes);
   finally
     finds.Free;
+  end;
+end;
+
+{ The name of a directive, lower case: 'ifdef' for $IFDEF FPC, 'i' for $I x.inc. }
+function DirectiveName(const ADirective: string): string;
+var
+  j: Integer;
+begin
+  j := 3;
+  while (j <= Length(ADirective)) and IsIdentChar(ADirective[j]) do
+    Inc(j);
+  Result := Lower(Copy(ADirective, 3, j - 3));
+end;
+
+{ Adds to AList, in order, every directive of the Pascal text AText that is not a conditional itself,
+  as '<where> <directive>' with the directive's spaces removed and in lower case. <where> is 'fpc' in
+  the first branch of an $IFDEF FPC that is in no other conditional, 'else' in that one's $ELSE
+  branch, 'top' outside every conditional and 'nested' anywhere else. }
+procedure ListDirectives(const AText: string; AList: TStrings);
+var
+  segs: TTyPasSegs;
+  k, depth: Integer;
+  raw, name, where: string;
+  outerFpc, inElse: Boolean;
+begin
+  segs := TyPasScan(AText);
+  depth := 0;
+  outerFpc := False;
+  inElse := False;
+  for k := 0 to High(segs) do
+    if segs[k].Kind = pskDirective then
+    begin
+      raw := Copy(AText, segs[k].Start, segs[k].Len);
+      name := DirectiveName(raw);
+      if (name = 'endif') or (name = 'ifend') then
+        Dec(depth)
+      else if (name = 'else') or (name = 'elseif') then
+      begin
+        if depth = 1 then
+        begin
+          inElse := True;
+          // what follows an $ELSEIF is not simply "not FPC"
+          if name = 'elseif' then
+            outerFpc := False;
+        end;
+      end
+      else if (name = 'ifdef') or (name = 'ifndef') or (name = 'if') or (name = 'ifopt') then
+      begin
+        Inc(depth);
+        if depth = 1 then
+        begin
+          outerFpc := NoSpaces(Lower(raw)) = '{$ifdeffpc}';
+          inElse := False;
+        end;
+      end
+      else
+      begin
+        if depth = 0 then
+          where := 'top'
+        else if (depth = 1) and outerFpc and not inElse then
+          where := 'fpc'
+        else if (depth = 1) and outerFpc then
+          where := 'else'
+        else
+          where := 'nested';
+        AList.Add(where + ' ' + NoSpaces(Lower(raw)));
+      end;
+    end;
+end;
+
+{ The entries of AList that contain ASub, joined by ', '; '' when none does. }
+function EntriesWith(AList: TStrings; const ASub: string): string;
+var
+  i: Integer;
+begin
+  Result := '';
+  for i := 0 to AList.Count - 1 do
+    if Pos(ASub, AList[i]) > 0 then
+    begin
+      if Result <> '' then
+        Result := Result + ', ';
+      Result := Result + AList[i];
+    end;
+end;
+
+{ The two switches that make the compilers round floating-point expressions alike. FPC types a
+  constant that a Single holds exactly (0.5, 100.0) as Single, so that i + 0.5 is computed in single
+  precision; $MINFPCONSTPREC 64 makes every such constant a Double, as it is in Delphi. dcc64
+  computes Single expressions in double precision unless $EXCESSPRECISION OFF; FPC rounds each
+  Single operation to Single. The first goes in the FPC branch of the shared include (dcc rejects it
+  with E1030), the second in its other branch and in the core copy's Delphi include, which the copy's
+  units read under Delphi. }
+procedure TAdvChartDelphiSyntaxTest.TestFloatPrecisionSwitches;
+const
+  Shape = ' (where, directive; see TestFloatPrecisionSwitches)';
+var
+  f: TSourceFile;
+  list: TStringList;
+  i: Integer;
+begin
+  Load;
+  f := nil;
+  for i := 0 to Files.Count - 1 do
+    if Lower(FileAt(i).Name) = 'tycontrols.advancechart.compiler.inc' then
+      f := FileAt(i);
+  AssertTrue('tyControls.AdvanceChart.Compiler.inc not found under source/', f <> nil);
+  list := TStringList.Create;
+  try
+    ListDirectives(f.Text, list);
+    AssertEquals('{$MINFPCONSTPREC} in tyControls.AdvanceChart.Compiler.inc' + Shape,
+      'fpc {$minfpconstprec64}', EntriesWith(list, '{$minfpconstprec'));
+    AssertEquals('{$EXCESSPRECISION} in tyControls.AdvanceChart.Compiler.inc' + Shape,
+      'else {$excessprecisionoff}', EntriesWith(list, '{$excessprecision'));
+    list.Clear;
+    ListDirectives(ReadWhole(ExpandFileName(ExtractFilePath(ParamStr(0)) + '..' + PathDelim + 'delphi' +
+      PathDelim + 'core-delphi' + PathDelim + 'tyControls.Compiler.inc')), list);
+    AssertEquals('{$EXCESSPRECISION} in delphi/core-delphi/tyControls.Compiler.inc' + Shape,
+      'top {$excessprecisionoff}', EntriesWith(list, '{$excessprecision'));
+  finally
+    list.Free;
   end;
 end;
 

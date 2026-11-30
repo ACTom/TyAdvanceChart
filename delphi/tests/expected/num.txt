@@ -1,0 +1,41 @@
+== selftest 1
+fnv1a empty CBF29CE484222325
+== selftest 2
+fnv1a a AF63DC4C8601EC8C
+== selftest 3
+fnv1a foobar 85944171F73967E8
+== selftest 4
+next 1 0D83B3E29A21487A
+== selftest 5
+next 2 54C44C79F1FE9D67
+== selftest 6
+next 3 A845F342007A0E78
+== single 1
+~ single s:=a+b 200000 6CAA5C48CE2F1899
+== single 2
+~ single s:=a-b 200000 EAC05A753BB58A54
+== single 3
+~ single s:=a*b 200000 47099986CBB9F7DF
+== single 4
+~ single s:=a/b 200000 10CDD0E65E33216F
+== single 5
+~ single s:=a*b+c 200000 67DBD4B8374FFB6C
+== single 6
+~ single s:=(a+b)*c-a/b 200000 A3CFEBCBC102187D
+== single 7
+~ single d:=a*b 200000 B5C16356563136E2
+== single 8
+~ single d:=a*b+c 200000 BAC9DF45C7716F44
+== single 9
+~ single s:=a*dd 200000 CEDEC5B6BB23A104
+== single 10
+~ single d:=a*dd+b 200000 26E4B7ECC6955B8B
+== single 11
+~ single d:=Sqrt(a*a) 200000 7F362A7540BE0186
+== single 12
+~ single s:=Sqrt(a*a) 200000 2E10D94D62AC0856
+== single 13
+~ single s:=a*0.1 200000 E790D3D179430FED
+== single 14
+~ single d:=a*0.5+b 200000 F1C5556622CDE633
+NUM TRANSCRIPT END

@@ -1,0 +1,1 @@
+34	~ single d:=Sqrt(a*a) 200000 FB431CA8F08136B4

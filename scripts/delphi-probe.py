@@ -5,6 +5,7 @@
     python scripts/delphi-probe.py [--bin <Delphi bin directory>] [--verbose]
                                    [--all] [--standins DIR] [--values]
     python scripts/delphi-probe.py --fcl [--write-expected] [--fpc PATH] [--bin <Delphi bin directory>]
+    python scripts/delphi-probe.py --num [--write-expected] [--fpc PATH] [--bin <Delphi bin directory>]
     python scripts/delphi-probe.py --core [--write-expected] [--bin <Delphi bin directory>]
 
 Windows only: it runs dcc32.exe and dcc64.exe from a Delphi installation. Nothing is written
@@ -43,6 +44,11 @@ looks for an include next to the source file before it looks on the include path
                  and so does one there that no longer differs or now differs otherwise). Prints one line
                  per compiler, and the first 10 differences of a compiler that fails; compiles no chart
                  unit on its own and prints no unit summary.
+--num            the same for delphi/tests/tyadvchart_num.dpr, the number transcript (what the chart's
+                 arithmetic gives, compiled with the chart's switches: the program includes
+                 tyControls.AdvanceChart.Compiler.inc): built and run as --fcl builds and runs its program,
+                 compared with delphi/tests/expected/num.txt by the same rules, its informational lines
+                 pinned in num.dcc32.txt and num.dcc64.txt.
 --core           builds delphi/tests/tyadvchart_core.dpr with dcc32 and dcc64, runs each on
                  delphi/tests/core-fixtures, and compares its output with delphi/tests/expected/core.txt, FPC's
                  transcript, which scripts/core-copy-check.py run writes and checks. The rules are those of
@@ -51,14 +57,15 @@ looks for an include next to the source file before it looks on the include path
 --write-expected with --fcl: builds and runs the program with all three compilers; when every compared
                  line of dcc32 and dcc64 equals FPC's, writes FPC's output to delphi/tests/expected/fcl.txt
                  and each dcc's differing informational lines to fcl.dcc32.txt and fcl.dcc64.txt; else
-                 prints the differences and writes nothing. With --core: the same for core.dcc32.txt and
+                 prints the differences and writes nothing. With --num: the same for num.txt,
+                 num.dcc32.txt and num.dcc64.txt. With --core: the same for core.dcc32.txt and
                  core.dcc64.txt; core.txt itself is not written here.
---fpc PATH       FPC's command-line compiler for --fcl (default: DEFAULT_FPC, FPC 3.2.2 of the
+--fpc PATH       FPC's command-line compiler for --fcl and --num (default: DEFAULT_FPC, FPC 3.2.2 of the
                  Lazarus installation).
 Every dcc call and every run of the values program has a timeout (TIMEOUT seconds); a timeout is an error.
 
 Exit code: 0 no errors, 1 at least one error or no unit compiled with a compiler, 2 the compilers
-(or, for --fcl, FPC) were not found.
+(or, for --fcl and --num, FPC) were not found.
 The list of default units grows with the later plans (every unit added reaches only units already
 listed or the RTL).
 """
@@ -99,6 +106,14 @@ FCL_DPR = os.path.join(ROOT, 'delphi', 'tests', 'tyadvchart_fcl.dpr')
 FCL_EXPECTED = os.path.join(ROOT, 'delphi', 'tests', 'expected', 'fcl.txt')
 FCL_PINNED = os.path.join(ROOT, 'delphi', 'tests', 'expected', 'fcl.%s.txt')  # % the dcc compiler
 FCL_END = 'FCL TRANSCRIPT END'
+NUM_DPR = os.path.join(ROOT, 'delphi', 'tests', 'tyadvchart_num.dpr')
+NUM_EXPECTED = os.path.join(ROOT, 'delphi', 'tests', 'expected', 'num.txt')
+NUM_PINNED = os.path.join(ROOT, 'delphi', 'tests', 'expected', 'num.%s.txt')  # % the dcc compiler
+NUM_END = 'NUM TRANSCRIPT END'
+# the transcripts FPC, dcc32 and dcc64 all build, by their option's name: (the program, FPC's output,
+# the pinned lines of a dcc compiler, the program's last line)
+TRANSCRIPTS = {'fcl': (FCL_DPR, FCL_EXPECTED, FCL_PINNED, FCL_END),
+               'num': (NUM_DPR, NUM_EXPECTED, NUM_PINNED, NUM_END)}
 CORE_DPR = os.path.join(ROOT, 'delphi', 'tests', 'tyadvchart_core.dpr')
 CORE_FIXTURES = os.path.join(ROOT, 'delphi', 'tests', 'core-fixtures')
 CORE_EXPECTED = os.path.join(ROOT, 'delphi', 'tests', 'expected', 'core.txt')
@@ -218,21 +233,23 @@ def run_program(exe, cwd, arguments=()):
     return p.returncode, lines
 
 
-def fcl_transcript(compiler, exe, tmp):
-    """Builds and runs the transcript program; returns (output lines, errors)."""
+def transcript(compiler, exe, tmp, dpr, end):
+    """Builds and runs the transcript program DPR, whose last line must be END; returns (output lines,
+    errors)."""
     if compiler == 'fpc':
-        cmd = [exe, '-B', '-Fu' + SRC, '-Fi' + SRC, '-FU' + tmp, '-FE' + tmp, FCL_DPR]
-        rc, out = run_dcc(cmd, os.path.dirname(FCL_DPR))
+        cmd = [exe, '-B', '-Fu' + SRC, '-Fi' + SRC, '-FU' + tmp, '-FE' + tmp, dpr]
+        rc, out = run_dcc(cmd, os.path.dirname(dpr))
         errs = [l.strip() for l in out if re.search(r'\b(Error|Fatal):', l)]
     else:
-        rc, out = run_dcc([exe] + dcc_args(tmp, None) + ['-B', FCL_DPR], os.path.dirname(FCL_DPR))
+        rc, out = run_dcc([exe] + dcc_args(tmp, None) + ['-B', dpr], os.path.dirname(dpr))
         errs = [l.strip() for l in out if MSG_RE.search(l) and MSG_RE.search(l).group(1) in 'EF']
     if rc != 0:
         return None, ['transcript program does not compile: ' + (errs[0] if errs else ' | '.join(out[-3:]))]
-    rc, lines = run_program(os.path.join(tmp, 'tyadvchart_fcl.exe'), os.path.dirname(FCL_DPR))
+    exe_name = os.path.splitext(os.path.basename(dpr))[0] + '.exe'
+    rc, lines = run_program(os.path.join(tmp, exe_name), os.path.dirname(dpr))
     if rc is None:
         return None, ['transcript program: ' + lines[0]]
-    if rc != 0 or not lines or lines[-1] != FCL_END:
+    if rc != 0 or not lines or lines[-1] != end:
         return None, ['transcript program: exit code %d, last lines: %s' % (rc, ' | '.join(lines[-5:]))]
     return lines, []
 
@@ -282,73 +299,74 @@ def compare_pinned(info, pinned):
     return diffs
 
 
-def main_fcl(args, exes, tmp):
-    """--fcl; returns the number of errors."""
+def main_transcript(args, exes, tmp, name):
+    """--fcl or --num, by NAME (a key of TRANSCRIPTS); returns the number of errors."""
+    dpr, expected_path, pinned_path, end = TRANSCRIPTS[name]
     errors = 0
     expected = None
     pinned = {}
     if not args.write_expected:
-        for path in [FCL_EXPECTED] + [FCL_PINNED % c for c in COMPILERS]:
+        for path in [expected_path] + [pinned_path % c for c in COMPILERS]:
             if not os.path.isfile(path):
-                print('no expected transcript: ' + path + ' (write it with --fcl --write-expected)')
+                print('no expected transcript: ' + path + ' (write it with --%s --write-expected)' % name)
                 return 1
-        expected = read_lines(FCL_EXPECTED)
-        pinned = {c: read_lines(FCL_PINNED % c) for c in COMPILERS}
+        expected = read_lines(expected_path)
+        pinned = {c: read_lines(pinned_path % c) for c in COMPILERS}
     written = {}  # with --write-expected: what to write, per compiler
     for c in ['fpc'] + COMPILERS:
-        d = os.path.join(tmp, 'fcl-' + c)
+        d = os.path.join(tmp, name + '-' + c)
         os.mkdir(d)
-        lines, errs = fcl_transcript(c, exes[c], d)
+        lines, errs = transcript(c, exes[c], d, dpr, end)
         if errs:
             errors += len(errs)
-            print('%-9s %-6s errors %d' % ('fcl', c, len(errs)))
+            print('%-9s %-6s errors %d' % (name, c, len(errs)))
             for e in errs:
                 print('    ' + e)
             continue
         if args.write_expected and c == 'fpc':
             expected = lines
             written[c] = lines
-            print('%-9s %-6s %d lines' % ('fcl', c, len(lines)))
+            print('%-9s %-6s %d lines' % (name, c, len(lines)))
             continue
         if expected is None:
             errors += 1
-            print('%-9s %-6s not compared: FPC gave no transcript' % ('fcl', c))
+            print('%-9s %-6s not compared: FPC gave no transcript' % (name, c))
             continue
         diffs, info = compare_transcript(c, lines, expected)
         if diffs:
             errors += 1
-            print('%-9s %-6s TRANSCRIPT DIFFERS (%d differences)' % ('fcl', c, len(diffs)))
+            print('%-9s %-6s TRANSCRIPT DIFFERS (%d differences)' % (name, c, len(diffs)))
             for dline in diffs[:10]:
                 print('    ' + dline)
             continue
         if c == 'fpc':
-            print('%-9s %-6s TRANSCRIPT OK (%d lines, 0 informational lines differ)' % ('fcl', c, len(lines)))
+            print('%-9s %-6s TRANSCRIPT OK (%d lines, 0 informational lines differ)' % (name, c, len(lines)))
             continue
         if args.write_expected:
             written[c] = info
             print('%-9s %-6s compared lines OK (%d lines, %d informational lines differ)'
-                  % ('fcl', c, len(lines), len(info)))
+                  % (name, c, len(lines), len(info)))
             continue
         diffs = compare_pinned(info, pinned[c])
         if diffs:
             errors += 1
             print('%-9s %-6s PINNED LINES DIFFER (%d differences from %s)'
-                  % ('fcl', c, len(diffs), os.path.relpath(FCL_PINNED % c, ROOT)))
+                  % (name, c, len(diffs), os.path.relpath(pinned_path % c, ROOT)))
             for dline in diffs[:10]:
                 print('    ' + dline)
         else:
             print('%-9s %-6s TRANSCRIPT OK (%d lines, %d informational lines differ, pinned)'
-                  % ('fcl', c, len(lines), len(info)))
+                  % (name, c, len(lines), len(info)))
     if args.write_expected:
         if errors:
             print('nothing written')
             return errors
-        write_lines(FCL_EXPECTED, written['fpc'])
-        print('%-9s %-6s wrote %s (%d lines)' % ('fcl', 'fpc', os.path.relpath(FCL_EXPECTED, ROOT),
+        write_lines(expected_path, written['fpc'])
+        print('%-9s %-6s wrote %s (%d lines)' % (name, 'fpc', os.path.relpath(expected_path, ROOT),
                                                 len(written['fpc'])))
         for c in COMPILERS:
-            write_lines(FCL_PINNED % c, written[c])
-            print('%-9s %-6s wrote %s (%d lines)' % ('fcl', c, os.path.relpath(FCL_PINNED % c, ROOT),
+            write_lines(pinned_path % c, written[c])
+            print('%-9s %-6s wrote %s (%d lines)' % (name, c, os.path.relpath(pinned_path % c, ROOT),
                                                     len(written[c])))
     return errors
 
@@ -428,21 +446,26 @@ def main():
     ap.add_argument('--fcl', action='store_true',
                     help='build and run delphi/tests/tyadvchart_fcl.dpr with FPC, dcc32 and dcc64; '
                          'compare with delphi/tests/expected/fcl.txt')
+    ap.add_argument('--num', action='store_true',
+                    help='build and run delphi/tests/tyadvchart_num.dpr with FPC, dcc32 and dcc64; '
+                         'compare with delphi/tests/expected/num.txt')
     ap.add_argument('--core', action='store_true',
                     help='build and run delphi/tests/tyadvchart_core.dpr with dcc32 and dcc64; '
                          'compare with delphi/tests/expected/core.txt')
     ap.add_argument('--write-expected', action='store_true',
                     help="with --fcl: write FPC's output to delphi/tests/expected/fcl.txt and the informational "
-                         "lines dcc32 and dcc64 print differently to fcl.dcc32.txt and fcl.dcc64.txt; with --core: "
+                         "lines dcc32 and dcc64 print differently to fcl.dcc32.txt and fcl.dcc64.txt; with --num: "
+                         "the same for num.txt, num.dcc32.txt and num.dcc64.txt; with --core: "
                          "write those lines to core.dcc32.txt and core.dcc64.txt")
     ap.add_argument('--fpc', default=DEFAULT_FPC, help="FPC's command-line compiler (default: %(default)s)")
     args = ap.parse_args()
-    if args.write_expected and not (args.fcl or args.core):
-        ap.error('--write-expected needs --fcl or --core')
-    if args.fcl and args.core:
-        ap.error('--fcl does not go with --core')
-    if (args.fcl or args.core) and (args.all or args.values or args.standins):
-        ap.error('--fcl and --core do not go with --all, --values or --standins')
+    modes = [m for m in ('fcl', 'num', 'core') if getattr(args, m)]
+    if args.write_expected and not modes:
+        ap.error('--write-expected needs --fcl, --num or --core')
+    if len(modes) > 1:
+        ap.error('--%s does not go with %s' % (modes[0], ' or '.join('--' + m for m in modes[1:])))
+    if modes and (args.all or args.values or args.standins):
+        ap.error('--fcl, --num and --core do not go with --all, --values or --standins')
     if args.standins and not os.path.isdir(args.standins):
         ap.error('--standins: no such folder: ' + args.standins)
     standins = os.path.abspath(args.standins) if args.standins else None
@@ -455,15 +478,15 @@ def main():
         print('Delphi compilers not found: ' + ', '.join(missing))
         print('Give the bin directory of a Delphi installation with --bin.')
         return 2
-    if args.fcl and not os.path.isfile(args.fpc):
+    if (args.fcl or args.num) and not os.path.isfile(args.fpc):
         print('FPC not found: ' + args.fpc)
         print('Give its command-line compiler with --fpc.')
         return 2
-    if args.fcl or args.core:
+    if modes:
         exes['fpc'] = args.fpc
         tmp = tempfile.mkdtemp(prefix='delphi-probe-')
         try:
-            errors = main_fcl(args, exes, tmp) if args.fcl else main_core(args, exes, tmp)
+            errors = main_core(args, exes, tmp) if args.core else main_transcript(args, exes, tmp, modes[0])
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
         if errors:
