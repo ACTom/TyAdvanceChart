@@ -226,7 +226,8 @@ implementation
 
 uses jsonparser, tyControls.AdvanceChart.States,
   { [R7-AK] a label's padding as JS holds it }
-  tyControls.AdvanceChart.RichStyle;
+  tyControls.AdvanceChart.RichStyle,
+  tyControls.NumberText;
 
 { ---- reading one axisPointer block ---- }
 
@@ -276,7 +277,7 @@ begin
         else if s = '' then Result := TyLabelPrecision(lpDigits, 0)
         else
         begin
-          Val(s, v, code);
+          code := TyValFloat(s, v);
           if code = 0 then Result := TyLabelPrecision(lpDigits, v);
         end;
       end;

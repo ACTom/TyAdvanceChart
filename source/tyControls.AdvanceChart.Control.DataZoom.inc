@@ -1499,15 +1499,24 @@ function TTyCustomAdvanceChart.DzStateKey: string;
 var
   i: Integer;
   s: TTyDzSliderState;
+
+  { Format's %g: 15 significant digits, '.' whatever the locale }
+  function G(A: Double): string;
+  begin
+    Result := TyFloatToStrG(A, -1, 3);
+  end;
+
 begin
   Result := '';
   for i := 0 to High(FDzState) do
   begin
     s := FDzState[i];
-    Result := Result + Format('%g,%g,%g,%g,%d%d%d%d%d,%d,%d%d,%g,%g;', [s.Ends[0],
-      s.Ends[1], s.Range[0], s.Range[1], Ord(s.LabelsShown), Ord(s.NonRealtime),
-      Ord(s.HandleHover[0]), Ord(s.HandleHover[1]), Ord(s.Dragging), s.MoveBits,
-      Ord(s.HasBrush), Ord(s.BrushIgnored), s.BrushX, s.BrushW]);
+    Result := Result + G(s.Ends[0]) + ',' + G(s.Ends[1]) + ',' + G(s.Range[0]) + ','
+      + G(s.Range[1]) + ',' + IntToStr(Ord(s.LabelsShown)) + IntToStr(Ord(s.NonRealtime))
+      + IntToStr(Ord(s.HandleHover[0])) + IntToStr(Ord(s.HandleHover[1]))
+      + IntToStr(Ord(s.Dragging)) + ',' + IntToStr(s.MoveBits) + ','
+      + IntToStr(Ord(s.HasBrush)) + IntToStr(Ord(s.BrushIgnored)) + ',' + G(s.BrushX) + ','
+      + G(s.BrushW) + ';';
   end;
 end;
 

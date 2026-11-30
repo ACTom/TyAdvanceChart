@@ -2600,7 +2600,7 @@ var
       r := q - 1;
       while (r >= 0) and TyJsIsIndexKey(keys[t])
         and (not TyJsIsIndexKey(keys[keyOrder[r]])
-          or (StrToInt64(keys[keyOrder[r]]) > StrToInt64(keys[t]))) do
+          or (TyStrToInt64(keys[keyOrder[r]]) > TyStrToInt64(keys[t]))) do
       begin
         keyOrder[r + 1] := keyOrder[r];
         Dec(r);

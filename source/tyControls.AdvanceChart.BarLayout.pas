@@ -114,6 +114,9 @@ function TyBandFromMinGap(APxSpan, AScaleSpan, AGap: Double): Double;
 
 implementation
 
+uses
+  tyControls.NumberText;
+
 const
   { barGrid.ts FALLBACK_BAND_WIDTH_RATIO, used when every value is the same and
     there is therefore no gap to measure. }
@@ -206,7 +209,6 @@ var
   d: TJSONData;
   s: string;
   v: Double;
-  fs: TFormatSettings;
 begin
   Result := NoSize;
   if ANode = nil then Exit;
@@ -221,11 +223,9 @@ begin
   if d.JSONType <> jtString then Exit;
   s := Trim(d.AsString);
   if s = '' then Exit;
-  fs := FormatSettings;
-  fs.DecimalSeparator := '.';
   if s[Length(s)] = '%' then
   begin
-    if TryStrToFloat(Copy(s, 1, Length(s) - 1), v, fs) then
+    if TyTextToFloat(Copy(s, 1, Length(s) - 1), v) then
     begin
       Result.Present := True;
       Result.Percent := True;
@@ -233,7 +233,7 @@ begin
     end;
     Exit;
   end;
-  if TryStrToFloat(s, v, fs) then
+  if TyTextToFloat(s, v) then
   begin
     Result.Present := True;
     Result.Value := v;

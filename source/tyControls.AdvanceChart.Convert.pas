@@ -133,7 +133,8 @@ function TyAxisCoordJs(AAxis: TTyAxis; AValue: Double): Double;
 
 implementation
 
-uses tyControls.AdvanceChart.NativeStr;
+uses tyControls.AdvanceChart.NativeStr,
+  tyControls.NumberText;
 
 { ==================== JavaScript values ==================== }
 
@@ -322,7 +323,7 @@ begin
   for i := 1 to Length(AKey) do
     if not (AKey[i] in ['0'..'9']) then Exit;
   if (Length(AKey) > 1) and (AKey[1] = '0') then Exit;
-  v := StrToInt64(AKey);
+  v := TyStrToInt64(AKey);
   if v > MaxInt then Exit;
   AIndex := Integer(v);
   Result := True;

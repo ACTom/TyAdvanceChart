@@ -467,9 +467,12 @@ function TTyCustomAdvanceChart.TipStateKey: string;
 var
   i, k: Integer;
 
+  { 15 significant digits, '.' whatever the locale (FloatToStrF with a
+    precision of 17, which this was, gave no more under FPC): two values that
+    differ only past them make one key }
   function H(A: Double): string;
   begin
-    Result := FloatToStrF(A, ffGeneral, 17, 0, FormatSettings);
+    Result := TyFloatToStr(A);
   end;
 
 begin
@@ -2667,7 +2670,7 @@ begin
       contains[t] := infos[t].Single.ContainXY(AX, AY)
     else
     begin
-      g := StrToIntDef(Copy(infos[t].CsKey, 2, MaxInt), -1);
+      g := TyStrToIntDef(Copy(infos[t].CsKey, 2, MaxInt), -1);
       if (g < 0) or (g >= FBuild.GridCount) then Continue;
       gb := FBuild.Grid(g);
       contains[t] := (gb.CartesianCount > 0)

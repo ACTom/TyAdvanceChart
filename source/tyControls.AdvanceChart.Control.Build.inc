@@ -95,7 +95,7 @@ begin
   for i := 0 to High(polarMissing) do
   begin
     j := Pos(':', polarMissing[i]);
-    FBuild.Note(Format(rsTyChartPolarNoAxis, [StrToIntDef(Copy(polarMissing[i], 1, j - 1), -1),
+    FBuild.Note(Format(rsTyChartPolarNoAxis, [TyStrToIntDef(Copy(polarMissing[i], 1, j - 1), -1),
       Copy(polarMissing[i], j + 1, MaxInt)]));
   end;
   { THE SINGLE AXES: their boxes, axes and extents along them [Batch 118] }

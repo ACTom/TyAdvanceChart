@@ -338,7 +338,8 @@ uses
   tyControls.AdvanceChart.PolarBar, tyControls.AdvanceChart.RichStyle,
   tyControls.AdvanceChart.States,
   tyControls.AdvanceChart.Option,
-  tyControls.AdvanceChart.Data;
+  tyControls.AdvanceChart.Data,
+  tyControls.NumberText;
 
 const
   PI2 = 2 * Pi;
@@ -402,7 +403,7 @@ end;
 { a number as JavaScript reads one out of a shape: a number, a boolean as
   0 / 1, null 0, a numeric string its number, anything else NaN }
 function JsNum(A: TJSONData): Double;
-var fs: TFormatSettings; s: string;
+var s: string;
 begin
   if A = nil then Exit(NaN);
   case A.JSONType of
@@ -411,11 +412,9 @@ begin
     jtNull: Result := 0;
     jtString:
       begin
-        fs := FormatSettings;
-        fs.DecimalSeparator := '.';
         s := Trim(A.AsString);
         if s = '' then Result := 0
-        else if not TryStrToFloat(s, Result, fs) then Result := NaN;
+        else if not TyTextToFloat(s, Result) then Result := NaN;
       end;
   else
     Result := NaN;
@@ -1932,12 +1931,9 @@ procedure TyGfxParseFont(const AFont: string; out APx: Double;
 var
   i, j, k, sizeEnd: Integer;
   num, tok, f: string;
-  fs: TFormatSettings;
   v: Double;
   parts: TTyStringArray;
 begin
-  fs := FormatSettings;
-  fs.DecimalSeparator := '.';
   f := AFont;
   if f = '' then f := '12px sans-serif';
   APx := 12;
@@ -1952,7 +1948,7 @@ begin
     j := i - 1;
     while (j >= 1) and (f[j] in ['0'..'9', '.']) do Dec(j);
     num := Copy(f, j + 1, i - j - 1);
-    if TryStrToFloat(num, v, fs) and (v > 0) then
+    if TyTextToFloat(num, v) and (v > 0) then
     begin
       APx := v;
       sizeEnd := i + 1;
@@ -1984,7 +1980,7 @@ begin
     if (tok = 'bold') or (tok = 'bolder') then AWeight := 700
     else if tok = 'lighter' then AWeight := 300
     else if (tok = 'italic') or (tok = 'oblique') then AItalic := True
-    else if TryStrToFloat(tok, v, fs) and (v >= 1) and (v <= 1000) then AWeight := Round(v);
+    else if TyTextToFloat(tok, v) and (v >= 1) and (v <= 1000) then AWeight := Round(v);
   end;
 end;
 
@@ -2469,17 +2465,15 @@ end;
 { ==================== a textContent ==================== }
 
 function JsParsePercent(A: TJSONData; AMax: Double): Double;
-var s: string; fs: TFormatSettings; v: Double; i: Integer;
+var s: string; v: Double; i: Integer;
 begin
-  fs := FormatSettings;
-  fs.DecimalSeparator := '.';
   if (A <> nil) and (A.JSONType = jtString) then
   begin
     s := Trim(A.AsString);
     { parseFloat: the longest leading number }
     i := 1;
     while (i <= Length(s)) and (s[i] in ['0'..'9', '.', '-', '+', 'e', 'E']) do Inc(i);
-    if not TryStrToFloat(Copy(s, 1, i - 1), v, fs) then v := NaN;
+    if not TyTextToFloat(Copy(s, 1, i - 1), v) then v := NaN;
     if LastDelimiter('%', A.AsString) > 0 then Result := v / 100 * AMax
     else Result := v;
     Exit;

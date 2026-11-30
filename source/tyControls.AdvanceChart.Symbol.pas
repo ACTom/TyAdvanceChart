@@ -213,7 +213,8 @@ function TyBuildSymbolMappedBox(const ASpec: TTySymbolSpec; ACX, ACY: Double;
 
 implementation
 
-uses tyControls.AdvanceChart.ZrPath, tyControls.AdvanceChart.JsMath;
+uses tyControls.AdvanceChart.ZrPath, tyControls.AdvanceChart.JsMath,
+  tyControls.NumberText;
 
 const
   { ScatterSeries.defaultOption.symbolSize / LineSeries.defaultOption.symbolSize. }
@@ -325,11 +326,8 @@ begin
 end;
 
 function PctNum(const S: string): Double;
-var fs: TFormatSettings;
 begin
-  fs := FormatSettings;
-  fs.DecimalSeparator := '.';
-  Result := StrToFloatDef(Trim(S), NaN, fs);
+  if not TyTextToFloat(Trim(S), Result) then Result := NaN;
 end;
 
 { [R2-J2] '@Name' in place of a symbol option is upstream's function: a

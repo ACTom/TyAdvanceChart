@@ -487,7 +487,8 @@ implementation
 
 uses tyControls.AdvanceChart.Data, tyControls.AdvanceChart.Scale,
   tyControls.AdvanceChart.DataTransform, tyControls.AdvanceChart.Jitter,
-  tyControls.AdvanceChart.Handlers, tyControls.AdvanceChart.StrConsts;
+  tyControls.AdvanceChart.Handlers, tyControls.AdvanceChart.StrConsts,
+  tyControls.NumberText;
 
 const
   { Source.ts:351 -- `10 is an experience number, avoid long loop.` }
@@ -1006,7 +1007,7 @@ var
       if (Length(s) > 1) and (s[1] = '0') then Exit;
       for c := 1 to Length(s) do
         if not (s[c] in ['0'..'9']) then Exit;
-      if StrToInt(s) < n then Push(StrToInt(s));
+      if TyStrToInt(s) < n then Push(TyStrToInt(s));
     end;
   end;
 
@@ -1153,7 +1154,7 @@ begin
           ri := 0;
           for i := 1 to Length(s) do
             if not (s[i] in ['0'..'9']) then ri := -1;
-          if ri = 0 then ri := StrToInt(s);
+          if ri = 0 then ri := TyStrToInt(s);
         end;
       end;
     end;
@@ -2271,7 +2272,6 @@ end;
 function CellIsOrdinal(ACell: TJSONData; out AKnown: Boolean): Boolean;
 var s: string;
     v: Double;
-    fs: TFormatSettings;
 begin
   Result := False;
   AKnown := False;
@@ -2285,10 +2285,8 @@ begin
   s := Trim(ACell.AsString);
   { `-` is a gap and says nothing either way. }
   if (s = '') or (s = '-') then Exit;
-  fs := FormatSettings;
-  fs.DecimalSeparator := '.';
   AKnown := True;
-  Result := not TryStrToFloat(s, v, fs);
+  Result := not TyTextToFloat(s, v);
 end;
 
 function TySourceDimIsOrdinal(const ASource: TTyChartSource;

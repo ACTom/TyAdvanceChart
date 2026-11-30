@@ -325,7 +325,8 @@ function TyPieBleedMargin(const AViewRect: TTyRectF): Double;
 implementation
 
 uses tyControls.AdvanceChart.RichStyle, tyControls.AdvanceChart.JsMath,
-  tyControls.AdvanceChart.LabelLayout, tyControls.AdvanceChart.LabelGuide;
+  tyControls.AdvanceChart.LabelLayout, tyControls.AdvanceChart.LabelGuide,
+  tyControls.NumberText;
 
 const
   cRadian = Pi / 180;
@@ -389,11 +390,8 @@ begin
 end;
 
 function ParseFloatIn(const AText: string; out AValue: Double): Boolean;
-var fs: TFormatSettings;
 begin
-  fs := FormatSettings;
-  fs.DecimalSeparator := '.';
-  Result := TryStrToFloat(Trim(AText), AValue, fs);
+  Result := TyTextToFloat(Trim(AText), AValue);
 end;
 
 { A length that may be a percentage of the view width. }

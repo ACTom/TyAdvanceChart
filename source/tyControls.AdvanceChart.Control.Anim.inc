@@ -305,7 +305,7 @@ begin
       { updateProps on the axis model, at no data index }
       ak := newAx[i];
       model := TyAnimComponentModel(FOption.ComponentAt(Copy(ak, 1, 5),
-        StrToIntDef(Copy(ak, 6, MaxInt), 0)), FOption.Root, 'axis');
+        TyStrToIntDef(Copy(ak, 6, MaxInt), 0)), FOption.Root, 'axis');
       model.Payload := FAnimPayload;
       model.HasPayload := FAnimHasPayload;
       TyUpdateProps(p, props, model, TyAnimCallNoIndex);
@@ -3146,7 +3146,7 @@ begin
     else if APart = 'edgelabel' then AEl := item.Label_
     else if Copy(APart, 1, 8) = 'edgepart' then
     begin
-      k := StrToIntDef(Copy(APart, 9, MaxInt), -1);
+      k := TyStrToIntDef(Copy(APart, 9, MaxInt), -1);
       if (k < 0) or (k > High(item.Parts)) then Exit;
       AEl := item.Parts[k];
     end;
@@ -3198,7 +3198,7 @@ begin
     else if APart = 'edgelabel' then idx := FSt[ASeries].EdgeLabelIdx[ARow]
     else if (Copy(APart, 1, 8) = 'edgepart') and (ARow <= High(FSt[ASeries].EdgePartIdx)) then
     begin
-      raw := StrToIntDef(Copy(APart, 9, MaxInt), -1);
+      raw := TyStrToIntDef(Copy(APart, 9, MaxInt), -1);
       if (raw >= 0) and (raw <= High(FSt[ASeries].EdgePartIdx[ARow])) then
         idx := FSt[ASeries].EdgePartIdx[ARow][raw];
     end;
@@ -3221,7 +3221,7 @@ begin
     end
     else if (Copy(APart, 1, 4) = 'part') and (raw <= High(FSt[ASeries].PartIdx)) then
     begin
-      k := StrToIntDef(Copy(APart, 5, MaxInt), -1);
+      k := TyStrToIntDef(Copy(APart, 5, MaxInt), -1);
       if (k >= 0) and (k <= High(FSt[ASeries].PartIdx[raw])) then
         idx := FSt[ASeries].PartIdx[raw][k];
     end
@@ -3230,7 +3230,7 @@ begin
     else if (Copy(APart, 1, 4) = 'rsym') and (Pos('#', APart) > 0)
       and (raw <= High(FSt[ASeries].PartIdx)) and (FPaintList <> nil) then
     begin
-      j := StrToIntDef(Copy(APart, 5, Pos('#', APart) - 5), -1);
+      j := TyStrToIntDef(Copy(APart, 5, Pos('#', APart) - 5), -1);
       for k := 0 to High(FSt[ASeries].PartIdx[raw]) do
         with FPaintList.Ref(FSt[ASeries].PartIdx[raw][k])^ do
           if (Anim.Sub = j + 1) and (((Copy(APart, Pos('#', APart), MaxInt) = '#label')
@@ -3243,7 +3243,7 @@ begin
       and (raw <= High(FSt[ASeries].PartIdx)) and (FPaintList <> nil) then
     begin
       { [R2-A] 'rlab<j>': its j-th point label, which the symbols do not count }
-      j := StrToIntDef(Copy(APart, 5, MaxInt), -1);
+      j := TyStrToIntDef(Copy(APart, 5, MaxInt), -1);
       n := 0;
       for k := 0 to High(FSt[ASeries].PartIdx[raw]) do
         if FPaintList.Element(FSt[ASeries].PartIdx[raw][k]).Anim.Role = carRadarArea then

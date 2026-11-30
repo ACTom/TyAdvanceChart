@@ -177,7 +177,7 @@ begin
     keys[i] := snap[i].Key;
     pa[i] := 0;
     pb[i] := 100;
-    k := StrToIntDef(Copy(snap[i].Key, 2, MaxInt), 0);
+    k := TyStrToIntDef(Copy(snap[i].Key, 2, MaxInt), 0);
     if Copy(snap[i].Key, 1, 1) = 'x' then
     begin
       if AxisZoom('xAxis', k, zoom, win, host) then
@@ -2486,8 +2486,8 @@ var
     end;
     if AData.JSONType = jtNumber then v := AData.AsFloat
     else if (AData.JSONType = jtString) and (AData.AsString <> '')
-      and (IntToStr(StrToIntDef(AData.AsString, -1)) = AData.AsString) then
-      v := StrToInt(AData.AsString)
+      and (IntToStr(TyStrToIntDef(AData.AsString, -1)) = AData.AsString) then
+      v := TyStrToInt(AData.AsString)
     else Exit;
     if IsNan(v) or (Frac(v) <> 0) or (v < 0) or (v >= n) then Exit;
     hit[Trunc(v)] := True;

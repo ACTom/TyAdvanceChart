@@ -810,7 +810,8 @@ function TyScaleValueLabel(AScale: TTyScale; AValue: Double;
 
 implementation
 
-uses tyControls.AdvanceChart.JsMath;
+uses tyControls.AdvanceChart.JsMath,
+  tyControls.NumberText;
 
 function TyJsRound(AValue: Double): Double;
 begin
@@ -2577,7 +2578,7 @@ begin
     and one IEEE operation rounds once. }
   if (d <= 15) and (AExp10 >= -22) and (AExp10 <= 22) then
   begin
-    Result := StrToInt64(Copy(ADigits, first, d));
+    Result := TyStrToInt64(Copy(ADigits, first, d));
     if AExp10 >= 0 then Result := Result * TyJsPow10(AExp10)
     else Result := Result / TyJsPow10(-AExp10);
     Exit;
@@ -2587,7 +2588,7 @@ begin
   while i <= Length(ADigits) do
   begin
     cnt := Min(9, Length(ADigits) - i + 1);
-    chunk := StrToInt(Copy(ADigits, i, cnt));
+    chunk := TyStrToInt(Copy(ADigits, i, cnt));
     if Length(num) > 0 then BigMulPow10(num, cnt);
     BigAddSmall(num, chunk);
     Inc(i, cnt);
@@ -2664,7 +2665,7 @@ begin
   while i <= Length(ADigits) do
   begin
     cnt := Min(9, Length(ADigits) - i + 1);
-    chunk := StrToInt(Copy(ADigits, i, cnt));
+    chunk := TyStrToInt(Copy(ADigits, i, cnt));
     if Length(num) > 0 then BigMulPow10(num, cnt);
     BigAddSmall(num, chunk);
     Inc(i, cnt);
@@ -2812,7 +2813,7 @@ begin
     Exit;
   end;
   { Seventeen digits always read back; this is not reached. }
-  Result := FloatToStr(AValue);
+  Result := TyFloatToStr(AValue);
 end;
 
 function TyJsAddCommas(const AText: string): string;
@@ -2901,7 +2902,7 @@ begin
   ex := 0;
   if ePos > 0 then
   begin
-    Val(Copy(s, ePos + 1, MaxInt), ex, code);
+    code := TyValInt(Copy(s, ePos + 1, MaxInt), ex);
     if code <> 0 then ex := 0;
     sigLen := ePos - 1;
   end

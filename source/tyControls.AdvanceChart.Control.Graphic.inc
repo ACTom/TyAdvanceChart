@@ -2319,7 +2319,7 @@ begin
         { the place: a spread column's suffix, the coordinate's own 0 }
         place := 0;
         if TyIsSpreadDim(st.DimName(c)) then
-          place := StrToIntDef(Copy(st.DimName(c),
+          place := TyStrToIntDef(Copy(st.DimName(c),
             Length(TyEncodeSpreadPrefix) + Length(coord) + 2, MaxInt), 0);
         d := FCustomParams.Encode.Find(coord);
         if not (d is TJSONArray) then

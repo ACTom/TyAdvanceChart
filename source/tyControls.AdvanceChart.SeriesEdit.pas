@@ -253,7 +253,8 @@ implementation
 uses
   tyControls.AdvanceChart.StrConsts, tyControls.AdvanceChart.Option,
   tyControls.AdvanceChart.Complete, tyControls.AdvanceChart.Builder,
-  tyControls.AdvanceChart.Coord;
+  tyControls.AdvanceChart.Coord,
+  tyControls.NumberText;
 
 const
   cFields: array[0..15] of TTySeriesField = (
@@ -408,7 +409,6 @@ var
   isInt: Boolean;
   i64: Int64;
   f: Double;
-  fs: TFormatSettings;
   lit: TJSONData;
 begin
   if AKeepString then Exit(TJSONString.Create(AText));
@@ -419,17 +419,14 @@ begin
   if t = 'null' then Exit(TJSONNull.Create);
   if IsJsonNumber(t, isInt) then
   begin
-    if isInt and TryStrToInt64(t, i64) then
+    if isInt and TyTextToInt64(t, i64) then
     begin
       if (i64 >= Low(Integer)) and (i64 <= High(Integer)) then
         Exit(TJSONIntegerNumber.Create(Integer(i64)))
       else
         Exit(TJSONInt64Number.Create(i64));
     end;
-    fs := FormatSettings;
-    fs.DecimalSeparator := '.';
-    fs.ThousandSeparator := #0;
-    if TryStrToFloat(t, f, fs) then Exit(TJSONFloatNumber.Create(f));
+    if TyTextToFloat(t, f, '.', #0) then Exit(TJSONFloatNumber.Create(f));
   end;
   if t[1] in ['[', '{'] then
     if TyOptParseLiteral(t, lit, err) then Exit(lit);
@@ -1009,7 +1006,7 @@ begin
     sfkText:
       v := TJSONString.Create(AText);
     sfkInteger:
-      if TryStrToInt(t, n) then v := TJSONIntegerNumber.Create(n)
+      if TyTextToInt(t, n) then v := TJSONIntegerNumber.Create(n)
       else AError := Format(rsTySerEdNotInteger, [t]);
     sfkBoolean:
       if t = 'true' then v := TJSONBoolean.Create(True)

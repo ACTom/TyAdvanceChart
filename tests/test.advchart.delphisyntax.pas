@@ -24,6 +24,7 @@ const
   ExpFinalizationWithoutInitialization = 0;
   ExpLoneHighByteEscapes = 0;
   ExpRtlMathCalls = 0;
+  ExpRtlNumberText = 0;
   // Load fails when it finds fewer units than this under source/ (114 when the census was written,
   // 115 since tyControls.AdvanceChart.NativeStr was added, 116 since tyControls.AdvanceChart.HashList,
   // 117 since tyControls.NumberText).
@@ -57,6 +58,7 @@ type
     procedure TestHighByteEscapesComeInRuns;
     procedure TestFloatPrecisionSwitches;
     procedure TestRtlMathFunctions;
+    procedure TestRtlNumberText;
   end;
 
 implementation
@@ -1261,6 +1263,55 @@ begin
   end;
 end;
 
+{ The name a 'function' or 'procedure' heading gives, AEnd being the position after that word in
+  ACode: the last part of a dotted name (TFoo.Bar), lower case; '' for a procedural type. }
+function HeadingName(const ACode: string; AEnd: Integer): string;
+var
+  i, j, n: Integer;
+begin
+  n := Length(ACode);
+  j := AEnd;
+  while (j <= n) and (ACode[j] in [' ', #9, #10, #13]) do
+    Inc(j);
+  i := j;
+  while (j <= n) and (IsIdentChar(ACode[j]) or (ACode[j] = '.')) do
+  begin
+    if ACode[j] = '.' then
+      i := j + 1;
+    Inc(j);
+  end;
+  Result := Lower(Copy(ACode, i, j - i));
+end;
+
+{ The routine the text at APos of AFile is in: the name of the last 'function' or 'procedure'
+  heading before APos in the code-only text (HeadingName); '' before the first. }
+function RoutineAt(AFile: TSourceFile; APos: Integer): string;
+var
+  c, name: string;
+  i, j: Integer;
+begin
+  Result := '';
+  c := AFile.Code;
+  i := 1;
+  while (i < APos) and (i <= Length(c)) do
+    if IsIdentChar(c[i]) then
+    begin
+      j := i;
+      while (j <= Length(c)) and IsIdentChar(c[j]) do
+        Inc(j);
+      name := Lower(Copy(c, i, j - i));
+      if (name = 'function') or (name = 'procedure') then
+      begin
+        name := HeadingName(c, j);
+        if name <> '' then
+          Result := name;
+      end;
+      i := j;
+    end
+    else
+      Inc(i);
+end;
+
 const
   { the run-time library's trigonometric, logarithmic and power functions, lower case }
   cRtlMathNames: array[0..20] of string = ('sin', 'cos', 'tan', 'arctan', 'arctan2', 'arccos',
@@ -1298,18 +1349,7 @@ begin
   n := Length(c);
   if (AWord = 'function') or (AWord = 'procedure') then
   begin
-    // the heading's name, the last part of a dotted one (TFoo.Bar); none for a procedural type
-    j := AEnd;
-    while (j <= n) and (c[j] in [' ', #9, #10, #13]) do
-      Inc(j);
-    i := j;
-    while (j <= n) and (IsIdentChar(c[j]) or (c[j] = '.')) do
-    begin
-      if c[j] = '.' then
-        i := j + 1;
-      Inc(j);
-    end;
-    name := Lower(Copy(c, i, j - i));
+    name := HeadingName(c, AEnd);
     if name <> '' then
       Routine := name;
     Exit;
@@ -1347,6 +1387,126 @@ begin
       'ArcTan2, TyJsAcos for ArcCos, TyJsAsin for ArcSin, TyJsPow for Power and IntPower, TyJsLog ' +
       'for Ln, TyJsLog10 for Log10; for any other, add its fdlibm transcription to JsMath first)',
       ExpRtlMathCalls);
+  finally
+    w.Free;
+  end;
+end;
+
+const
+  { the run-time library's conversions between numbers and text, lower case }
+  cRtlNumberTextNames: array[0..27] of string = ('strtofloat', 'strtofloatdef', 'trystrtofloat',
+    'texttofloat', 'floattostr', 'floattostrf', 'floattotext', 'floattotextfmt', 'floattodecimal',
+    'formatfloat', 'currtostr', 'strtocurr', 'val', 'strtoint', 'strtointdef', 'trystrtoint',
+    'strtoint64', 'strtoint64def', 'trystrtoint64', 'strtouint', 'trystrtouint', 'strtouint64',
+    'trystrtouint64', 'strtoqword', 'trystrtoqword', 'strtobool', 'strtobooldef', 'trystrtobool');
+  { where they may stay, as (file, routine), lower case, '*' for every routine of the file:
+    tyControls.NumberText, which is FPC's conversions themselves, and TyChartNumToStr, whose
+    FormatFloat nothing in source/ calls (only tests do; FPC's FormatFloat would be about 540
+    more lines to port) }
+  cRtlNumberTextAllowed: array[0..1, 0..1] of string = (
+    ('tycontrols.numbertext.pas', '*'),
+    ('tycontrols.advancechart.handlers.pas', 'tychartnumtostr'));
+
+{ True when the text at APos of AFile is in a place cRtlNumberTextAllowed names. }
+function NumberTextAllowed(AFile: TSourceFile; APos: Integer): Boolean;
+var
+  i: Integer;
+begin
+  Result := False;
+  for i := 0 to High(cRtlNumberTextAllowed) do
+    if Lower(AFile.Name) = cRtlNumberTextAllowed[i, 0] then
+      if (cRtlNumberTextAllowed[i, 1] = '*') or
+         (RoutineAt(AFile, APos) = cRtlNumberTextAllowed[i, 1]) then
+        Exit(True);
+end;
+
+{ True when the string literal ALiteral holds a format specifier of a floating-point type as
+  Format reads one: '%', an optional index, '-', width, '.' and precision (digits, '*', ':', '-'
+  and '.' in any order), then g, e, f, n or m in either case. '%%' is a percent sign. }
+function HasFloatFormatSpec(const ALiteral: string): Boolean;
+var
+  i, j, n: Integer;
+begin
+  Result := False;
+  n := Length(ALiteral);
+  i := 1;
+  while i <= n do
+    if ALiteral[i] <> '%' then
+      Inc(i)
+    else if (i < n) and (ALiteral[i + 1] = '%') then
+      Inc(i, 2)
+    else
+    begin
+      j := i + 1;
+      while (j <= n) and (ALiteral[j] in ['0'..'9', '*', ':', '-', '.']) do
+        Inc(j);
+      if (j <= n) and (ALiteral[j] in ['g', 'e', 'f', 'n', 'm', 'G', 'E', 'F', 'N', 'M']) then
+        Exit(True);
+      i := j;
+    end;
+end;
+
+type
+  { A call of one of cRtlNumberTextNames outside cRtlNumberTextAllowed: the name, then '(' after
+    any white space, qualified or not (a routine of the chart's own with one of these names
+    counts too, its heading included). }
+  TRtlNumberTextCounter = class(TWordWalker)
+    procedure OnWord(AFile: TSourceFile; const AWord: string; AStart, AEnd: Integer); override;
+  end;
+
+procedure TRtlNumberTextCounter.OnWord(AFile: TSourceFile; const AWord: string; AStart, AEnd: Integer);
+var
+  c: string;
+  j, k: Integer;
+begin
+  c := AFile.Code;
+  for k := 0 to High(cRtlNumberTextNames) do
+    if AWord = cRtlNumberTextNames[k] then
+    begin
+      j := AEnd;
+      while (j <= Length(c)) and (c[j] in [' ', #9, #10, #13]) do
+        Inc(j);
+      if (j <= Length(c)) and (c[j] = '(') and not NumberTextAllowed(AFile, AStart) then
+        Finds.Add(AFile, LineOf(AFile, AStart), AWord);
+      Exit;
+    end;
+end;
+
+{ The run-time library's conversions between numbers and text are not the same under FPC and
+  Delphi: in the digits they write, the texts they accept (FPC's Val takes '%101', '&17' and a
+  leading tab, wraps a 64-bit value into an Integer and refuses a text over 255 characters) and
+  the values they read. tyControls.NumberText is FPC 3.2.2's own code, ported so that both
+  compilers run it: under FPC it gives the run-time library's results bit for bit
+  (test.advchart.numbertext), and the same under Delphi. A float's format specifier in a string
+  ('%g', '%.2f', '%e', '%n', '%m') is that library's conversion inside Format, so the literals are
+  checked too: every string literal, whether a format string or not (the literals come first in
+  the places a failure lists). Str is not checked: source/ has eleven local functions of that
+  name, none of them a conversion. }
+procedure TAdvChartDelphiSyntaxTest.TestRtlNumberText;
+var
+  w: TRtlNumberTextCounter;
+  f: TSourceFile;
+  i, k: Integer;
+begin
+  Load;
+  w := TRtlNumberTextCounter.Create;
+  try
+    for i := 0 to Files.Count - 1 do
+    begin
+      f := FileAt(i);
+      for k := 0 to High(f.Segs) do
+        if (f.Segs[k].Kind = pskString) and
+           HasFloatFormatSpec(Copy(f.Text, f.Segs[k].Start, f.Segs[k].Len)) and
+           not NumberTextAllowed(f, f.Segs[k].Start) then
+          w.Finds.Add(f, f.Segs[k].Line, 'a float format specifier');
+    end;
+    w.Walk;
+    w.Finds.Check('conversions between numbers and text through the run-time library, as calls ' +
+      'or as a float''s format specifier in a string (use tyControls.NumberText, which gives FPC''s ' +
+      'results under both compilers: TyValFloat for Val of a Double, TyTextToFloat for ' +
+      'TryStrToFloat and StrToFloatDef, TyFloatToStr for FloatToStr and FloatToStrF(x, ffGeneral, ' +
+      '17, 0), TyFloatToStrG for Format''s %g, TyValInt and the Ty* namesakes of the integer ' +
+      'readers; or TyJs* where JavaScript''s semantics are wanted)', ExpRtlNumberText);
   finally
     w.Free;
   end;

@@ -3184,8 +3184,8 @@ begin
   i := Length(AKey);
   while (i > 0) and (AKey[i] in ['0'..'9']) do Dec(i);
   mt := Copy(AKey, 1, i);
-  if mt = 'S' then Result := SeriesZLevelOf(StrToIntDef(Copy(AKey, i + 1, MaxInt), 0))
-  else Result := ModelZLevel(mt, StrToIntDef(Copy(AKey, i + 1, MaxInt), 0));
+  if mt = 'S' then Result := SeriesZLevelOf(TyStrToIntDef(Copy(AKey, i + 1, MaxInt), 0))
+  else Result := ModelZLevel(mt, TyStrToIntDef(Copy(AKey, i + 1, MaxInt), 0));
 end;
 
 function TTyCustomAdvanceChart.TrailAlphaOf(ASeriesIndex: Integer): Double;

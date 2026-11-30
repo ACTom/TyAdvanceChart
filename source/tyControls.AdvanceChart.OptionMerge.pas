@@ -231,7 +231,8 @@ function TyJsonQuote(const AText: string): string;
 
 implementation
 
-uses tyControls.AdvanceChart.Scale, tyControls.AdvanceChart.StrConsts;
+uses tyControls.AdvanceChart.Scale, tyControls.AdvanceChart.StrConsts,
+  tyControls.NumberText;
 
 const
   cMainTypes: array[0..29] of string = ('series', 'grid', 'xAxis', 'yAxis',
@@ -410,7 +411,7 @@ begin
   begin
     t := AObj.Names[i];
     if not IsIndexKey(t) then Continue;
-    v := StrToUInt64(t);
+    v := TyStrToUInt64(t);
     j := n;
     while (j > 0) and (idx[j - 1] > v) do
     begin
@@ -710,8 +711,8 @@ begin
     for i := 0 to ASource.Count - 1 do
     begin
       k := TJSONObject(ASource).Names[i];
-      if IsIndexKey(k) and (StrToUInt64(k) < UInt64(MaxInt)) then
-        MergeArrayAt(TJSONArray(ATarget), StrToInt(k), ASource.Items[i]);
+      if IsIndexKey(k) and (TyStrToUInt64(k) < UInt64(MaxInt)) then
+        MergeArrayAt(TJSONArray(ATarget), TyStrToInt(k), ASource.Items[i]);
     end;
 end;
 

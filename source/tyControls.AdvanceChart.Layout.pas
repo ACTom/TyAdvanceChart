@@ -989,7 +989,8 @@ uses tyControls.AdvanceChart.AxisName, tyControls.AdvanceChart.JsMath,
   tyControls.AdvanceChart.AxisLabels, tyControls.AdvanceChart.Data,
   tyControls.AdvanceChart.RichStyle,
   { [R7-AK] String of a number (a joined edge) }
-  tyControls.AdvanceChart.Scale;
+  tyControls.AdvanceChart.Scale,
+  tyControls.NumberText;
 
 type
   TTyFixedContainer = class(TInterfacedObject, ITyBoxContainer)
@@ -1322,7 +1323,6 @@ function TyLeadingNumber(const AText: string; out AValue: Double): Boolean;
 var
   i, n: Integer;
   seenDigit, seenDot: Boolean;
-  fs: TFormatSettings;
 begin
   Result := False;
   AValue := 0;
@@ -1353,9 +1353,7 @@ begin
     The check says the rule where the rule belongs; it is not, today, the thing
     enforcing it. }
   if not seenDigit then Exit;
-  fs := FormatSettings;
-  fs.DecimalSeparator := '.';
-  Result := TryStrToFloat(Copy(AText, 1, i - 1), AValue, fs);
+  Result := TyTextToFloat(Copy(AText, 1, i - 1), AValue);
 end;
 
 function TyBoxStrOf(const AText: string; const ADefault: TTyBoxValue): TTyBoxValue;
@@ -2096,15 +2094,16 @@ begin
 end;
 
 function TyBoxSpecRaw(const ASpec: TTyBoxSpec): TTyRawBox;
-var fs: TFormatSettings;
 
   function Raw(const V: TTyBoxValue): TTyBoxRaw;
   begin
     Result := Default(TTyBoxRaw);
     case V.Kind of
       buPx: Result := TyBoxRawNum(V.Value);
-      { seventeen digits read back as the same double }
-      buPercent: Result := TyBoxRawStr(FloatToStrF(V.Value, ffGeneral, 17, 0, fs) + '%');
+      { 15 significant digits (FloatToStrF with a precision of 17, which this
+        was, gave no more under FPC): a percentage that needs 16 or 17 digits
+        is read back rounded to 15 }
+      buPercent: Result := TyBoxRawStr(TyFloatToStr(V.Value) + '%');
       buCentre: Result := TyBoxRawStr('center');
     else
       Result.Kind := brAbsent;
@@ -2112,9 +2111,6 @@ var fs: TFormatSettings;
   end;
 
 begin
-  fs := FormatSettings;
-  fs.DecimalSeparator := '.';
-  fs.ThousandSeparator := #0;
   Result.Left := Raw(ASpec.Left);
   Result.Right := Raw(ASpec.Right);
   Result.Top := Raw(ASpec.Top);

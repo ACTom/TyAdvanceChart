@@ -184,7 +184,8 @@ function TyOptQuoteString(const S: string; AQuote: Char): string;
 
 implementation
 
-uses tyControls.AdvanceChart.Scale, tyControls.AdvanceChart.NativeStr;
+uses tyControls.AdvanceChart.Scale, tyControls.AdvanceChart.NativeStr,
+  tyControls.NumberText;
 
 const
   cWidth = 80;
@@ -562,7 +563,7 @@ var
   function Hex4(APos: Integer): Integer;
   begin
     if APos + 3 > Length(S) then Exit(-1);
-    Result := StrToIntDef('$' + Copy(S, APos, 4), -1);
+    Result := TyStrToIntDef('$' + Copy(S, APos, 4), -1);
   end;
 
   procedure AddCode(ACode: Cardinal);

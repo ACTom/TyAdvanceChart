@@ -361,7 +361,8 @@ uses
     the LCL. }
   tyControls.AdvanceChart.StrConsts, {$IFDEF FPC}LazUTF8,{$ENDIF} Math, tyControls.FontUnits,
   tyControls.AdvanceChart.Scale, tyControls.AdvanceChart.Data,
-  tyControls.AdvanceChart.BackwardCompat, tyControls.AdvanceChart.NativeStr;
+  tyControls.AdvanceChart.BackwardCompat, tyControls.AdvanceChart.NativeStr,
+  tyControls.NumberText;
 
 function TyGetShallowRoot(ANode: TJSONData; ARoot: TJSONData;
   const AKey: string): TJSONData;
@@ -392,13 +393,9 @@ var
   s: string;
   v: Double;
   p: Integer;
-  fs: TFormatSettings;
 begin
   Result := ADefault;
   if AData = nil then Exit;
-  fs := FormatSettings;
-  fs.DecimalSeparator := '.';
-  fs.ThousandSeparator := #0;
   v := NaN;
   if AData.JSONType = jtNumber then v := AData.AsFloat
   else if AData.JSONType = jtString then
@@ -406,7 +403,7 @@ begin
     s := Trim(AData.AsString);
     p := Pos('px', s);
     if p > 0 then s := Trim(Copy(s, 1, p - 1));
-    if not TryStrToFloat(s, v, fs) then v := NaN;
+    if not TyTextToFloat(s, v, '.', #0) then v := NaN;
     { a period is the only separator a JSON number or a CSS size has }
     if (Pos(',', s) > 0) then v := NaN;
   end;
@@ -414,7 +411,7 @@ begin
 end;
 
 function TyCssFontRefused(AStyle, AWeight, ASize: TJSONData): Boolean;
-var s, u: string; v: Double; fs: TFormatSettings; p, k: Integer;
+var s, u: string; v: Double; p, k: Integer;
 
   { a CSS number: digits, at most one point, an exponent }
   function CssNumber(const AText: string): Boolean;
@@ -451,8 +448,6 @@ var s, u: string; v: Double; fs: TFormatSettings; p, k: Integer;
 
 begin
   Result := False;
-  fs := FormatSettings;
-  fs.DecimalSeparator := '.';
   if (AStyle <> nil) and (AStyle.JSONType = jtString) and (Trim(AStyle.AsString) <> '') then
   begin
     s := LowerCase(Trim(AStyle.AsString));
@@ -464,7 +459,7 @@ begin
     s := LowerCase(Trim(AWeight.AsString));
     if not ((s = 'normal') or (s = 'bold') or (s = 'bolder') or (s = 'lighter')) then
     begin
-      if not CssNumber(s) or not TryStrToFloat(s, v, fs) or not (v >= 1) or not (v <= 1000) then
+      if not CssNumber(s) or not TyTextToFloat(s, v) or not (v >= 1) or not (v <= 1000) then
         Exit(True);
     end;
   end;
@@ -800,7 +795,7 @@ begin
       s := s + AMsg[j];
       Inc(j);
     end;
-    ALine := StrToIntDef(s, 0);
+    ALine := TyStrToIntDef(s, 0);
   end;
   i := Pos('Pos ', AMsg);
   if i > 0 then
@@ -812,7 +807,7 @@ begin
       s := s + AMsg[j];
       Inc(j);
     end;
-    ACol := StrToIntDef(s, 0);
+    ACol := TyStrToIntDef(s, 0);
   end;
 end;
 
@@ -1256,14 +1251,14 @@ var
     begin
       SetString(s, start, p - start);
       { ParseNumber, as it is }
-      if TryStrToUInt64(s, qw) then
+      if TyTextToUInt64(s, qw) then
       begin
         if qw > UInt64(High(Int64)) then AValue := CreateJSON(qw)
         else if qw > MaxInt then AValue := CreateJSON(Int64(qw))
         else AValue := CreateJSON(Integer(qw));
         Exit(True);
       end;
-      if TryStrToInt64(s, i64) then
+      if TyTextToInt64(s, i64) then
       begin
         if (i64 > MaxInt) or (i64 < -MaxInt) then AValue := CreateJSON(i64)
         else AValue := CreateJSON(Integer(i64));
@@ -1291,9 +1286,7 @@ var
       Exit(True);
     end;
     if not isInt then SetString(s, start, p - start);
-    code := 0;
-    f := 0;
-    Val(s, f, code);
+    code := TyValFloat(s, f);
     if code <> 0 then Exit;
     AValue := CreateJSON(TyJsonTokenNumber(AText, start - base + 1, p - start, f));
     Result := True;
@@ -2838,7 +2831,7 @@ begin
   rb := Pos(']', AStep);
   if rb <= lb then Exit;
   AName := Copy(AStep, 1, lb - 1);
-  AIndex := StrToIntDef(Copy(AStep, lb + 1, rb - lb - 1), -1);
+  AIndex := TyStrToIntDef(Copy(AStep, lb + 1, rb - lb - 1), -1);
 end;
 
 function TTyChartOption.Find(const APath: string): TJSONData;

@@ -179,7 +179,8 @@ function TyPictorialSlot(const ARun: TTyPictorialRun; AIndex: Integer;
 
 implementation
 
-uses tyControls.AdvanceChart.Handlers, tyControls.AdvanceChart.JsMath;
+uses tyControls.AdvanceChart.Handlers, tyControls.AdvanceChart.JsMath,
+  tyControls.NumberText;
 
 function TyPictorialValueLineWidth(ABorderWidth, AScaleX, AScaleY,
   ARotationRad, AValueScale: Double): Double;
@@ -259,20 +260,13 @@ end;
 
 { A plain number out of a string, decimal point regardless of the locale. }
 function NumOf(const AText: string; out AValue: Double): Boolean;
-var fs: TFormatSettings;
 begin
-  fs := FormatSettings;
-  fs.DecimalSeparator := '.';
-  Result := TryStrToFloat(Trim(AText), AValue, fs);
+  Result := TyTextToFloat(Trim(AText), AValue);
 end;
 
 function NumToStr(AValue: Double): string;
-var fs: TFormatSettings;
 begin
-  fs := FormatSettings;
-  fs.DecimalSeparator := '.';
-  fs.ThousandSeparator := #0;
-  Result := FloatToStr(AValue, fs);
+  Result := TyFloatToStr(AValue);
 end;
 
 function NumIn(ANode: TJSONObject; const AKey: string; ADefault: Double): Double;

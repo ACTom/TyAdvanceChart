@@ -319,7 +319,8 @@ implementation
 uses tyControls.AdvanceChart.JsMath, tyControls.AdvanceChart.AxisLabels,
   tyControls.AdvanceChart.DataZoom,
   tyControls.AdvanceChart.AxisName, tyControls.AdvanceChart.Calendar, tyControls.AdvanceChart.Labels,
-  tyControls.AdvanceChart.RichStyle;
+  tyControls.AdvanceChart.RichStyle,
+  tyControls.NumberText;
 
 function MaskFP: TFPUExceptionMask;
 begin
@@ -629,7 +630,7 @@ begin
       begin
         Result := TyParallelDimPrefix + d.AsString;
         { `+dimName.replace('dim', '')` }
-        ANum := StrToIntDef(d.AsString, -1);
+        ANum := TyStrToIntDef(d.AsString, -1);
       end;
     jtNull: Result := TyParallelDimPrefix + 'null';
   else

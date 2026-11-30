@@ -167,7 +167,8 @@ procedure TyLargeLinesIndex(var AGeom: TTyLargeGeom);
 
 implementation
 
-uses tyControls.AdvanceChart.Lines;
+uses tyControls.AdvanceChart.Lines,
+  tyControls.NumberText;
 
 function TyLargeLinesUsed(const AGeom: TTyLargeGeom): Integer;
 begin
@@ -245,7 +246,7 @@ begin
       begin
         s := Trim(AData.AsString);
         if s = '' then Exit(0);
-        Val(s, v, code);
+        code := TyValFloat(s, v);
         if code = 0 then Result := v else Result := NaN;
       end;
   else

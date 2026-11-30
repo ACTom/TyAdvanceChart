@@ -140,10 +140,10 @@ function TyProgNowMs: Double;
 implementation
 
 {$IFDEF MSWINDOWS}
-uses Windows;
+uses Windows, tyControls.NumberText;
 {$ELSE}
 { BaseUnix has TTimeVal; fpgettimeofday is declared in Unix }
-uses BaseUnix, Unix;
+uses BaseUnix, Unix, tyControls.NumberText;
 {$ENDIF}
 
 function TyProgNowMs: Double;
@@ -200,7 +200,7 @@ begin
       begin
         s := Trim(AData.AsString);
         if s = '' then Exit(0);
-        Val(s, v, code);
+        code := TyValFloat(s, v);
         if code = 0 then Result := v else Result := NaN;
       end;
   else

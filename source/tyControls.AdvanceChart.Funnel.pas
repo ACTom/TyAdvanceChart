@@ -242,7 +242,8 @@ function TyFunnelOrder(AStore: TTyDataStore; ADim: Integer;
 
 implementation
 
-uses tyControls.AdvanceChart.Scale, tyControls.AdvanceChart.RichStyle;
+uses tyControls.AdvanceChart.Scale, tyControls.AdvanceChart.RichStyle,
+  tyControls.NumberText;
 
 function TyFunnelSpecDefault: TTyFunnelSpec;
 begin
@@ -278,7 +279,6 @@ function BoxValueOfData(d: TJSONData; const ADefault: TTyBoxValue): TTyBoxValue;
 var
   s: string;
   v: Double;
-  fs: TFormatSettings;
 begin
   Result := ADefault;
   if d = nil then Exit;
@@ -292,15 +292,13 @@ begin
   if (s = 'center') or (s = 'middle') then Exit(TyBoxPercent(50));
   if (s = 'left') or (s = 'top') then Exit(TyBoxPercent(0));
   if (s = 'right') or (s = 'bottom') then Exit(TyBoxPercent(100));
-  fs := FormatSettings;
-  fs.DecimalSeparator := '.';
   if s[Length(s)] = '%' then
   begin
-    if TryStrToFloat(Copy(s, 1, Length(s) - 1), v, fs) then
+    if TyTextToFloat(Copy(s, 1, Length(s) - 1), v) then
       Result := TyBoxPercent(v);
     Exit;
   end;
-  if TryStrToFloat(s, v, fs) then Result := TyBoxPx(v);
+  if TyTextToFloat(s, v) then Result := TyBoxPx(v);
 end;
 
 { A box value out of one option key, or ADefault. }

@@ -111,7 +111,8 @@ implementation
 
 uses
   tyControls.AdvanceChart.Color, tyControls.AdvanceChart.Scale, tyControls.FontUnits,
-  tyControls.AdvanceChart.NativeStr;
+  tyControls.AdvanceChart.NativeStr,
+  tyControls.NumberText;
 
 const
   { tyControls.Types' TyFontItalic: the italic flag above a font weight. Not
@@ -219,9 +220,9 @@ begin
       if name[1] = '#' then
       begin
         if (Length(name) > 2) and (name[2] in ['x', 'X']) then
-          ok := TryStrToUInt('$' + Copy(name, 3, MaxInt), code)
+          ok := TyTextToUInt('$' + Copy(name, 3, MaxInt), code)
         else if Length(name) > 1 then
-          ok := TryStrToUInt(Copy(name, 2, MaxInt), code);
+          ok := TyTextToUInt(Copy(name, 2, MaxInt), code);
         if ok and (Pos('-', name) > 0) then ok := False;
       end
       else
@@ -267,7 +268,7 @@ begin
   num := Copy(s, 1, i - 1);
   unitS := Trim(Copy(s, i, MaxInt));
   if num = '' then Exit;
-  if not TryStrToFloat(num, v, FormatSettings) then Exit;
+  if not TyTextToFloat(num, v) then Exit;
   if (unitS = 'px') or (unitS = '') then APx := v
   else if unitS = 'pt' then APx := v * 96 / 72
   else if (unitS = 'em') or (unitS = 'rem') then APx := v * AEmPx
@@ -785,7 +786,7 @@ begin
     begin
       if (low = 'bold') or (low = 'bolder') then AStyle.Weight := 700
       else if (low = 'normal') or (low = 'lighter') then AStyle.Weight := 400
-      else if TryStrToInt(low, k) and (k >= 1) and (k <= 1000) then AStyle.Weight := k;
+      else if TyTextToInt(low, k) and (k >= 1) and (k <= 1000) then AStyle.Weight := k;
     end
     else if prop = 'font-style' then
       AStyle.Italic := (low = 'italic') or (Pos('oblique', low) = 1)
@@ -808,7 +809,7 @@ begin
     else if prop = 'line-height' then
     begin
       if low = 'normal' then AStyle.LineHeight := 0
-      else if TryStrToFloat(low, px, FormatSettings) then
+      else if TyTextToFloat(low, px) then
         AStyle.LineHeight := px * AStyle.SizePx
       else if CssLength(val, AStyle.SizePx, AStyle.SizePx, px) then
         AStyle.LineHeight := px;
@@ -846,8 +847,8 @@ begin
       begin
         if (Length(words[0]) > 1) and (words[0][Length(words[0])] = '%') then
         begin
-          ABox.RadiusPct := TryStrToFloat(Copy(words[0], 1, Length(words[0]) - 1),
-            ABox.Radius, FormatSettings);
+          ABox.RadiusPct := TyTextToFloat(Copy(words[0], 1, Length(words[0]) - 1),
+            ABox.Radius);
           if not ABox.RadiusPct then ABox.Radius := 0;
         end
         else if CssLength(words[0], AStyle.SizePx, -1, px) then

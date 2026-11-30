@@ -437,6 +437,9 @@ function TyJsIsIndexKey(const AKey: string): Boolean;
 
 implementation
 
+uses
+  tyControls.NumberText;
+
 { ==================== state objects ==================== }
 
 function TyStNoObject: TTyStObject;
@@ -1094,17 +1097,14 @@ end;
 function ShadowNumOf(AData: TJSONData): Double;
 var
   v: Double;
-  fs: TFormatSettings;
 begin
   Result := NaN;
   if AData = nil then Exit;
-  fs := FormatSettings;
-  fs.DecimalSeparator := '.';
   case AData.JSONType of
     jtNumber: Result := AData.AsFloat;
     jtString:
       if Trim(AData.AsString) = '' then Result := 0
-      else if TryStrToFloat(Trim(AData.AsString), v, fs) then Result := v;
+      else if TyTextToFloat(Trim(AData.AsString), v) then Result := v;
     jtBoolean: if AData.AsBoolean then Result := 1 else Result := 0;
   end;
 end;
@@ -1417,11 +1417,11 @@ end;
 
 { [R2-I3] a state's dash, as getItemStyle / getLineStyle take it: the first
   node that writes the key (null falls through); a word, a number, an
-  array; 'solid' and a word nobody knows written all the same (solid) }
-var
-  { the dash lengths' text: '.' whatever the locale, every digit kept }
-  GStFmt: TFormatSettings;
-
+  array; 'solid' and a word nobody knows written all the same (solid). An
+  explicit one is kept as its lengths' text, '.' whatever the locale, with
+  FloatToStr's 15 significant digits (the FloatToStrF with a precision of 17
+  this was gave no more under FPC): a length that needs 16 or 17 digits comes
+  back from TyStDashOf rounded to 15 }
 procedure ReadDashKey(const ANodes: array of TJSONObject; const AState, ABlock,
   AName: string; var AObj: TTyStObject);
 var
@@ -1445,7 +1445,7 @@ begin
     jtNumber:
       begin
         AObj.Num[stkDash] := Ord(todExplicit);
-        AObj.GradJson[stkDash] := FloatToStrF(d.AsFloat, ffGeneral, 17, 0, GStFmt);
+        AObj.GradJson[stkDash] := TyFloatToStr(d.AsFloat);
       end;
     jtArray:
       if d.Count = 0 then AObj.Num[stkDash] := Ord(todSolid)
@@ -1457,7 +1457,7 @@ begin
         begin
           e := d.Items[k];
           if k > 0 then txt := txt + ',';
-          if e.JSONType = jtNumber then txt := txt + FloatToStrF(e.AsFloat, ffGeneral, 17, 0, GStFmt)
+          if e.JSONType = jtNumber then txt := txt + TyFloatToStr(e.AsFloat)
           else txt := txt + '0';
         end;
         AObj.GradJson[stkDash] := txt;
@@ -1485,7 +1485,7 @@ begin
     parts := AObj.GradJson[stkDash].Split([',']);
     SetLength(ex, Length(parts));
     for k := 0 to High(parts) do
-      ex[k] := StrToFloatDef(parts[k], 0, GStFmt);
+      if not TyTextToFloat(parts[k], ex[k], '.', #0) then ex[k] := 0;
   end;
   Result := TyDashPattern(TTyOptDash(Round(AObj.Num[stkDash])), ex, AWidthLogical);
 end;
@@ -1605,9 +1605,9 @@ var i: Integer; v: UInt64;
 begin
   Result := Length(AKeys);
   if not TyJsIsIndexKey(AKey) then Exit;
-  v := StrToUInt64(AKey);
+  v := TyStrToUInt64(AKey);
   for i := 0 to High(AKeys) do
-    if not TyJsIsIndexKey(AKeys[i]) or (StrToUInt64(AKeys[i]) > v) then Exit(i);
+    if not TyJsIsIndexKey(AKeys[i]) or (TyStrToUInt64(AKeys[i]) > v) then Exit(i);
 end;
 
 procedure MapSetBool(var AKeys: TTyStringArray; var AVals: TTyBoolArray;
@@ -1851,10 +1851,5 @@ begin
     end;
   end;
 end;
-
-initialization
-  GStFmt := FormatSettings;
-  GStFmt.DecimalSeparator := '.';
-  GStFmt.ThousandSeparator := #0;
 
 end.

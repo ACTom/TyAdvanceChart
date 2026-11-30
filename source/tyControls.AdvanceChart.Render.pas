@@ -222,7 +222,8 @@ implementation
 uses base64, Generics.Collections, tyControls.AdvanceChart.Large, tyControls.AdvanceChart.Lines,
   tyControls.AdvanceChart.Symbol, tyControls.AdvanceChart.Decal, tyControls.AdvanceChart.Images,
   tyControls.AdvanceChart.ZrPath, tyControls.AdvanceChart.GfxEl,
-  tyControls.AdvanceChart.RichText, tyControls.AdvanceChart.RichStyle, tyControls.AdvanceChart.JsMath;
+  tyControls.AdvanceChart.RichText, tyControls.AdvanceChart.RichStyle, tyControls.AdvanceChart.JsMath,
+  tyControls.NumberText;
 
 { [R6-D] a dash the canvas' setLineDash takes: every entry a finite number
   of nought or more }
@@ -1322,15 +1323,12 @@ function TyNormalizeLineDash(const AType: string; AWidth: Double;
 var
   s, item: string;
   v: Double;
-  fs: TFormatSettings;
   i, n: Integer;
 begin
   APattern := nil;
   Result := False;
   s := Trim(AType);
   if (s = '') or (s = 'solid') or not (AWidth > 0) then Exit;
-  fs := FormatSettings;
-  fs.DecimalSeparator := '.';
   if s = 'dashed' then
   begin
     SetLength(APattern, 2);
@@ -1353,13 +1351,13 @@ begin
       if i = 0 then i := Length(s) + 1;
       item := Trim(Copy(s, 1, i - 1));
       Delete(s, 1, i);
-      if not TryStrToFloat(item, v, fs) then Continue;
+      if not TyTextToFloat(item, v) then Continue;
       SetLength(APattern, n + 1);
       APattern[n] := v;
       Inc(n);
     end;
   end
-  else if TryStrToFloat(s, v, fs) then
+  else if TyTextToFloat(s, v) then
   begin
     SetLength(APattern, 1);
     APattern[0] := v;

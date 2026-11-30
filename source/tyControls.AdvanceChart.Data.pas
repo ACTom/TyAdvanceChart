@@ -675,7 +675,8 @@ implementation
 uses
   {$IFDEF MSWINDOWS}dynlibs,{$ENDIF}
   {$IFDEF UNIX}ctypes, unixtype,{$ENDIF}
-  tyControls.AdvanceChart.Scale, tyControls.AdvanceChart.NativeStr;
+  tyControls.AdvanceChart.Scale, tyControls.AdvanceChart.NativeStr,
+  tyControls.NumberText;
 
 const
   MsPerDay = 86400000.0;
@@ -905,7 +906,7 @@ begin
     if expDigits <> '' then
     begin
       if Length(expDigits) > 9 then expo := 1000000
-      else expo := StrToInt(expDigits);
+      else expo := TyStrToInt(expDigits);
       if expNeg then expo := -expo;
       i := e;
     end;
@@ -1466,7 +1467,7 @@ var
   function Num(const AText_: string): Int64;
   begin
     if AText_ = '' then Exit(0);
-    Result := StrToInt64(AText_);
+    Result := TyStrToInt64(AText_);
   end;
 
 begin
@@ -1532,7 +1533,7 @@ begin
           { `[+-]\d\d:?\d\d`, and only the sign and the hours are read:
             `hour -= +match[8].slice(0, 3)` }
           if not Digits(2, 2, fZ) then Exit;
-          zoneH := sign * StrToInt(fZ);
+          zoneH := sign * TyStrToInt(fZ);
           if (p <= Length(s)) and (s[p] = ':') then Inc(p);
           { the zone's minutes are matched and never read }
           if not Digits(2, 2, fZ) then Exit;

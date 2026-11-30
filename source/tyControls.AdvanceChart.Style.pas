@@ -256,6 +256,9 @@ function TyChartZ2Lift(const AStates: TTyChartStateList): Integer;
 
 implementation
 
+uses
+  tyControls.NumberText;
+
 { ==================== the state slots ==================== }
 
 function TyChartNoState: TTyChartElementState;
@@ -493,7 +496,6 @@ var
   comp: array[0..3] of Integer;
   part: string;
   alphaF: Double;
-  fs: TFormatSettings;
 
   function HexPair(APos: Integer; out AByte: Integer): Boolean;
   begin
@@ -561,7 +563,7 @@ begin
       end;
       part := Trim(part);
       if part = '' then Exit;
-      comp[i] := StrToIntDef(part, -1);
+      comp[i] := TyStrToIntDef(part, -1);
       if (comp[i] < 0) or (comp[i] > 255) then Exit;
     end;
     part := Trim(t);
@@ -569,9 +571,7 @@ begin
     begin
       { The alpha of rgba() is 0..1, not 0..255, and it is written with a '.'
         whatever the machine's locale says. }
-      fs := FormatSettings;
-      fs.DecimalSeparator := '.';
-      if not TryStrToFloat(part, alphaF, fs) then Exit;
+      if not TyTextToFloat(part, alphaF) then Exit;
       if alphaF < 0 then alphaF := 0;
       if alphaF > 1 then alphaF := 1;
       comp[0] := Round(alphaF * 255);

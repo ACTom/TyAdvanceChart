@@ -129,7 +129,8 @@ function TyReplaceFirst(const AText, AToken, AWith: string): string;
 
 implementation
 
-uses jsonparser, tyControls.AdvanceChart.Scale, tyControls.AdvanceChart.RichStyle;
+uses jsonparser, tyControls.AdvanceChart.Scale, tyControls.AdvanceChart.RichStyle,
+  tyControls.NumberText;
 
 { THE LABEL'S TEXT BLOCK, resolved over every label node the spec was read
   from -- ANode first, then its base's -- when any of them asks for one: a
@@ -248,7 +249,6 @@ function PercentOf(AData: TJSONData; ABase: Double; out AValue: Double): Boolean
 var
   s: string;
   v: Double;
-  fs: TFormatSettings;
 begin
   AValue := 0;
   Result := False;
@@ -261,15 +261,13 @@ begin
   if AData.JSONType <> jtString then Exit;
   s := Trim(AData.AsString);
   if s = '' then Exit;
-  fs := FormatSettings;
-  fs.DecimalSeparator := '.';
   if s[Length(s)] = '%' then
   begin
-    if not TryStrToFloat(Copy(s, 1, Length(s) - 1), v, fs) then Exit;
+    if not TyTextToFloat(Copy(s, 1, Length(s) - 1), v) then Exit;
     AValue := v / 100 * ABase;
     Exit(True);
   end;
-  if not TryStrToFloat(s, v, fs) then Exit;
+  if not TyTextToFloat(s, v) then Exit;
   AValue := v;
   Result := True;
 end;
@@ -362,13 +360,10 @@ var
   s: string;
   v: Double;
   fwv: Double;
-  fwfs: TFormatSettings;
 begin
   Result := ABase;
   series := ASeries;
   node := ANode;
-  fwfs := FormatSettings;
-  fwfs.DecimalSeparator := '.';
   { A STATE THAT SHOWS THE LABEL, read whether or not the series writes a
     `label` of its own: needsCreateText [Batch 88] }
   if series <> nil then
@@ -588,7 +583,7 @@ begin
     string's number not read] }
   s := LowerCase(Trim(StrIn(node, 'fontWeight')));
   fwv := NaN;
-  if (s <> '') and TryStrToFloat(s, fwv, fwfs) and (fwv >= 1) and (fwv <= 1000) then
+  if (s <> '') and TyTextToFloat(s, fwv) and (fwv >= 1) and (fwv <= 1000) then
     Result.FontWeight := (Result.FontWeight and not TyChartFontWeightMask) or TyRoundOpt(fwv, 400)
   { [R5-A] the weight only: the style flags above it are the font's style }
   else if (s = 'bold') or (s = 'bolder') then

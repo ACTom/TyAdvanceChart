@@ -428,7 +428,8 @@ function TyStyleDrawsWithStroke(const ASeriesType: string): Boolean;
 
 implementation
 
-uses tyControls.AdvanceChart.Scale, tyControls.AdvanceChart.Data, tyControls.AdvanceChart.JsMath;
+uses tyControls.AdvanceChart.Scale, tyControls.AdvanceChart.Data, tyControls.AdvanceChart.JsMath,
+  tyControls.NumberText;
 
 type
   TNamedColor = record
@@ -517,11 +518,6 @@ const
     (N: 'white'; C: $FFFFFFFF), (N: 'whitesmoke'; C: $FFF5F5F5),
     (N: 'yellow'; C: $FFFFFF00), (N: 'yellowgreen'; C: $FF9ACD32)
   );
-
-var
-  { A dot decimal separator whatever the locale is: an option is JSON, and a
-    JSON number is written with a dot wherever it was authored. }
-  Fmt: TFormatSettings;
 
 function ObjOf(AData: TJSONData): TJSONObject;
 begin
@@ -639,11 +635,11 @@ begin
   if AText = '' then Exit;
   if AText[Length(AText)] = '%' then
   begin
-    if not TryStrToFloat(Copy(AText, 1, Length(AText) - 1), v, Fmt) then Exit;
+    if not TyTextToFloat(Copy(AText, 1, Length(AText) - 1), v) then Exit;
     AOK := True;
     Exit(ClampByte(v / 100 * 255));
   end;
-  if not TryStrToFloat(AText, v, Fmt) then Exit;
+  if not TyTextToFloat(AText, v) then Exit;
   AOK := True;
   Result := ClampByte(Trunc(v));
 end;
@@ -658,11 +654,11 @@ begin
   if AText = '' then Exit;
   if AText[Length(AText)] = '%' then
   begin
-    if not TryStrToFloat(Copy(AText, 1, Length(AText) - 1), v, Fmt) then Exit;
+    if not TyTextToFloat(Copy(AText, 1, Length(AText) - 1), v) then Exit;
     AOK := True;
     Exit(ClampUnit(v / 100));
   end;
-  if not TryStrToFloat(AText, v, Fmt) then Exit;
+  if not TyTextToFloat(AText, v) then Exit;
   AOK := True;
   Result := ClampUnit(v);
 end;
@@ -750,12 +746,12 @@ begin
       HexNibble(s[i], ok);
       if not ok then Exit;
     end;
-    iv := StrToInt('$' + Copy(s, 2, 6));
+    iv := TyStrToInt('$' + Copy(s, 2, 6));
     AR := (iv shr 16) and $FF;
     AG := (iv shr 8) and $FF;
     AB := iv and $FF;
     if n = 9 then
-      AA := StrToInt('$' + Copy(s, 8, 2)) / 255
+      AA := TyStrToInt('$' + Copy(s, 8, 2)) / 255
     else
       AA := 1;
     Exit(True);
@@ -821,7 +817,7 @@ begin
       { The hue WRAPS rather than clamping, through a double modulo, and it is
         read with a bare float parse -- so a unit suffix is swallowed and
         `0.5turn` is half a degree, not half a turn. }
-      if not TryStrToFloat(Trim(parts[0]), h, Fmt) then Exit;
+      if not TyTextToFloat(Trim(parts[0]), h) then Exit;
       h := h - Trunc(h / 360) * 360;
       if h < 0 then h := h + 360;
       h := h / 360;
@@ -1754,10 +1750,5 @@ begin
   Result := (ASeriesType = 'lines') or (ASeriesType = 'parallel')
          or (ASeriesType = 'boxplot');
 end;
-
-
-initialization
-  Fmt := FormatSettings;
-  Fmt.DecimalSeparator := '.';
 
 end.

@@ -31,7 +31,8 @@ uses Classes, SysUtils, Math, fpcunit, testregistry, fpjson, jsonparser,
      tyControls.AdvanceChart.Types, tyControls.AdvanceChart.Paint,
      tyControls.AdvanceChart.Data, tyControls.AdvanceChart.Handlers,
      tyControls.AdvanceChart.Tooltip, tyControls.AdvanceChart.TipHtml,
-     tyControls.AdvanceChart.Color;
+     tyControls.AdvanceChart.Color, tyControls.AdvanceChart.Graph,
+     tyControls.AdvanceChart.GfxEl;
 
 type
   TThProbe = class(TTyAdvanceChart)
@@ -74,6 +75,7 @@ type
     procedure TestFloatRightIsTheValueColumn;
     procedure TestHeadingsAndParagraphsCarryTheirMargins;
     procedure TestMeasureStacksTheGapsAndTallerLines;
+    procedure TestNumbersIgnoreTheLocale;
   end;
 
   TAdvChartTipHtmlOracleTest = class(TTestCase)
@@ -532,6 +534,94 @@ begin
   AssertEquals('the text after it', 28.0, l[1].Runs[1].X, 1e-9);
   AssertEquals('the box: paddings, two rows, the extra', 2 + 2 * cInkLine * 2.0 + l[1].ExtraTopPx + 4, h, 1e-9);
   AssertEquals('the width: the widest line', 1 + Max(12.0 + 7, 28.0 + 14) + 3, w, 1e-9);
+end;
+
+{ [plan 5, decision 9] THE CHART'S NUMBERS DO NOT FOLLOW THE LOCALE. It converts numbers and text
+  through tyControls.NumberText, a dot the decimal separator and a comma the thousand one whatever
+  FormatSettings says. Before, this reader took its CSS numbers with the global FormatSettings --
+  with a decimal comma '20.5px' was no length, a line-height of 1.5 nothing and 50.5% no radius --
+  and a graph node's numeric symbol became its name through FloatToStr, '1,5' with a decimal
+  comma. With a German locale's separators (decimal ',', thousand '.') every answer here is the
+  one a '.' locale gives. The CSS font size (TyGfxParseFont) is one of the sites that forced the
+  decimal dot but left the locale's thousand separator; under these separators that one read the
+  same before too (FPC's TextToFloat skips its thousand-separator check when the two separators
+  are equal), and stays so. In FPC, FormatSettings is DefaultFormatSettings (absolute). }
+procedure TAdvChartTipHtmlTest.TestNumbersIgnoreTheLocale;
+const
+  cHtml = '<span style="display:inline-block;width:20.5px;height:10.5px;border-radius:50.5%;'
+    + 'background-color:#f00"></span><span style="font-size:13.5px;line-height:1.5">x</span>';
+var
+  saved: TFormatSettings;
+  lines: array[0..1] of TTyTooltipLineArray;
+  symbol, family: array[0..1] of string;
+  px: array[0..1] of Double;
+  weight: array[0..1] of Integer;
+  italic: Boolean;
+  k: Integer;
+
+  procedure ReadAll(AIndex: Integer);
+  var
+    st: TTyDataStore;
+    nodes: TTyGraphNodeArray;
+  begin
+    lines[AIndex] := Read(cHtml);
+    st := TTyDataStore.Create;
+    try
+      st.AddDimension('value', ddtFloat);
+      st.AppendRow([1.0]);
+      st.SetOverride(0, TyOverrideKey('symbol'), TyDataNum(1.5));
+      nodes := TyGraphNodesOf(st, nil);
+      symbol[AIndex] := nodes[0].SymbolName;
+    finally
+      st.Free;
+    end;
+    TyGfxParseFont('600 12.5px serif', px[AIndex], weight[AIndex], family[AIndex], italic);
+  end;
+
+begin
+  saved := DefaultFormatSettings;
+  try
+    DefaultFormatSettings.DecimalSeparator := '.';
+    DefaultFormatSettings.ThousandSeparator := ',';
+    ReadAll(0);
+    DefaultFormatSettings.DecimalSeparator := ',';
+    DefaultFormatSettings.ThousandSeparator := '.';
+    AssertEquals('FormatSettings follows DefaultFormatSettings', ',', FormatSettings.DecimalSeparator);
+    ReadAll(1);
+  finally
+    DefaultFormatSettings := saved;
+  end;
+  { what the '.' locale reads }
+  AssertEquals('one line', 1, Length(lines[0]));
+  AssertEquals('a box and a text', 2, Length(lines[0][0].Runs));
+  AssertTrue('the box', lines[0][0].Runs[0].Kind = ttrBox);
+  AssertEquals('width 20.5px', 20.5, lines[0][0].Runs[0].BoxWLogical, 0);
+  AssertEquals('height 10.5px', 10.5, lines[0][0].Runs[0].BoxHLogical, 0);
+  AssertEquals('radius 50.5% of the shorter side', Double(10.5) * Double(50.5) / 100,
+    lines[0][0].Runs[0].BoxRadiusLogical, 1e-12);
+  AssertEquals('font-size 13.5px', TyFontSizeFromPx(13.5), lines[0][0].Runs[1].FontSizeLogical);
+  AssertEquals('line-height 1.5 of 13.5px', 20.25, lines[0][0].Runs[1].LineHeightLogical, 0);
+  AssertEquals('the symbol''s name', '1.5', symbol[0]);
+  AssertEquals('the font size', 12.5, px[0], 0);
+  AssertEquals('the font weight', 600, weight[0]);
+  { and the German separators the same }
+  AssertEquals('lines', Length(lines[0]), Length(lines[1]));
+  AssertEquals('runs', Length(lines[0][0].Runs), Length(lines[1][0].Runs));
+  for k := 0 to High(lines[0][0].Runs) do
+  begin
+    AssertTrue('run kind', lines[0][0].Runs[k].Kind = lines[1][0].Runs[k].Kind);
+    AssertEquals('box width', lines[0][0].Runs[k].BoxWLogical, lines[1][0].Runs[k].BoxWLogical, 0);
+    AssertEquals('box height', lines[0][0].Runs[k].BoxHLogical, lines[1][0].Runs[k].BoxHLogical, 0);
+    AssertEquals('box radius', lines[0][0].Runs[k].BoxRadiusLogical,
+      lines[1][0].Runs[k].BoxRadiusLogical, 0);
+    AssertEquals('font size', lines[0][0].Runs[k].FontSizeLogical, lines[1][0].Runs[k].FontSizeLogical);
+    AssertEquals('line height', lines[0][0].Runs[k].LineHeightLogical,
+      lines[1][0].Runs[k].LineHeightLogical, 0);
+  end;
+  AssertEquals('the symbol''s name', symbol[0], symbol[1]);
+  AssertEquals('the font size', px[0], px[1], 0);
+  AssertEquals('the font weight', weight[0], weight[1]);
+  AssertEquals('the font family', family[0], family[1]);
 end;
 
 { ==================== the oracle ==================== }

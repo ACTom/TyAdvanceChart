@@ -281,7 +281,8 @@ implementation
 uses
   { Only for the editor vocabulary below; kept out of the interface uses so this
     unit's public face still names only the AdvanceChart layer. }
-  tyControls.AdvanceChart.StrConsts, Math, tyControls.AdvanceChart.Data;
+  tyControls.AdvanceChart.StrConsts, Math, tyControls.AdvanceChart.Data,
+  tyControls.NumberText;
 
 function TyOptStrAt(AIndex: Integer): string;
 begin
@@ -584,7 +585,7 @@ begin
   rb := Pos(']', ASeg);
   if rb <= lb then Exit;
   AName := Copy(ASeg, 1, lb - 1);
-  AIndex := StrToIntDef(Copy(ASeg, lb + 1, rb - lb - 1), -1);
+  AIndex := TyStrToIntDef(Copy(ASeg, lb + 1, rb - lb - 1), -1);
 end;
 
 function TyOptFindFor(AOption: TTyChartOption; const APath: string): TTyOptLookup;

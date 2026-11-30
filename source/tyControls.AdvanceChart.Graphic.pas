@@ -207,7 +207,8 @@ procedure TyGfxApplyKeyframes(AEl: TTyGfxEl; AOpt: TJSONData; AEnabled: Boolean;
 implementation
 
 uses
-  tyControls.AdvanceChart.Scale, tyControls.AdvanceChart.Layout;
+  tyControls.AdvanceChart.Scale, tyControls.AdvanceChart.Layout,
+  tyControls.NumberText;
 
 const
   cLocation: array[0..5] of string = ('left', 'right', 'top', 'bottom', 'width', 'height');
@@ -282,7 +283,7 @@ begin
 end;
 
 function JsNumOf(A: TJSONData): Double;
-var fs: TFormatSettings; s: string;
+var s: string;
 begin
   if A = nil then Exit(NaN);
   case A.JSONType of
@@ -291,11 +292,9 @@ begin
     jtNull: Result := 0;
     jtString:
       begin
-        fs := FormatSettings;
-        fs.DecimalSeparator := '.';
         s := Trim(A.AsString);
         if s = '' then Result := 0
-        else if not TryStrToFloat(s, Result, fs) then Result := NaN;
+        else if not TyTextToFloat(s, Result) then Result := NaN;
       end;
   else
     Result := NaN;

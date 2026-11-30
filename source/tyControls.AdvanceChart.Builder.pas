@@ -761,7 +761,8 @@ uses
   tyControls.AdvanceChart.JsMath, tyControls.AdvanceChart.Marker,
   tyControls.AdvanceChart.Labels, tyControls.AdvanceChart.RichText,
   tyControls.AdvanceChart.Convert, tyControls.AdvanceChart.AxisBreak,
-  tyControls.AdvanceChart.Jitter, tyControls.AdvanceChart.NativeStr;
+  tyControls.AdvanceChart.Jitter, tyControls.AdvanceChart.NativeStr,
+  tyControls.NumberText;
 
 const
   { GridModel's defaultOption. Percentages are of the FULL container extent, not
@@ -873,7 +874,6 @@ var
   d: TJSONData;
   s: string;
   v: Double;
-  fs: TFormatSettings;
 begin
   Result := ADefault;
   d := FindIn(ANode, AKey);
@@ -885,14 +885,10 @@ begin
   if (s = 'center') or (s = 'centre') or (s = 'middle') then Exit(TyBoxCentre);
   if s[Length(s)] = '%' then
   begin
-    fs := FormatSettings;
-    fs.DecimalSeparator := '.';
-    if TryStrToFloat(Copy(s, 1, Length(s) - 1), v, fs) then Exit(TyBoxPercent(v));
+    if TyTextToFloat(Copy(s, 1, Length(s) - 1), v) then Exit(TyBoxPercent(v));
     Exit;
   end;
-  fs := FormatSettings;
-  fs.DecimalSeparator := '.';
-  if TryStrToFloat(s, v, fs) then Result := TyBoxPx(v);
+  if TyTextToFloat(s, v) then Result := TyBoxPx(v);
 end;
 
 { UPSTREAM'S mergeLayoutParam, one direction of a box: the option's own

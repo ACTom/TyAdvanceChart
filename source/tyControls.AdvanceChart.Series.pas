@@ -488,7 +488,8 @@ uses
   { Only for the diagnostic resourcestrings; kept out of the interface uses so
     the dependency stays one-way and this unit's public face still names only
     the AdvanceChart layer. }
-  tyControls.AdvanceChart.StrConsts, tyControls.AdvanceChart.AxisBreak;
+  tyControls.AdvanceChart.StrConsts, tyControls.AdvanceChart.AxisBreak,
+  tyControls.NumberText;
 
 const
   StatDelim = '|&';
@@ -1557,7 +1558,6 @@ function GapAmount(AData: TJSONData; ASpan: Double): Double;
 var
   txt: string;
   pct: Double;
-  fs: TFormatSettings;
 begin
   Result := NaN;
   if AData = nil then Exit;
@@ -1565,9 +1565,7 @@ begin
   if AData.JSONType <> jtString then Exit;
   txt := Trim(AData.AsString);
   if (txt = '') or (txt[Length(txt)] <> '%') then Exit;
-  fs := FormatSettings;
-  fs.DecimalSeparator := '.';
-  if not TryStrToFloat(Copy(txt, 1, Length(txt) - 1), pct, fs) then Exit;
+  if not TyTextToFloat(Copy(txt, 1, Length(txt) - 1), pct) then Exit;
   Result := ASpan * pct / 100;
 end;
 
@@ -1638,7 +1636,7 @@ begin
     Inc(i);
   end;
   if not seenDigit then Exit;
-  Val(Copy(s, 1, n), Result, code);
+  code := TyValFloat(Copy(s, 1, n), Result);
   if code <> 0 then Result := NaN;
 end;
 
@@ -1663,7 +1661,7 @@ begin
         else if s = '-Infinity' then AValue := NegInfinity
         else
         begin
-          Val(s, AValue, code);
+          code := TyValFloat(s, AValue);
           if code <> 0 then AValue := NaN;
         end;
       end;
@@ -1691,7 +1689,7 @@ begin
         if s = '' then Result := 0
         else
         begin
-          Val(s, Result, code);
+          code := TyValFloat(s, Result);
           if code <> 0 then Result := NaN;
         end;
       end;

@@ -191,7 +191,8 @@ implementation
 uses
   tyControls.AdvanceChart.Data, tyControls.AdvanceChart.Scale, tyControls.AdvanceChart.Jitter,
   tyControls.AdvanceChart.StrConsts, tyControls.AdvanceChart.JsRegExp,
-  tyControls.AdvanceChart.NativeStr;
+  tyControls.AdvanceChart.NativeStr,
+  tyControls.NumberText;
 
 { ==================== JavaScript values ==================== }
 
@@ -926,7 +927,7 @@ begin
   if (Length(AKey) > 1) and (AKey[1] = '0') then Exit;
   for i := 1 to Length(AKey) do
     if not (AKey[i] in ['0'..'9']) then Exit;
-  AIndex := StrToInt(AKey);
+  AIndex := TyStrToInt(AKey);
   Result := True;
 end;
 

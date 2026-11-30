@@ -840,7 +840,8 @@ uses jsonparser, tyControls.AdvanceChart.Handlers, tyControls.AdvanceChart.RichS
   { [R7-AI] a padding written as a string }
   tyControls.AdvanceChart.RichText,
   { [R7-AK] a part in its own frame }
-  tyControls.AdvanceChart.Lines, tyControls.AdvanceChart.JsMath;
+  tyControls.AdvanceChart.Lines, tyControls.AdvanceChart.JsMath,
+  tyControls.NumberText;
 
 var
   { [R7-AK] TyLayoutLegend's traps masked for a padding side undefined }
@@ -2095,7 +2096,7 @@ begin
   begin
     t := AObj.Names[i];
     if not TyJsIsIndexKey(t) then Continue;
-    v := StrToUInt64(t);
+    v := TyStrToUInt64(t);
     SetLength(idx, n + 1);
     j := n;
     while (j > 0) and (idx[j - 1] > v) do

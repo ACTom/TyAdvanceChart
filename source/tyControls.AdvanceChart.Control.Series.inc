@@ -3391,8 +3391,8 @@ var
     { a property key: a whole number, or a string that is one }
     if AData.JSONType = jtNumber then v := AData.AsFloat
     else if (AData.JSONType = jtString) and (AData.AsString <> '')
-      and (IntToStr(StrToIntDef(AData.AsString, -1)) = AData.AsString) then
-      v := StrToInt(AData.AsString)
+      and (IntToStr(TyStrToIntDef(AData.AsString, -1)) = AData.AsString) then
+      v := TyStrToInt(AData.AsString)
     else Exit;
     if IsNan(v) or (Frac(v) <> 0) or (v < 0) or (v >= n) then Exit;
     hit[Trunc(v)] := True;
@@ -3405,8 +3405,8 @@ var
     Result := -1;
     if AData.JSONType = jtNumber then v := AData.AsFloat
     else if (AData.JSONType = jtString) and (AData.AsString <> '')
-      and (IntToStr(StrToIntDef(AData.AsString, -1)) = AData.AsString) then
-      v := StrToInt(AData.AsString)
+      and (IntToStr(TyStrToIntDef(AData.AsString, -1)) = AData.AsString) then
+      v := TyStrToInt(AData.AsString)
     else Exit;
     if IsNan(v) or (Frac(v) <> 0) or (v < 0) or (v >= n) then Exit;
     if FOption.ComponentAt('parallelAxis', Trunc(v)) is TJSONObject then

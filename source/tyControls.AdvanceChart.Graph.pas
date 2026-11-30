@@ -1232,7 +1232,8 @@ var
 implementation
 
 uses tyControls.AdvanceChart.Scale, tyControls.AdvanceChart.JsMath, tyControls.AdvanceChart.LabelGuide,
-  tyControls.AdvanceChart.ZrPath, tyControls.AdvanceChart.GfxEl;
+  tyControls.AdvanceChart.ZrPath, tyControls.AdvanceChart.GfxEl,
+  tyControls.NumberText;
 
 { ==================== the view ==================== }
 
@@ -2020,7 +2021,6 @@ end;
 function JsParseFloat(const S: string): Double;
 var
   i, n, start, digits: Integer;
-  fs: TFormatSettings;
   neg: Boolean;
   body: string;
 begin
@@ -2067,9 +2067,7 @@ begin
       body := Copy(S, start, n - start);
     end;
   end;
-  fs := FormatSettings;
-  fs.DecimalSeparator := '.';
-  if not TryStrToFloat(body, Result, fs) then Result := NaN;
+  if not TyTextToFloat(body, Result) then Result := NaN;
 end;
 
 { Upstream's parsePositionOption, on one raw option value. The four words are
@@ -2567,7 +2565,7 @@ begin
   v := AStore.GetOverrideByRaw(ARow, k);
   case v.Kind of
     dvkText: Result := v.Text;
-    dvkNumber: Result := FloatToStr(v.Num);
+    dvkNumber: Result := TyFloatToStr(v.Num);
     dvkBool: if v.Num <> 0 then Result := 'true' else Result := 'false';
   end;
 end;
@@ -2734,7 +2732,7 @@ begin
         one. Only the canonical spelling -- '01', '1.0' and ' 1' are property
         names that array does not have. }
       if (s <> '') and (Length(s) <= 9) and ((s = '0') or (s[1] in ['1'..'9']))
-        and TryStrToInt(s, j) and (IntToStr(j) = s)
+        and TyTextToInt(s, j) and (IntToStr(j) = s)
         and (j <= High(ACategories)) then
         Result[i].ModelCategory := j;
     end;
