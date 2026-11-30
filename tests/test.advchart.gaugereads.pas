@@ -35,7 +35,7 @@ uses Classes, SysUtils, Math, fpcunit, testregistry, fpjson, jsonparser,
      tyControls.AdvanceChart.Types, tyControls.AdvanceChart.Paint,
      tyControls.AdvanceChart.Gauge, tyControls.AdvanceChart.Color,
      tyControls.AdvanceChart.Shape,
-     tyControls.AdvanceChart;
+     tyControls.AdvanceChart, test.advchart.hosttraps;
 type
   TGrProbe = class(TTyAdvanceChart)
   public
@@ -464,13 +464,16 @@ begin
 end;
 
 { [R7-H] A NaN DIAL AND A LABEL WHOSE WIDTH IS A WORD are laid out with the
-  FPU's traps masked; once they are drawn the host's own division by zero
-  is reported as that, not as an invalid operation a sticky flag left }
+  FPU's traps masked; once they are drawn the host's mask is as it was and
+  no sticky flag is left, so the host's own division by zero is reported as
+  that, not as an invalid operation a sticky flag left }
 procedure TAdvChartGaugeReadsOracleTest.TestAHostDivisionByZeroIsStillOne;
 var
   a, b, c: Double;
   what: string;
+  traps: TAdvChartHostTraps;
 begin
+  traps := HostTrapsBefore;
   FChart.Option := '{"animation":false,"xAxis":{"type":"category","data":["a","b"]},'
     + '"yAxis":{"type":"value"},"series":[{"type":"bar","data":[3,4],'
     + '"label":{"show":true,"width":"50%","backgroundColor":"#eeeeee"}},'
@@ -478,6 +481,9 @@ begin
   AssertEquals('the option', '', FChart.OptionError);
   FBmp.Fill(BGRA(255, 255, 255, 255));
   FChart.Render(FBmp.Canvas, Rect(0, 0, 400, 300), 96);
+  AssertEquals('the host''s mask and flags after the render', '', HostTrapsChange(traps));
+  { the host's own division by zero, where it traps }
+  if exZeroDivide in traps.Mask then Exit;
   a := 1;
   b := 0;
   what := 'nothing';

@@ -63,9 +63,12 @@ the JSON ports use. Each unit's header says what it is and how it differs from F
   read: `%101` is 5, `&17` is 15, `2147483648` wraps to an Integer, a leading tab is accepted, and
   `AsFloat` and `AsBoolean` accept a trailing line feed and read `e5` as 0. The transcript's `jsonnum`
   section compares all of these. Where `Val` cannot read the text, `AsFloat` tries the locale's
-  separators, and setting `AsFloat` writes the locale's decimal separator, as FPC's do. One difference
-  is left: `AsBoolean` of a text read as a NaN (`Nan`) raises `EInvalidOp` under FPC, which does not
-  mask invalid operations, and is True under Delphi, which masks them (the number transcript pins it).
+  separators, and setting `AsFloat` writes the locale's decimal separator, as FPC's do. Two differences
+  are left, both where a text is read as a Boolean (`AsBoolean`, and setting a `TJSONBoolean`'s
+  `AsString`): a text read as a NaN (`Nan`) is the `StrToBool('NaN')` case under Numbers below; and the
+  port reads only FPC's default words, `True` and `False` in any case, and ignores an application's
+  `TrueBoolStrs` and `FalseBoolStrs`, which FPC's `StrToBool` reads (the port used to call Delphi's
+  `StrToBool`, which reads Delphi's arrays).
 - Two quirks of FPC's lists on the JSON array side are not copied: setting `TJSONArray.Items[i]` to the
   object already there frees it in FPC; `Move(i, i)` with `i` out of range raises in FPC.
 - Deliberate limits, where FPC has none, each raising the unit's own exception instead of overflowing the
@@ -86,6 +89,72 @@ the JSON ports use. Each unit's header says what it is and how it differs from F
   error messages are its own.
 - `TTyHashList` (`source/tyControls.AdvanceChart.HashList.pas`, FPC's `TFPHashList` under FPC) is keyed
   by `string` under Delphi, so its names are not cut at 255 bytes.
+
+### Numbers
+
+Under dcc64 the chart's arithmetic and its conversions between numbers and text give the numbers
+Lazarus's Win64 build gives, bit for bit, but for the items below. Each says how much differs, what it
+affects and what pins it.
+
+- dcc32 (Win32) is not a target. The x87 keeps intermediate results in 80 bits: six of the fourteen
+  classes of Single expressions in the number transcript differ from FPC, and so do all ten JsMath
+  functions (`TyJs*`) in their digests of 120,000 inputs each (one of the 30 sampled results shows it).
+  The chart compiles and runs there; its numbers may differ in the last bits. Pinned: the 17 `single`
+  and `jsmath` lines of `tests/expected/num.dcc32.txt`.
+- The square root of an expression FPC types as Single, stored in a Double: FPC takes it in single
+  precision, dcc64 in double, so the results differ (the transcript's `d:=Sqrt(a*a)`, 200,000 inputs).
+  No unit of `source/` or of the core copy takes such a square root (counted in FPC's assembler and in
+  the sources); new code must not either. Pinned: line 34 of `tests/expected/num.dcc64.txt`.
+- Floating-point exceptions. FPC starts a program with invalid operation, division by zero and
+  overflow unmasked; Delphi 13 masks all six. The chart leaves the process's mask to the application
+  and relies on no exception being raised: where JavaScript gives Inf or NaN, it masks all six around
+  the arithmetic and gives the mask back with the sticky flags cleared, and nothing in it catches a
+  floating-point exception class. An operation it does not wrap raises `EOverflow`, `EZeroDivide` or
+  `EInvalidOp` under FPC and gives Inf or NaN under Delphi, which goes on with it. With all six masked,
+  the whole Lazarus test suite passes as it does unmasked. Pinned: the test program's
+  `TY_FP_MASK_ALL=1` run, which masks them as Delphi does (`CONTRIBUTING.md` asks for both runs after
+  changing such code).
+- The core copy's own conversions stay Delphi's RTL, since the copy takes only neutral edits: ten
+  sites, the float reads in `tyControls.Css.Values` (one) and `tyControls.StyleModel` (two),
+  `StrToInt` and `StrToIntDef` in `tyControls.StyleModel` (five), and a `FloatToStr` and a `Format` in
+  `tyControls.Types`. Every built-in theme's tokens read the same under both compilers; a theme that
+  writes a number with more than 15 significant digits, or an integer in a shape only FPC reads
+  (`%101`, `&17`, a leading tab), may read differently under Delphi, and the message of a failed float
+  conversion differs (`core/README.md` lists it with the other exception texts). Pinned: the core
+  transcript, line 227 of `tests/expected/core.dcc32.txt` and `core.dcc64.txt` for the message.
+- `TyChartNumToStr` (`source/tyControls.AdvanceChart.Handlers.pas`) formats with the RTL's
+  `FormatFloat`, the one RTL conversion left in `source/` (FPC's `FormatFloat` would be about 540 more
+  lines to port). The chart no longer calls it; an application that does may get another last digit
+  under Delphi for some values (not measured). Nothing pins its digits; `TAdvChartDelphiSyntaxTest`
+  lets this one call through by name.
+- `StrToBool('NaN')`: NumberText's `TyTextToBool` compares the NaN it reads with 0, as FPC's
+  `TryStrToBool` does, which raises `EInvalidOp` under FPC, where invalid operations trap, and gives
+  True under Delphi (and under FPC in an application that masks them). It affects a text read as a
+  Boolean that reads as a NaN (`NaN`, `nan`, `-NaN`, ...), such as a JSON string's `AsBoolean`.
+  Pinned: line 1312 of `tests/expected/num.dcc32.txt` and `num.dcc64.txt`.
+- FPC's own errors, on both sides. NumberText copies FPC 3.2.2's conversions, which are not correctly
+  rounded (Grisu1 without a fallback), so Lazarus and Delphi now share their errors: measured before
+  the port, FPC's `Str` gets the 17th digit one off for 246 of 202,828 doubles (all of them still read
+  back), and its `Val` reads 18,794 of 200,089 texts one unit in the last place off, 18,724 of them
+  texts built to lie near a halfway point, 58 of 100,000 random ones and 4 of 30,000 short ones. A fix
+  has to change both sides together. Pinned: the `text` and `int` sections of the number transcript
+  (compared lines) and the Lazarus tests of NumberText against FPC's RTL.
+- FPC targets where `ValReal` is `Extended`. NumberText follows FPC's x86_64-win64 conversions, where
+  `ValReal` is Double. On x86_64 Linux and macOS (Intel), and on every 32-bit x86 target, FPC's RTL
+  reads and writes numbers through the 80-bit Extended, so on those targets the chart's own number
+  text now gives the Win64 results, the same on every Lazarus platform, and in rare edge cases not
+  what that target's RTL gives. A 32-bit FPC also refuses a decimal above `High(Integer)` (unsigned:
+  `High(Cardinal)`) read into a 32-bit integer, where the port wraps the value around, as a 64-bit FPC
+  does. Measured once with FPC 3.2.2 for i386-win32 on the corpus and the doubles of
+  `tests/test.advchart.numbertext.pas`: the port gives the x86_64 results there too (but for the out
+  variable of `TyTextToBool` on a text read as a NaN: the x87 reports the `EInvalidOp` only after True
+  is stored), and the i386 RTL differs in `Str` for 251 of 202,892 doubles (248 one off in the 17th
+  digit, two signalling NaNs it will not load), in `Val` and `TryStrToFloat` for 4,292 of 50,165 texts
+  (2,303 beyond the Double's range, for which the i386 `Val` raises `EOverflow` and `TryStrToFloat`
+  returns False where a 64-bit FPC gives an infinity; 1,989 one unit in the last place off, nearly all
+  of them texts of more than 17 digits), in `FloatToStr` only for those two NaNs, and in the readers of
+  32-bit integers for the decimals beyond their range (2,607 texts for `StrToInt`); the readers of
+  64-bit integers agree. x86_64 Linux was not measured. Nothing pins this.
 
 ## tests/
 
@@ -149,8 +218,8 @@ writes only the two pinned files.
 
 ## Still missing
 
-`python -B scripts/delphi-probe.py --all` compiles every unit under `source/` except the six above (110
+`python -B scripts/delphi-probe.py --all` compiles every unit under `source/` except the six above (111
 units) and every unit of the core copy except `tyControls.Controller` (19 units), with both compilers
-(129 on each). It needs no placeholder folder: the two placeholders in `tests/compile-only/` are on
+(130 on each). It needs no placeholder folder: the two placeholders in `tests/compile-only/` are on
 dcc's paths. `Graphics` and `tyControls.Painter` have no Delphi implementation yet, and neither has
 `tyControls.Controller`, which needs the painter and the control classes.

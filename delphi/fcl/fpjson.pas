@@ -54,9 +54,12 @@
     TryStrToFloat, Str, FloatToStr and StrToBool are tyfclnum's TyFclTextToFloat,
     TyFclLocaleTextToFloat, TyFclFloatToText, TyFclFloatToStr and TyFclStrToBool, built on the same
     unit, with the locale's separators where FPC's take them. So the results are FPC's, but for the
-    few cases that unit's header names; the one a JSON value meets is AsBoolean of a text read as a
-    NaN ('Nan'), which raises EInvalidOp in FPC, where invalid operations are not masked (FPC's
-    default), and is True here, with the exception masked (Delphi's default);
+    few cases that unit's header names; two of them a JSON value meets, both where a text is read as
+    a Boolean (AsBoolean, and setting a TJSONBoolean's AsString): a text read as a NaN ('Nan') raises
+    EInvalidOp in FPC, where invalid operations are not masked (FPC's default), and is True here,
+    with the exception masked (Delphi's default); and only FPC's default words are read, 'True' and
+    'False' in any case: an application's TrueBoolStrs and FalseBoolStrs, which FPC's StrToBool reads,
+    are ignored (the port used to call Delphi's StrToBool, which reads Delphi's arrays);
   - two quirks of FPC's lists are not copied: setting a TJSONArray's Items[i] to the object
     already there frees that object in FPC (the port keeps it), and Move(i, i) with i out of range
     raises in FPC (the port does nothing);

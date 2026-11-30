@@ -16,7 +16,7 @@ interface
 uses Classes, SysUtils, Math, fpcunit, testregistry, fpjson, jsonparser,
      tyControls.AdvanceChart.Types, tyControls.AdvanceChart.Paint,
      tyControls.AdvanceChart.Color, tyControls.AdvanceChart.RichText,
-     tyControls.AdvanceChart.RichStyle, test.advchart.gridbounds;
+     tyControls.AdvanceChart.RichStyle, test.advchart.gridbounds, test.advchart.hosttraps;
 type
   TAdvChartRichTextEngineOracleTest = class(TTestCase)
   private
@@ -609,8 +609,8 @@ end;
 
 { [R7-H] A WIDTH THAT IS A WORD is laid out with the FPU's traps masked; its
   wrap compares against NaN, which raises the invalid-operation flag, and
-  the engine clears the flags on the way out: the host's own division by
-  zero is still reported as one }
+  the engine gives the mask back and clears the flags on the way out: the
+  host's own division by zero is still reported as one }
 procedure TAdvChartRichTextEngineOracleTest.TestTheHostsTrapsAreLeftAlone;
 var
   st: TTyRtStyle;
@@ -618,7 +618,9 @@ var
   res: TTyRtResult;
   a, b, c: Double;
   what: string;
+  traps: TAdvChartHostTraps;
 begin
+  traps := HostTrapsBefore;
   st := TyRtStyleDefault;
   j := TJSONString.Create('50%');
   try
@@ -629,7 +631,10 @@ begin
   st.Overflow := rtoBreak;
   res := TyRtLayout('never wrapped at all', st, nil, False, Default(TTyRtDefault),
     0, 0, FMeasurer);
+  AssertEquals('the host''s mask and flags after the layout', '', HostTrapsChange(traps));
   AssertEquals('one line', 1, Length(res.Pieces));
+  { the host's own division by zero, where it traps }
+  if exZeroDivide in traps.Mask then Exit;
   a := 1;
   b := 0;
   try

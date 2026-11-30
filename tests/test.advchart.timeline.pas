@@ -29,7 +29,8 @@ uses Classes, SysUtils, Math, fpcunit, testregistry, fpjson, jsonparser,
      tyControls.AdvanceChart.Paint, tyControls.AdvanceChart.Color,
      tyControls.AdvanceChart.Export,
      tyControls.AdvanceChart,
-     test.advchart.gridbounds, test.advchart.categoryminmax, test.advchart.mergevis;
+     test.advchart.gridbounds, test.advchart.categoryminmax, test.advchart.mergevis,
+     test.advchart.hosttraps;
 type
   TTlProbe = class(TTyAdvanceChart)
   protected
@@ -1176,7 +1177,9 @@ end;
   are NaN, every tick and label sits at NaN (upstream draws them there; the
   oracle's time-strings case has the places). The render, a hover, a click
   and a drag on the line raise nothing, the NaN elements stay out of the
-  paint list, and the host's own traps are on again afterwards. }
+  paint list, and the host's own traps are as they were afterwards: the
+  mask the same, no sticky flag left, a division by zero that traps still
+  EZeroDivide. }
 procedure TAdvChartTimelineTest.TestATimeAxisOverStringsDrawsNothingAtNaN;
 var
   v: TTyTimelineView;
@@ -1184,7 +1187,9 @@ var
   meas: ITyTextMeasurer;
   a, b: Double;
   raised: string;
+  traps: TAdvChartHostTraps;
 begin
+  traps := HostTrapsBefore;
   Show('{"baseOption": {"timeline": {"data": ["a", "b", "c", "d"]}, '
     + '"xAxis": {"type": "category", "data": ["x", "y"]}, "yAxis": {}, '
     + '"series": [{"type": "bar", "data": [1, 2]}]}, '
@@ -1212,7 +1217,10 @@ begin
   RenderNow;
   FChart.DispatchAction('{"type": "timelineChange", "currentIndex": 2}');
   RenderNow;
+  AssertEquals('the host''s mask and flags after the timeline', '', HostTrapsChange(traps));
   AssertEquals('the action still moves the index', 2, v.CurrentIndex, 0);
+  { the host's own division by zero, where it traps }
+  if exZeroDivide in traps.Mask then Exit;
   a := 1;
   b := 0;
   raised := '';

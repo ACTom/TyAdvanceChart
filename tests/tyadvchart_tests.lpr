@@ -7,7 +7,7 @@ program tyadvchart_tests;
 {$mode objfpc}{$H+}
 
 uses
-  Interfaces, consoletestrunner, Graphics, Forms, tyControls.Painter, tyControls.Controller,
+  Interfaces, consoletestrunner, Graphics, Forms, SysUtils, Math, tyControls.Painter, tyControls.Controller,
   tyControls.Calendar,
   test.devicescale.support, test.danglingrefs, test.designregistry, test.dpi.support,
   test.advchart.types, test.advchart.scale, test.advchart.scale.break, test.advchart.scale.ordinal,
@@ -22,7 +22,7 @@ uses
   test.advchart.pictorial, test.advchart.graph, test.advchart.graphforce,
   test.advchart.graphlegend, test.advchart.graphcartesian, test.advchart.valueaxis,
   test.advchart.labeltext, test.advchart.seriestext, test.advchart.bargeometry,
-  test.advchart.gridbounds, test.advchart.axisnames, test.advchart.jsmath, test.advchart.nativestr, test.advchart.hashlist, test.advchart.numbertext, test.advchart.corecopy,
+  test.advchart.gridbounds, test.advchart.axisnames, test.advchart.jsmath, test.advchart.nativestr, test.advchart.hashlist, test.advchart.numbertext, test.advchart.corecopy, test.advchart.hosttraps,
   test.advchart.labelthinning, test.advchart.containshape, test.advchart.coordaffine,
   test.advchart.categoryminmax, test.advchart.graphroam, test.advchart.graphfocus,
   test.advchart.insidelabel, test.advchart.scalealign, test.advchart.rawvalue,
@@ -162,6 +162,22 @@ begin
   ScreenInfo.PixelsPerInchX := 96;
   ScreenInfo.PixelsPerInchY := 96;
   Screen.UpdateScreen;
+  // On request only, the FLOATING-POINT EXCEPTION MASK. FPC starts a program with invalid operation,
+  // division by zero and overflow unmasked; Delphi 13 starts one with all six masked. TY_FP_MASK_ALL=1
+  // masks all six as Delphi does -- and on x86_64 sets MXCSR to Delphi's $1F80, which also clears the
+  // sticky flags -- before the test runner exists, so that the whole suite runs as the chart runs in a
+  // Delphi program, or in a Lazarus application that masks them itself: nothing in the chart, and
+  // nothing in a test, may depend on a trap being raised. Unset, nothing changes. The line on standard
+  // error says which way a run went.
+  if GetEnvironmentVariable('TY_FP_MASK_ALL') = '1' then
+  begin
+    SetExceptionMask([exInvalidOp, exDenormalized, exZeroDivide, exOverflow, exUnderflow,
+      exPrecision]);
+    {$IFDEF CPUX64}
+    SetMXCSR($1F80);
+    {$ENDIF}
+    WriteLn(StdErr, 'TY_FP_MASK_ALL=1: every floating-point exception masked, as Delphi masks them');
+  end;
   Application := TTyTestRunner.Create(nil);
   Application.Initialize;
   Application.Title := 'TyAdvanceChart Test Runner';

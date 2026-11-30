@@ -24,7 +24,7 @@ uses Classes, SysUtils, Math, fpcunit, testregistry, fpjson, jsonparser,
      tyControls.AdvanceChart.Layout, tyControls.AdvanceChart.Builder,
      tyControls.AdvanceChart.Coord, tyControls.AdvanceChart.LabelLayout,
      tyControls.AdvanceChart,
-     test.advchart.gridbounds, test.advchart.categoryminmax;
+     test.advchart.gridbounds, test.advchart.categoryminmax, test.advchart.hosttraps;
 type
   TAsProbe = class(TTyAdvanceChart)
   protected
@@ -214,8 +214,9 @@ begin
   AssertEquals('axes left to the grid at NaN', 4, FLeft);
 end;
 
-{ A LAYOUT AT NaN MASKS THE TRAPS AND HANDS THEM BACK CLEAN: the host's
-  division by zero is still EZeroDivide (the sticky SSE flags cleared) }
+{ A LAYOUT AT NaN MASKS THE TRAPS AND HANDS THEM BACK CLEAN: the host's mask
+  as it was and no sticky SSE flag left, so that where division by zero
+  traps, the host's division by zero is still EZeroDivide }
 function DivideByZero: string;
 var zero, r: Double;
 begin
@@ -234,6 +235,7 @@ var
   items: TTyLabelLayoutItemArray;
   i: Integer;
   cases: TJSONArray;
+  traps: TAdvChartHostTraps;
 begin
   SetLength(items, 2);
   for i := 0 to 1 do
@@ -250,40 +252,52 @@ begin
     items[i].Move := tlmShiftX;
   end;
   items[1].RawLocal.X := NaN;
+  traps := HostTrapsBefore;
   TyLayoutLabels(items, 0, 0, 600, 400);
+  AssertEquals('the host''s mask and flags after the label layout', '',
+    HostTrapsChange(traps));
   AssertTrue('the label at NaN is hidden behind the one at its height', items[1].Ignore);
   AssertFalse('the first is kept', items[0].Ignore);
-  AssertEquals('the host''s division by zero after the label layout', 'EZeroDivide',
-    DivideByZero);
+  if not (exZeroDivide in traps.Mask) then
+    AssertEquals('the host''s division by zero after the label layout', 'EZeroDivide',
+      DivideByZero);
   { and after an axis whose labels' boxes are at NaN (the ends, the names) }
   cases := TJSONObject(FRoot).Arrays['cases'];
+  traps := HostTrapsBefore;
   for i := 0 to cases.Count - 1 do
     if cases.Objects[i].Strings['name'] = 'y-word-none' then
       RunCase(cases.Objects[i]);
+  AssertEquals('the host''s mask and flags after the axes', '', HostTrapsChange(traps));
   AssertEquals('the case ran clean', 0, FBad);
-  AssertEquals('the host''s division by zero after the axes', 'EZeroDivide',
-    DivideByZero);
+  if not (exZeroDivide in traps.Mask) then
+    AssertEquals('the host''s division by zero after the axes', 'EZeroDivide',
+      DivideByZero);
 end;
 
 { TyMaskJs / TyUnmaskJs, which every axis path at NaN goes through: a NaN
   compared under the mask leaves the SSE invalid flag set, and the unmask
-  clears it -- else the host's next division by zero reads EInvalidOp }
+  clears it and gives the host's mask back -- else the host's next division
+  by zero reads EInvalidOp }
 procedure TAdvChartAxisStringSizeOracleTest.TestTheAxisMaskHandsTheTrapsBackClean;
 var
   mask: TFPUExceptionMask;
   a, b: Double;
   lt: Boolean;
+  traps: TAdvChartHostTraps;
 begin
   a := NaN;
   b := 1;
+  traps := HostTrapsBefore;
   mask := TyMaskJs;
   try
     lt := a < b;
   finally
     TyUnmaskJs(mask);
   end;
+  AssertEquals('the host''s mask and flags after the unmask', '', HostTrapsChange(traps));
   AssertFalse('NaN < 1 as JS has it', lt);
-  AssertEquals('the host''s division by zero', 'EZeroDivide', DivideByZero);
+  if not (exZeroDivide in traps.Mask) then
+    AssertEquals('the host''s division by zero', 'EZeroDivide', DivideByZero);
 end;
 
 initialization

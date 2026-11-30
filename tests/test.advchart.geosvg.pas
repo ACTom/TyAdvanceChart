@@ -26,7 +26,7 @@ uses Classes, SysUtils, Math, fpcunit, testregistry, fpjson, jsonparser,
      tyControls.AdvanceChart.Style, tyControls.AdvanceChart.States, tyControls.AdvanceChart.Color,
      tyControls.AdvanceChart.Custom, tyControls.AdvanceChart.Convert, tyControls.AdvanceChart.Lines,
      tyControls.AdvanceChart.ZrPath, tyControls.AdvanceChart.GeoSvg, tyControls.AdvanceChart.Tooltip, tyControls.AdvanceChart.Scale, tyControls.AdvanceChart.Data,
-     tyControls.AdvanceChart.Geo, tyControls.AdvanceChart;
+     tyControls.AdvanceChart.Geo, tyControls.AdvanceChart, test.advchart.hosttraps;
 type
   { zrender's server-side width table for every text the chart measures }
   TGsvMeasurer = class(TInterfacedObject, ITyTextMeasurer)
@@ -1366,7 +1366,7 @@ begin
   AssertFalse(TyGeoMapIsSvg('m1'));
 end;
 
-{ a division by nought in the host, traps on: EZeroDivide, not an
+{ a division by nought in the host, where it traps: EZeroDivide, not an
   EInvalidOp a sticky flag of the masked stretch left behind (MXCSR) }
 function HostTrapClass: string;
 var a, b: Double;
@@ -1385,15 +1385,18 @@ end;
   finds no root, so the region between it and its closing line is outside
   -- the browser's own fill would say inside }
 procedure TAdvChartGeoSvgTest.TestZrenderContainQuirks;
-var p: TTyZrPath; hit: TTyZrHit;
+var p: TTyZrPath; hit: TTyZrHit; traps: TAdvChartHostTraps;
 begin
   p := nil;
   TyZrMoveTo(p, 40, 230);
   TyZrCubic(p, 60, 200, 100, 200, 120, 230);
   TyZrClose(p);
+  traps := HostTrapsBefore;
   AssertFalse('the degenerate cubic: no winding', TyZrContain(p, 80, 225));
   { its roots are not-a-numbers under the masked traps: none left set }
-  AssertEquals('the host''s traps after the contain', 'EZeroDivide', HostTrapClass);
+  AssertEquals('the host''s mask and flags after the contain', '', HostTrapsChange(traps));
+  if not (exZeroDivide in traps.Mask) then
+    AssertEquals('the host''s traps after the contain', 'EZeroDivide', HostTrapClass);
   hit := Default(TTyZrHit);
   hit.Active := True;
   hit.Path := p;
@@ -1404,8 +1407,11 @@ begin
   hit.Box.W := 1000;
   hit.Box.H := 1000;
   hit.Fill := True;
+  traps := HostTrapsBefore;
   AssertFalse(TyZrHitContains(hit, 80, 225));
-  AssertEquals('the host''s traps after the hit', 'EZeroDivide', HostTrapClass);
+  AssertEquals('the host''s mask and flags after the hit', '', HostTrapsChange(traps));
+  if not (exZeroDivide in traps.Mask) then
+    AssertEquals('the host''s traps after the hit', 'EZeroDivide', HostTrapClass);
   p := nil;
   TyZrMoveTo(p, 40, 230);
   TyZrCubic(p, 60, 200, 100, 199, 120, 230);

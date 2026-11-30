@@ -25,7 +25,7 @@ uses Classes, SysUtils, Math, fpcunit, testregistry, fpjson, jsonparser,
      tyControls.AdvanceChart.Types, tyControls.AdvanceChart.Option,
      tyControls.AdvanceChart.Data, tyControls.AdvanceChart.Builder,
      tyControls.AdvanceChart.Paint, tyControls.AdvanceChart.Graph,
-     tyControls.AdvanceChart, test.advancechart;
+     tyControls.AdvanceChart, test.advancechart, test.advchart.hosttraps;
 type
   TAdvChartGraphOracleTest = class(TTestCase)
   published
@@ -765,12 +765,14 @@ var
   state: TTyGraphForceState;
   solved: TTyGraphSolved;
   z, r: Double;
+  traps: TAdvChartHostTraps;
 begin
   { A PASS THAT OVERFLOWS AND MAKES NOT-A-NUMBERS ON PURPOSE, with the traps
     off, and then the host's own division by zero. The masked arithmetic sets
     the sticky SSE flags; left standing, the invalid-operation one makes the
     host's next trap -- anywhere, later, in code that has nothing to do with a
     chart -- come out as an invalid operation instead of what it is. }
+  traps := HostTrapsBefore;
   SpecOf(',"layout":"force","force":{"friction":1e308,"gravity":1e308},'
     + '"data":[{"name":"a"},{"name":"b"}],"links":[{"source":0,"target":1}]');
   st := GraphStoreOf(FOpt);
@@ -781,10 +783,11 @@ begin
   finally
     st.Free;
   end;
-  {$IFDEF CPUX86_64}
-  AssertEquals('no invalid-operation flag left standing', 0,
-    Integer(GetMXCSR and 1));
-  {$ENDIF}
+  { no invalid-operation flag left standing, nor another that renames a trap,
+    and the mask as it was }
+  AssertEquals('the host''s mask and flags after the pass', '', HostTrapsChange(traps));
+  { the host's own division by zero, where it traps }
+  if exZeroDivide in traps.Mask then Exit;
   z := 0;
   try
     r := 1 / z;

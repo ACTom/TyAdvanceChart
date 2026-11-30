@@ -38,7 +38,7 @@ uses Classes, SysUtils, Math, fpcunit, testregistry, fpjson, jsonparser,
      tyControls.AdvanceChart.Types, tyControls.AdvanceChart.Paint, tyControls.AdvanceChart.Shape,
      tyControls.AdvanceChart.Coord, tyControls.AdvanceChart.Scale, tyControls.AdvanceChart.Data,
      tyControls.AdvanceChart.Sampling, tyControls.AdvanceChart.Measure, tyControls.AdvanceChart,
-     test.advchart.gridbounds, test.advchart.categoryminmax;
+     test.advchart.gridbounds, test.advchart.categoryminmax, test.advchart.hosttraps;
 type
   TSmpProbe = class(TTyAdvanceChart)
   protected
@@ -878,7 +878,8 @@ begin
 end;
 
 { THE MASK IS GIVEN BACK CLEAN: Infinity and NaN went through masked
-  arithmetic, and the host's own division by zero still says so }
+  arithmetic, the host's mask is as it was with no sticky flag left, and the
+  host's own division by zero still says so }
 procedure TAdvChartSamplingOracleTest.TestTheMaskedArithmeticLeavesTheHostTrapsAlone;
 var
   v: TTyIntegerArray;
@@ -887,6 +888,7 @@ var
   r: TTySampleResult;
   a, b: Double;
   raised: string;
+  traps: TAdvChartHostTraps;
 begin
   SetLength(v, 30);
   SetLength(col, 30);
@@ -897,10 +899,14 @@ begin
     else if k mod 4 = 1 then col[k] := NaN
     else col[k] := k;
   end;
+  traps := HostTrapsBefore;
   r := TySampleView(tsmLttb, v, col, 1 / 3);
   AssertTrue('sampled', Length(r.Indices) > 2);
   r := TySampleView(tsmMax, v, col, 1 / 3);
+  AssertEquals('the host''s mask and flags after the sampling', '', HostTrapsChange(traps));
   AssertTrue('an infinite max is NaN', IsNan(r.Column[r.Indices[0]]));
+  { the host's own division by zero, where it traps }
+  if exZeroDivide in traps.Mask then Exit;
   a := 1;
   b := 0;
   raised := '';

@@ -23,7 +23,7 @@ uses Classes, SysUtils, Math, Controls, Graphics, Forms, fpcunit, testregistry,
      tyControls.AdvanceChart.Shape, tyControls.AdvanceChart.Gauge,
      tyControls.AdvanceChart.Paint, tyControls.AdvanceChart.Series,
      tyControls.AdvanceChart.Measure,
-     tyControls.AdvanceChart, test.advancechart;
+     tyControls.AdvanceChart, test.advancechart, test.advchart.hosttraps;
 type
   TAdvChartGaugeRuleTest = class(TTestCase)
   private
@@ -174,16 +174,22 @@ begin
 end;
 
 { [R7-H] A NaN DIAL is built with the FPU's traps masked, and its NaN
-  comparisons raise the invalid-operation flag; on the way out the flags are
-  cleared, so the host's own division by zero is still reported as one }
+  comparisons raise the invalid-operation flag; on the way out the mask is
+  given back and the flags are cleared, so the host's own division by zero
+  is still reported as one }
 procedure TAdvChartGaugeRuleTest.TestANaNDialLeavesTheHostsTrapsAlone;
 var
   spec: TTyGaugeSpec;
   a, b, c: Double;
   what: string;
+  traps: TAdvChartHostTraps;
 begin
+  traps := HostTrapsBefore;
   spec := SpecOf('{"series":[{"type":"gauge","startAngle":null,"data":[40]}]}');
   BuildAxis(spec);
+  AssertEquals('the host''s mask and flags after the dial', '', HostTrapsChange(traps));
+  { the host's own division by zero, where it traps }
+  if exZeroDivide in traps.Mask then Exit;
   a := 1;
   b := 0;
   try
