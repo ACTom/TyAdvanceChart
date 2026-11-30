@@ -1504,8 +1504,8 @@ begin
     w.Finds.Check('conversions between numbers and text through the run-time library, as calls ' +
       'or as a float''s format specifier in a string (use tyControls.NumberText, which gives FPC''s ' +
       'results under both compilers: TyValFloat for Val of a Double, TyTextToFloat for ' +
-      'TryStrToFloat and StrToFloatDef, TyFloatToStr for FloatToStr and FloatToStrF(x, ffGeneral, ' +
-      '17, 0), TyFloatToStrG for Format''s %g, TyValInt and the Ty* namesakes of the integer ' +
+      'TryStrToFloat and StrToFloatDef, TyFloatToStr for FloatToStr, TyFloatToStrG for ' +
+      'FloatToStrF(x, ffGeneral, p, d) and Format''s %g, TyValInt and the Ty* namesakes of the integer ' +
       'readers; or TyJs* where JavaScript''s semantics are wanted)', ExpRtlNumberText);
   finally
     w.Free;

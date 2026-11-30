@@ -35,7 +35,8 @@ unit tyControls.NumberText;
   - rtl/objpas/sysutils/sysstr.inc: TextToFloat (1299-1351) as TryStrToFloat (1371-1374) calls it,
     Trim (624-636) and StrPas (syspch.inc 33-36): TyTextToFloat; FloatToStrFIntl's ffGeneral branch
     (1402-1532, 1696-1697) as FloatToStrF(Value: Double, ...) (1840-1846) and FloatToStr(Value:
-    Double, ...) (1729-1735) call it: TyFloatToStrG and TyFloatToStr.
+    Double, ...) (1729-1735) call it, with its precision clamp maxdigits (1390-1395) as the target has
+    it (see THE PRECISION CLAMP below): TyFloatToStrG and TyFloatToStr.
   - rtl/inc/sstrings.inc: InitVal (1086-1141), fpc_Val_SInt_ShortStr (1144-1201) and
     fpc_Val_UInt_Shortstr (1211-1246) as a 64-bit CPU compiles them, where ValSInt is Int64 and ValUInt
     UInt64 (rtl/inc/systemh.inc 333-334). There Val into an Int64 is fpc_Val_SInt_ShortStr with DestSize
@@ -70,6 +71,23 @@ unit tyControls.NumberText;
   within 1,000, binary ones within 3,500). The Double's format profile is two constants. The sysutils
   routines take the separators as parameters instead of a TFormatSettings. Range and overflow checks
   are off for all of it and booleans are evaluated short-circuit, as flt_conv.inc's $Q-,R-,B- has it.
+
+  THE PRECISION CLAMP FOLLOWS THE TARGET. FloatToStrFIntl clamps an ffGeneral precision of -1, or of
+  more than maxdigits, to maxdigits, and sysstr.inc sets maxdigits by FPC_HAS_TYPE_EXTENDED: 17 where
+  Extended is the x87's 80-bit type, 15 where Extended is Double. Here it is the constant expression
+  SizeOf(Extended) > SizeOf(Double), not a conditional: under FPC 3.2.2 that is FPC_HAS_TYPE_EXTENDED
+  exactly (Extended is the 80-bit type on i386 and on x86_64 but Win64, and Double everywhere else),
+  and Delphi's System unit takes the same test for an 80-bit Extended (it defines EXTENDEDHAS10BYTES
+  when SizeOf(Extended) >= 10). So TyFloatToStrG(x, 17, 0), and TyFloatToStrG(x, -1, 3), which is
+  Format's %g, give 15 significant digits on FPC for x86_64 Windows, AArch64, ARM and the other targets
+  where Extended is Double, and on Delphi for Win64, macOS on ARM, iOS and Android (SizeOf(Extended) is
+  8); they give 17 on FPC for i386 (any system) and for x86_64 Linux, macOS and the BSDs, and on Delphi
+  for Win32 (10), Linux64 and macOS on Intel (16, holding the 80-bit value): as many digits as FPC's
+  FloatToStrF and %g give on that target, or on the FPC target of the same platform (the Delphi sizes
+  were read from Delphi 13's compiler for each of its targets). The digits are the port's Str of a
+  Double either way; where Extended is the 80-bit type, the target's own RTL works through it and its
+  digits now and then differ from these (delphi/README.md has the numbers). FloatToStr asks for 15
+  digits and gives 15 everywhere.
 
   The integer half, ported on 2026-11-30: ValSInt and ValUInt are Int64 and UInt64 under every compiler,
   as on FPC's 64-bit CPUs (a 32-bit FPC reads a decimal into an Integer only up to High(Integer), where
@@ -175,7 +193,9 @@ function TyValFloat(const AText: string; out AValue: Double): Integer;
 function TyTextToFloat(const AText: string; out AValue: Double;
   ADecimalSep: Char = '.'; AThousandSep: Char = ','): Boolean;
 { FPC's FloatToStrF(AValue, ffGeneral, APrecision, ADigits) with ADecimalSep for the decimal separator.
-  The precision is FPC's: -1 or over 15 is 15, and Str gives no fewer than 2 digits (so 0, 1 and most
+  The precision is FPC's: -1, or one over the target's clamp, is the clamp, which is 15 where Extended
+  is Double (Win64) and 17 where it is the x87's 80-bit type (Win32, x86_64 Linux and macOS on Intel:
+  THE PRECISION CLAMP in the unit's header); and Str gives no fewer than 2 digits (so 0, 1 and most
   negative ones give 2). Str's 17 digits are rounded half up to it; fixed notation, without trailing
   zeros, when the exponent is -5 or more and below the number of digits; else d.dddE-dd, without a
   '+' or leading zeros in the exponent. ADigits plays no part in ffGeneral. FPC's routine also lets
@@ -1821,12 +1841,14 @@ begin
   Result := e = 0;
 end;
 
-{ ---- sysstr.inc lines 1390-1395 (maxdigits: 15, FPC_HAS_TYPE_EXTENDED is not defined on
-  x86_64-win64), 1402-1532 (FloatToStrFIntl, the ffGeneral branch for fvDouble) and 1696-1697 (its
-  last statement, with RemoveLeadingNegativeSign at 1408-1429) ---- }
+{ ---- sysstr.inc lines 1390-1395 (maxdigits: 17 where FPC_HAS_TYPE_EXTENDED is defined, else 15),
+  1402-1532 (FloatToStrFIntl, the ffGeneral branch for fvDouble) and 1696-1697 (its last statement,
+  with RemoveLeadingNegativeSign at 1408-1429) ---- }
 
 const
-  maxdigits = 15;
+  { 17 where Extended is wider than Double, which under FPC is where FPC_HAS_TYPE_EXTENDED is defined,
+    else 15: THE PRECISION CLAMP in the unit's header }
+  maxdigits = 15 + 2 * Ord(SizeOf(Extended) > SizeOf(Double));
 
 function float_to_str_general(const Value: Double; Precision: Integer; DS: Char): string;
 var

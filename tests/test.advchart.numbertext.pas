@@ -24,7 +24,8 @@ type
     procedure TestFloatToStrIsFpcFloatToStr;
     procedure TestFloatToStrGIsFpcFloatToStrF;
     procedure TestFormatGIsFloatToStrG;
-    procedure TestFloatToStrF17IsFloatToStr;
+    procedure TestFloatToStrF17SitesKeepTheirText;
+    procedure TestPrecisionClampFollowsExtended;
     procedure TestValIntsAreFpcVal;
     procedure TestTextToIntsAreFpcTryStrTo;
     procedure TestStrToIntsRaiseAsFpc;
@@ -604,8 +605,9 @@ end;
 { Format('%g', [x]) is TyFloatToStrG(x, -1, 3). FPC 3.2.2's rtl/objpas/sysutils/sysformt.inc:
   ReadFormat starts every specifier with Prec := -1 (line 183) and ReadPrec changes it only after a
   '.' (lines 156-166); the 'G' branch calls FloatToStrF(Args[doarg].VExtended^, ffGeneral, Prec, 3,
-  FormatSettings) (lines 304-308). So P = -1, which FloatToStrFIntl clamps to 15 (sysstr.inc line
-  1442), and D = 3, which ffGeneral does not use. With a precision, '%.6g' is TyFloatToStrG(x, 6, 3). }
+  FormatSettings) (lines 304-308). So P = -1, which FloatToStrFIntl clamps to maxdigits (sysstr.inc
+  line 1442; 15 where Extended is Double, as on Win64), and D = 3, which ffGeneral does not use. With a
+  precision, '%.6g' is TyFloatToStrG(x, 6, 3). }
 procedure TAdvChartNumberTextTest.TestFormatGIsFloatToStrG;
 var
   diffs: TDiffs;
@@ -636,10 +638,12 @@ begin
   end;
 end;
 
-{ FloatToStrF(x, ffGeneral, 17, 0) is TyFloatToStr(x): FPC clamps the precision to 15, so it is
-  FloatToStr. Task 6 turns the chart's four FloatToStrF(..., 17, 0) into TyFloatToStr, and this is why
-  their output does not change. }
-procedure TAdvChartNumberTextTest.TestFloatToStrF17IsFloatToStr;
+{ The chart's four sites that called FloatToStrF(x, ffGeneral, 17, 0) (the dash lengths in States, a
+  box's percentage in Layout, the tooltip's key) call TyFloatToStrG(x, 17, 0): on the target the tests
+  run on, it gives FloatToStrF's text for every double, so the sites write what they wrote with the
+  run-time library (15 significant digits where Extended is Double, as on Win64). The fifth, the data
+  zoom's Format('%g'), is TestFormatGIsFloatToStrG's. }
+procedure TAdvChartNumberTextTest.TestFloatToStrF17SitesKeepTheirText;
 var
   diffs: TDiffs;
   i: Integer;
@@ -653,15 +657,43 @@ begin
     for i := 0 to GDoubleCount - 1 do
     begin
       s := FloatToStrF(GDoubles[i], ffGeneral, 17, 0, fs);
-      t := TyFloatToStr(GDoubles[i]);
+      t := TyFloatToStrG(GDoubles[i], 17, 0);
       Inc(diffs.Compared);
       if t <> s then
-        diffs.Add(HexOf(GDoubles[i]) + ': FloatToStrF 17 [' + s + '], TyFloatToStr [' + t + ']');
+        diffs.Add(HexOf(GDoubles[i]) + ': FloatToStrF 17 [' + s + '], TyFloatToStrG 17 [' + t + ']');
     end;
-    diffs.Check(Self, 'FloatToStrF(ffGeneral, 17, 0) against TyFloatToStr');
+    diffs.Check(Self, 'TyFloatToStrG(x, 17, 0) against FloatToStrF(x, ffGeneral, 17, 0)');
   finally
     diffs.Free;
   end;
+end;
+
+{ The clamp itself, on any target: FPC's FloatToStrFIntl clamps a precision of -1 or above maxdigits to
+  maxdigits, 17 where Extended is wider than Double (FPC_HAS_TYPE_EXTENDED: i386, x86_64 but Win64) and
+  15 where Extended is Double (Win64), and TyFloatToStrG follows the target it runs on. 1/3 shows the
+  digit count: 0.333333333333333 has 15, 0.33333333333333331 17. FloatToStr asks for 15 everywhere. }
+procedure TAdvChartNumberTextTest.TestPrecisionClampFollowsExtended;
+var
+  third: Double;
+  clamped, sixteen: string;
+begin
+  third := DoubleOf(UInt64($3FD5555555555555));
+  if SizeOf(Extended) > SizeOf(Double) then
+  begin
+    clamped := '0.33333333333333331';
+    sixteen := '0.3333333333333333';
+  end
+  else
+  begin
+    clamped := '0.333333333333333';
+    sixteen := clamped;
+  end;
+  AssertEquals('precision 17', clamped, TyFloatToStrG(third, 17, 0));
+  AssertEquals('precision -1 (Format''s %g)', clamped, TyFloatToStrG(third, -1, 3));
+  AssertEquals('precision 100', clamped, TyFloatToStrG(third, 100, 0));
+  AssertEquals('precision 16', sixteen, TyFloatToStrG(third, 16, 0));
+  AssertEquals('precision 15', '0.333333333333333', TyFloatToStrG(third, 15, 0));
+  AssertEquals('FloatToStr', '0.333333333333333', TyFloatToStr(third));
 end;
 
 { ---- the integer half ---- }

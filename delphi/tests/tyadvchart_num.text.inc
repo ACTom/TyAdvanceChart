@@ -22,7 +22,10 @@
   'text <routine> <class> <k> <input> = <result>': an input text as its corpus line in brackets, a
   double as its bits, a result text in brackets. Compared, not informational: the port is integer arithmetic but for
   k_comp's x * log10(2), which is exact in the x87's precision too, so FPC, dcc32 and dcc64 give the same
-  lines (the plan's research, Q14, found the rough port bit-identical on all three). }
+  lines (the plan's research, Q14, found the rough port bit-identical on all three). But for 'g17' and
+  'g%', which are informational: TyFloatToStrG clamps their precision as FPC does on the target, to 15
+  where Extended is Double (FPC for Win64, dcc64) and to 17 where it is the x87's 80-bit type (dcc32,
+  as FPC for i386), so dcc32 prints them with 17 digits and they are pinned for it. }
 
 const
   cTextCorpus = '..' + PathDelim + '..' + PathDelim + 'tests' + PathDelim + 'fixtures' + PathDelim +
@@ -34,6 +37,9 @@ const
   cTextWriters = 8;
   cTextWriterNames: array[0..cTextWriters - 1] of string = (
     'str', 'fts.', 'fts,', 'g1', 'g6', 'g15', 'g17', 'g%');
+  { the first writer whose precision TyFloatToStrG clamps (g17; g% after it), so that the lines differ
+    between targets }
+  cTextFirstClamped = 6;
   cTextClasses = 8;
   cTextClassNames: array[0..cTextClasses - 1] of string = (
     'bits', 'subnormal', 'integer', 'short', 'digits17', 'pow2', 'pow10', 'edge');
@@ -366,6 +372,8 @@ begin
             IntToStr(i - GTextClassStart[c] + 1) + ' ' + TextHex(GTextDoubles[i]) + ' = [' + outcome + ']';
       end;
       NextCase;
+      // g17 and g%: the precision clamp follows the target (the header)
+      GInfo := r >= cTextFirstClamped;
       Line('text ' + cTextWriterNames[r] + ' ' + cTextClassNames[c] + ' ' +
         IntToStr(GTextClassStart[c + 1] - GTextClassStart[c]) + ' ' + NumHex(digest));
       for i := 1 to 3 do

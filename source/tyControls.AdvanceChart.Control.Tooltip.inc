@@ -467,12 +467,14 @@ function TTyCustomAdvanceChart.TipStateKey: string;
 var
   i, k: Integer;
 
-  { 15 significant digits, '.' whatever the locale (FloatToStrF with a
-    precision of 17, which this was, gave no more under FPC): two values that
-    differ only past them make one key }
+  { FloatToStrF(x, ffGeneral, 17, 0)'s text, '.' whatever the locale. FPC
+    clamps the 17 to 15 where Extended is Double, so on Win64 the text keeps
+    15 significant digits and does not read back exactly: two values that
+    differ only past them make one key. Where Extended is the 80-bit type
+    (Win32, x86_64 Linux, macOS on Intel) it keeps 17 }
   function H(A: Double): string;
   begin
-    Result := TyFloatToStr(A);
+    Result := TyFloatToStrG(A, 17, 0);
   end;
 
 begin

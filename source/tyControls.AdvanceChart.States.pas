@@ -1418,10 +1418,12 @@ end;
 { [R2-I3] a state's dash, as getItemStyle / getLineStyle take it: the first
   node that writes the key (null falls through); a word, a number, an
   array; 'solid' and a word nobody knows written all the same (solid). An
-  explicit one is kept as its lengths' text, '.' whatever the locale, with
-  FloatToStr's 15 significant digits (the FloatToStrF with a precision of 17
-  this was gave no more under FPC): a length that needs 16 or 17 digits comes
-  back from TyStDashOf rounded to 15 }
+  explicit one is kept as its lengths' text, '.' whatever the locale, as
+  FloatToStrF(x, ffGeneral, 17, 0) writes it. FPC clamps the 17 to 15 where
+  Extended is Double, so on Win64 the text keeps 15 significant digits and
+  does not read back exactly: a length that needs 16 or 17 digits comes back
+  from TyStDashOf rounded to 15. Where Extended is the 80-bit type (Win32,
+  x86_64 Linux, macOS on Intel) it keeps 17 }
 procedure ReadDashKey(const ANodes: array of TJSONObject; const AState, ABlock,
   AName: string; var AObj: TTyStObject);
 var
@@ -1445,7 +1447,7 @@ begin
     jtNumber:
       begin
         AObj.Num[stkDash] := Ord(todExplicit);
-        AObj.GradJson[stkDash] := TyFloatToStr(d.AsFloat);
+        AObj.GradJson[stkDash] := TyFloatToStrG(d.AsFloat, 17, 0);
       end;
     jtArray:
       if d.Count = 0 then AObj.Num[stkDash] := Ord(todSolid)
@@ -1457,7 +1459,7 @@ begin
         begin
           e := d.Items[k];
           if k > 0 then txt := txt + ',';
-          if e.JSONType = jtNumber then txt := txt + TyFloatToStr(e.AsFloat)
+          if e.JSONType = jtNumber then txt := txt + TyFloatToStrG(e.AsFloat, 17, 0)
           else txt := txt + '0';
         end;
         AObj.GradJson[stkDash] := txt;

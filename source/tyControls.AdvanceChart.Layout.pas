@@ -2100,10 +2100,12 @@ function TyBoxSpecRaw(const ASpec: TTyBoxSpec): TTyRawBox;
     Result := Default(TTyBoxRaw);
     case V.Kind of
       buPx: Result := TyBoxRawNum(V.Value);
-      { 15 significant digits (FloatToStrF with a precision of 17, which this
-        was, gave no more under FPC): a percentage that needs 16 or 17 digits
-        is read back rounded to 15 }
-      buPercent: Result := TyBoxRawStr(TyFloatToStr(V.Value) + '%');
+      { FloatToStrF(x, ffGeneral, 17, 0)'s text. FPC clamps the 17 to 15
+        where Extended is Double, so on Win64 the percentage keeps 15
+        significant digits and does not read back exactly: one that needs 16
+        or 17 digits is read back rounded to 15. Where Extended is the 80-bit
+        type (Win32, x86_64 Linux, macOS on Intel) it keeps 17 }
+      buPercent: Result := TyBoxRawStr(TyFloatToStrG(V.Value, 17, 0) + '%');
       buCentre: Result := TyBoxRawStr('center');
     else
       Result.Kind := brAbsent;

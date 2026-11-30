@@ -102,9 +102,11 @@ what it affects and what pins it.
 - dcc32 (Win32) is not a target. The x87 keeps intermediate results in 80 bits: six of the fourteen
   classes of Single expressions in the number transcript differ from FPC, and so do all ten JsMath
   functions (`TyJs*`) in their digests of 120,000 inputs each (one of the 30 sampled results shows it).
-  The neutral units compile there (`--all`), and so far only the probe's programs (the transcripts and
-  the values program) have run under it. Pinned: the 17 `single` and `jsmath` lines of
-  `expected/num.dcc32.txt`.
+  Its `Extended` is the 80-bit type, so NumberText's ffGeneral precision clamp is 17 there, as FPC's
+  is on i386 (the item on `Extended` below): `TyFloatToStrG(x, 17, 0)` and `%g` give 17 digits where
+  Lazarus for Win64 gives 15. The neutral units compile there (`--all`), and so far only the probe's
+  programs (the transcripts and the values program) have run under it. Pinned: the 17 `single` and
+  `jsmath` lines and the 52 `g17` and `g%` lines of `expected/num.dcc32.txt`.
 - The square root of an expression FPC types as Single, stored in a Double: FPC takes it in single
   precision, dcc64 in double, so the results differ (the transcript's `d:=Sqrt(a*a)`, 200,000 inputs).
   No unit of `source/` or of the core copy takes such a square root (counted in FPC's assembler and in
@@ -164,26 +166,41 @@ what it affects and what pins it.
   texts built to lie near a halfway point, 58 of 100,000 random ones and 4 of 30,000 short ones. A fix
   has to change both sides together. Pinned: the `text` and `int` sections of the number transcript
   (compared lines) and the Lazarus tests of NumberText against FPC's RTL.
-- FPC targets where `ValReal` is `Extended`. NumberText follows FPC's x86_64-win64 conversions, where
-  `ValReal` is Double. On x86_64 Linux and macOS (Intel), and on every 32-bit x86 target, FPC's RTL
-  reads and writes numbers through the 80-bit Extended, so on those targets the chart's own number
-  text now gives the Win64 results, the same on every Lazarus platform, and in rare edge cases not
-  what that target's RTL gives. A 32-bit FPC also refuses a decimal above `High(Integer)` (unsigned:
-  `High(Cardinal)`) read into a 32-bit integer, where the port wraps the value around, as a 64-bit FPC
-  does. Measured once with FPC 3.2.2 for i386-win32 on the corpus and the doubles of
-  `tests/test.advchart.numbertext.pas`: the port gives the x86_64 results there too (but for the out
-  variable of `TyTextToBool` on a text read as a NaN: the x87 reports the `EInvalidOp` only after True
-  is stored), and the i386 RTL differs in `Str` for 251 of 202,892 doubles (248 one off in the 17th
-  digit, one whose 17 digits the port rounds up to the next power of ten, `1.0000000000000000E-090`
-  against `9.9999999999999999E-091`, and two signalling NaNs it will not load), in `Val` and
-  `TryStrToFloat` for 4,292 of 50,165 texts (2,303 beyond the Double's range, for which the i386 `Val`
-  raises `EOverflow` and `TryStrToFloat` returns False where a 64-bit FPC gives an infinity; 1,989 one
-  unit in the last place off, nearly all of them texts of more than 17 digits), in `FloatToStr` only
-  for those two NaNs, and in the readers of 32-bit integers for the decimals beyond their range (2,607
-  texts for `StrToInt`; `Val` into an Integer also reports another position for 5,927 texts both
-  refuse). The readers of 64-bit integers agree but for one text, a lone tab, where FPC reads a byte
-  past the end of the text (NumberText's header describes it). x86_64 Linux was not measured. Nothing
-  pins this.
+- FPC targets where `ValReal` is `Extended`: i386, on any system, and x86_64 but Windows (Linux, macOS
+  on Intel, the BSDs), where `Extended` is the x87's 80-bit type and FPC's RTL reads and writes numbers
+  through it. NumberText follows FPC's x86_64-win64 conversions, where `ValReal` is Double. The number
+  of digits follows the target: FPC clamps an ffGeneral precision of -1, or of more than the clamp, to
+  17 digits where `Extended` is the 80-bit type and to 15 where it is Double, and `TyFloatToStrG` clamps
+  it the same way (by `SizeOf(Extended) > SizeOf(Double)`, which under Delphi holds for Win32, Linux64
+  and macOS on Intel), so the chart's four `FloatToStrF(x, ffGeneral, 17, 0)` texts (a state's dash
+  lengths, a box's percentage, the tooltip's key) and its `%g` (the data zoom's key) keep 15 significant
+  digits on Win64 and 17 on those targets, as FPC gives them there. What differs there is the digits and
+  values themselves: the chart's `Str`, `Val`, `TryStrToFloat` and integer reads give the Win64 results
+  on every Lazarus platform, and those are not always the target's own. A 32-bit FPC also refuses a
+  decimal above `High(Integer)` (unsigned: `High(Cardinal)`) read into a 32-bit integer, where the port
+  wraps the value around, as a 64-bit FPC does. Measured once with FPC 3.2.2 for i386-win32 on the
+  corpus and the doubles of `tests/test.advchart.numbertext.pas`: the port gives the x86_64 results
+  there too (but for the out variable of `TyTextToBool` on a text read as a NaN: the x87 reports the
+  `EInvalidOp` only after True is stored), and the i386 RTL differs in `Str` for 251 of 202,892 doubles
+  (248 one off in the 17th digit, one whose 17 digits the port rounds up to the next power of ten,
+  `1.0000000000000000E-090` against `9.9999999999999999E-091`, and two signalling NaNs it will not
+  load); in `FloatToStrF(x, ffGeneral, 17, 0)` for the same 251 (249 within one unit of the 17th digit
+  and the two NaNs) and in `%g`, which goes through `Extended` there, for 553 (551 within one unit of
+  the 17th digit and the two NaNs), where 171,684 of each differed while the port clamped to 15 there
+  too; in `Val` and `TryStrToFloat` for 4,292 of 50,165 texts (2,303 beyond the Double's range, for
+  which the i386 `Val` raises `EOverflow` and `TryStrToFloat` returns False where a 64-bit FPC gives an
+  infinity; 1,989 one unit in the last place off, nearly all of them texts of more than 17 digits); in
+  `FloatToStr` only for those two NaNs; and in the readers of 32-bit integers for the decimals beyond
+  their range (2,607 texts for `StrToInt`; `Val` into an Integer also reports another position for 5,927
+  texts both refuse). The readers of 64-bit integers agree but for one text, a lone tab, where FPC reads
+  a byte past the end of the text (NumberText's header describes it). So in one process there the chart
+  and FPC's own readers can take a text differently: the chart's JSON reader reads a float token with
+  `TyValFloat` (`source/tyControls.AdvanceChart.Option.pas`, line 1289) and FPC's fpjson (`GetJSON`)
+  with the target's `Val`, so a literal beyond the Double's range is an infinity to the chart and an
+  `EOverflow` from `GetJSON`, and a long literal can start one unit in the last place apart, as 1,989 of
+  the corpus's texts do (the chart then gives every float token the value JavaScript's `Number()` gives
+  it, `TyJsonTokenNumber`, on every target, which fpjson does not). x86_64 Linux was not measured.
+  Nothing pins this.
 
 ## tests/
 
@@ -215,10 +232,13 @@ what it affects and what pins it.
   and dcc32 differs in all ten digests and in one of the sampled results. The `text` section runs
   `source/tyControls.NumberText.pas`, the port of FPC's own float and text conversions, on the texts of
   `tests/fixtures/numtext-corpus.txt` and on the doubles of its Lazarus test; its lines are compared
-  lines, and dcc32 and dcc64 print every one of them as FPC does. The `int` section runs the same unit's
-  readers of integers and Booleans (FPC's `Val` for integers, its `StrToInt` family and `TryStrToBool`)
-  on the same texts; dcc32 and dcc64 print every line as FPC does but one, pinned for both: the texts
-  `TyTextToBool` reads as a NaN, which raise `EInvalidOp` under FPC and give True under Delphi.
+  lines but for `g17` and `g%` (the precisions 17 and -1, which is Format's `%g`), which are
+  informational because NumberText clamps that precision as FPC does on the target: dcc64 prints every
+  line as FPC does, and dcc32, whose `Extended` is the 80-bit type, prints those two with 17 digits (52
+  lines, pinned). The `int` section runs the same unit's readers of integers and Booleans (FPC's `Val`
+  for integers, its `StrToInt` family and `TryStrToBool`) on the same texts; dcc32 and dcc64 print
+  every line as FPC does but one, pinned for both: the texts `TyTextToBool` reads as a NaN, which raise
+  `EInvalidOp` under FPC and give True under Delphi.
 - `tyadvchart_core.dpr` with `core-fixtures/`: the transcript of the core copy, the same way: FPC builds it
   against TyControls as it is and with the copy laid over it (`scripts/core-copy-check.py run` does both,
   requires the same output, and writes `expected/core.txt`), dcc32 and dcc64 build it with `--core`, and

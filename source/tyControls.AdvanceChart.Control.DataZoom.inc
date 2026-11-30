@@ -1500,7 +1500,9 @@ var
   i: Integer;
   s: TTyDzSliderState;
 
-  { Format's %g: 15 significant digits, '.' whatever the locale }
+  { Format's %g, '.' whatever the locale: FPC clamps its precision to 15
+    significant digits where Extended is Double (Win64) and to 17 where
+    Extended is the 80-bit type (Win32, x86_64 Linux, macOS on Intel) }
   function G(A: Double): string;
   begin
     Result := TyFloatToStrG(A, -1, 3);
