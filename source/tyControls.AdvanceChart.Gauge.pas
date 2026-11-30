@@ -486,7 +486,7 @@ function TyBuildGaugeValue(const ABinding: TTySeriesBinding;
 implementation
 
 uses jsonparser, tyControls.AdvanceChart.Scale, tyControls.FontUnits,
-  tyControls.AdvanceChart.RichStyle, tyControls.AdvanceChart.States;
+  tyControls.AdvanceChart.RichStyle, tyControls.AdvanceChart.States, tyControls.AdvanceChart.JsMath;
 
 var
   { GaugeSeries.ts' detail defaults that shape its block }
@@ -1438,8 +1438,8 @@ begin
   Result := nil;
   if IsNan(AAngleRad) or IsNan(AHalfWidth) or IsNan(ALen) then Exit;
   if IsNan(AOffsetX) or IsNan(AOffsetY) then Exit;
-  s := Sin(AAngleRad);
-  c := Cos(AAngleRad);
+  s := TyJsSin(AAngleRad);
+  c := TyJsCos(AAngleRad);
   { THE OFFSET TURNS WITH THE NEEDLE. Composing upstream's element rotation
     with its local frame gives x' = -sin*lx - cos*ly, y' = cos*lx - sin*ly --
     which is why `offsetCenter: [0, 10]` pushes the needle BACKWARDS along its
@@ -1803,8 +1803,8 @@ begin
       angle is before its first step: a NaN step (a NaN end angle) leaves it
       where it is, 0 * NaN would not }
     if i = 0 then angle := ALayout.StartRad;
-    unitX := Cos(angle);
-    unitY := Sin(angle);
+    unitX := TyJsCos(angle);
+    unitY := TyJsSin(angle);
 
     { [R7-H] a NaN angle puts the line at NaN: not drawn }
     if ASpec.SplitLine.Show and (ASpec.SplitLine.WidthLogical > 0) and Fin(unitX)
@@ -2001,8 +2001,8 @@ begin
         angle := ALayout.StartRad + (i + j / subN) * step;
         { [R7-H] likewise the very first tick }
         if (i = 0) and (j = 0) then angle := ALayout.StartRad;
-        unitX := Cos(angle);
-        unitY := Sin(angle);
+        unitX := TyJsCos(angle);
+        unitY := TyJsSin(angle);
         x1 := unitX * (ALayout.R - dist) + ALayout.CX;
         y1 := unitY * (ALayout.R - dist) + ALayout.CY;
         x2 := unitX * (ALayout.R - tickLen - dist) + ALayout.CX;
@@ -2349,8 +2349,8 @@ var
   i: Integer;
   c, s, x, y: Double;
 begin
-  c := Cos(ARad);
-  s := Sin(ARad);
+  c := TyJsCos(ARad);
+  s := TyJsSin(ARad);
   AShape.Points := Copy(AShape.Points, 0, Length(AShape.Points));
   for i := 0 to High(AShape.Points) do
   begin

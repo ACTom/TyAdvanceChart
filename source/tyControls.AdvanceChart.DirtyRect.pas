@@ -496,8 +496,8 @@ var
   c, s, x, y, minX, minY, maxX, maxY, px, py: Double;
   k: Integer;
 begin
-  c := Cos(ARad);
-  s := Sin(ARad);
+  c := TyJsCos(ARad);
+  s := TyJsSin(ARad);
   minX := Infinity; minY := Infinity; maxX := -Infinity; maxY := -Infinity;
   for k := 0 to 3 do
   begin

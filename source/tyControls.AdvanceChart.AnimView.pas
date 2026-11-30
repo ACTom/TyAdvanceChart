@@ -5950,8 +5950,8 @@ var
 begin
   if (ARad = 0) or IsNan(ARad) then Exit;
   { the symbol builder's turn (Place): the screen's y grows downward }
-  s := Sin(-ARad);
-  c := Cos(-ARad);
+  s := TyJsSin(-ARad);
+  c := TyJsCos(-ARad);
   { [R7-F] the hit outline's frame with it }
   if (AShape.HitSym <> '') or AShape.HitQuad then
   begin
@@ -7348,8 +7348,8 @@ begin
           AEl.Shape.RotationRad := AEl.Shape.RotationRad + d
         else
         begin
-          c := Cos(d);
-          s := Sin(d);
+          c := TyJsCos(d);
+          s := TyJsSin(d);
           AEl.Shape.Points := Copy(AEl.Shape.Points, 0, Length(AEl.Shape.Points));
           for i := 0 to High(AEl.Shape.Points) do
           begin

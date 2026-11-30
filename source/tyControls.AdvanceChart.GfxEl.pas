@@ -2887,23 +2887,23 @@ begin
           a0 := APath[i].V[4];
           sweep := APath[i].V[5];
           { canvas' arc: a line to its start, then the sweep }
-          Cmd(pckLine, 0, 0, 0, 0, cx + r * Cos(a0), cy + r * Sin(a0));
-          Pt(cx + r * Cos(a0), cy + r * Sin(a0));
-          lastX := cx + r * Cos(a0);
-          lastY := cy + r * Sin(a0);
+          Cmd(pckLine, 0, 0, 0, 0, cx + r * TyJsCos(a0), cy + r * TyJsSin(a0));
+          Pt(cx + r * TyJsCos(a0), cy + r * TyJsSin(a0));
+          lastX := cx + r * TyJsCos(a0);
+          lastY := cy + r * TyJsSin(a0);
           if IsNan(sweep) or IsInfinite(sweep) then Continue;
           n := Ceil(Abs(sweep) / (Pi / 2) - 1e-9);
           if n < 1 then n := 1;
           th := sweep / n;
-          kk := 4 / 3 * Tan(th / 4);
+          kk := 4 / 3 * TyJsTan(th / 4);
           for k := 0 to n - 1 do
           begin
             p0 := a0 + th * k;
             p1 := a0 + th * (k + 1);
-            c0 := Cos(p0);
-            s0 := Sin(p0);
-            c1 := Cos(p1);
-            s1 := Sin(p1);
+            c0 := TyJsCos(p0);
+            s0 := TyJsSin(p0);
+            c1 := TyJsCos(p1);
+            s1 := TyJsSin(p1);
             Cmd(pckCurve, cx + r * (c0 - kk * s0), cy + r * (s0 + kk * c0),
               cx + r * (c1 + kk * s1), cy + r * (s1 - kk * c1),
               cx + r * c1, cy + r * s1);
@@ -2911,9 +2911,9 @@ begin
           steps := Ceil(Abs(sweep) * 24);
           if steps < 4 then steps := 4;
           for k := 1 to steps do
-            Pt(cx + r * Cos(a0 + sweep * k / steps), cy + r * Sin(a0 + sweep * k / steps));
-          lastX := cx + r * Cos(a0 + sweep);
-          lastY := cy + r * Sin(a0 + sweep);
+            Pt(cx + r * TyJsCos(a0 + sweep * k / steps), cy + r * TyJsSin(a0 + sweep * k / steps));
+          lastX := cx + r * TyJsCos(a0 + sweep);
+          lastY := cy + r * TyJsSin(a0 + sweep);
         end;
       zrR:
         begin

@@ -2743,7 +2743,7 @@ begin
   SplitDouble(AValue, m, e);
   { n, the decimal exponent: 10^(n-1) <= x < 10^n. The logarithm is a
     guess; the integers settle it. }
-  n := Floor(Log10(AValue)) + 1;
+  n := Floor(TyJsLog10(AValue)) + 1;
   while not AtLeastPow10(m, e, n - 1) do Dec(n);
   while AtLeastPow10(m, e, n) do Inc(n);
   if (m = UInt64(1) shl 52) and (e > -1074) then lowBound := 4 * m - 1

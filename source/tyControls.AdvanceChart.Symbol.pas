@@ -213,7 +213,7 @@ function TyBuildSymbolMappedBox(const ASpec: TTySymbolSpec; ACX, ACY: Double;
 
 implementation
 
-uses tyControls.AdvanceChart.ZrPath;
+uses tyControls.AdvanceChart.ZrPath, tyControls.AdvanceChart.JsMath;
 
 const
   { ScatterSeries.defaultOption.symbolSize / LineSeries.defaultOption.symbolSize. }
@@ -454,8 +454,8 @@ begin
   { scale, rotate, translate (Transformable.getLocalTransform), then the
     group's move to the point }
   r := ASpec.RotateDeg * Pi / 180;
-  st := Sin(r);
-  ct := Cos(r);
+  st := TyJsSin(r);
+  ct := TyJsCos(r);
   m[0] := ASpec.WidthPx / 2 * ct;
   m[1] := -(ASpec.WidthPx / 2) * st;
   m[2] := ASpec.HeightPx / 2 * st;
@@ -657,7 +657,7 @@ begin
   for i := 0 to cCurveSteps do
   begin
     t := AFrom + (ATo - AFrom) * i / cCurveSteps;
-    Push(AL, ACX + AR * Cos(t), ACY + AR * Sin(t));
+    Push(AL, ACX + AR * TyJsCos(t), ACY + AR * TyJsSin(t));
   end;
 end;
 
@@ -675,7 +675,7 @@ begin
   for i := 0 to n do
   begin
     t := AFrom + (ATo - AFrom) * i / ASteps;
-    Push(AL, ACX + ARX * Cos(t), ACY + ARY * Sin(t));
+    Push(AL, ACX + ARX * TyJsCos(t), ACY + ARY * TyJsSin(t));
   end;
 end;
 
@@ -697,8 +697,8 @@ begin
       the other way, and taking it drew every rotated symbol mirrored about
       the axis the author pointed along. A half turn cannot show it, which is
       how the sign survived this long. }
-    s := Sin(-DegToRad(ASpec.RotateDeg));
-    c := Cos(-DegToRad(ASpec.RotateDeg));
+    s := TyJsSin(-DegToRad(ASpec.RotateDeg));
+    c := TyJsCos(-DegToRad(ASpec.RotateDeg));
     for i := 0 to AL.N - 1 do
     begin
       dx := AL.Pts[i].X - ACX;
@@ -900,10 +900,10 @@ begin
         dy := pr * pr / (ph - pr);
         cy := y - ph + pr + dy;
         if Abs(dy / pr) > 1 then Exit;
-        ang := ArcSin(dy / pr);
-        dx := Cos(ang) * pr;
-        tanX := Sin(ang);
-        tanY := Cos(ang);
+        ang := TyJsAsin(dy / pr);
+        dx := TyJsCos(ang) * pr;
+        tanX := TyJsSin(ang);
+        tanY := TyJsCos(ang);
         cpLen := pr * 0.6;
         PushArc(L, x, cy, pr, Pi - ang, 2 * Pi + ang);
         { [R7-C] the body's second control point is on the axis, cpLen2 =
@@ -1050,8 +1050,8 @@ var
   { a point of the arc's ellipse at the parameter AA }
   procedure OnArc(AA: Double; out AX, AY: Double);
   begin
-    AX := cx + rx * Cos(AA) * cp - ry * Sin(AA) * sp;
-    AY := cy + rx * Cos(AA) * sp + ry * Sin(AA) * cp;
+    AX := cx + rx * TyJsCos(AA) * cp - ry * TyJsSin(AA) * sp;
+    AY := cy + rx * TyJsCos(AA) * sp + ry * TyJsSin(AA) * cp;
   end;
 
 begin
@@ -1097,8 +1097,8 @@ begin
           a0 := APath[i].V[4];
           sweep := APath[i].V[5];
           psi := APath[i].V[6];
-          cp := Cos(psi);
-          sp := Sin(psi);
+          cp := TyJsCos(psi);
+          sp := TyJsSin(psi);
           OnArc(a0, ex, ey);
           Cmd(pckLine, 0, 0, 0, 0, ex, ey);
           Pt(ex, ey);
@@ -1107,15 +1107,15 @@ begin
           n := Ceil(Abs(sweep) / (Pi / 2) - 1e-9);
           if n < 1 then n := 1;
           th := sweep / n;
-          kk := 4 / 3 * Tan(th / 4);
+          kk := 4 / 3 * TyJsTan(th / 4);
           for k := 0 to n - 1 do
           begin
             p0 := a0 + th * k;
             p1 := a0 + th * (k + 1);
-            c0 := Cos(p0);
-            s0 := Sin(p0);
-            c1 := Cos(p1);
-            s1 := Sin(p1);
+            c0 := TyJsCos(p0);
+            s0 := TyJsSin(p0);
+            c1 := TyJsCos(p1);
+            s1 := TyJsSin(p1);
             { the unit circle's control points, then the ellipse's map }
             ax1 := c0 - kk * s0;
             ay1 := s0 + kk * c0;

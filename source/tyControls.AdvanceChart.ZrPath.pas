@@ -1907,16 +1907,16 @@ begin
   ea := AShape.EndRad;
   if ea - sa < PI2 then
   begin
-    TyZrMoveTo(APath, Cos(sa) * r0 + AShape.CX, Sin(sa) * r0 + AShape.CY);
-    TyZrArc(APath, Cos(sa) * rc + AShape.CX, Sin(sa) * rc + AShape.CY, dr, -Pi + sa, sa, False);
+    TyZrMoveTo(APath, TyJsCos(sa) * r0 + AShape.CX, TyJsSin(sa) * r0 + AShape.CY);
+    TyZrArc(APath, TyJsCos(sa) * rc + AShape.CX, TyJsSin(sa) * rc + AShape.CY, dr, -Pi + sa, sa, False);
   end
   else
   begin
     sa := ea - PI2;
-    TyZrMoveTo(APath, Cos(sa) * r + AShape.CX, Sin(sa) * r + AShape.CY);
+    TyZrMoveTo(APath, TyJsCos(sa) * r + AShape.CX, TyJsSin(sa) * r + AShape.CY);
   end;
   TyZrArc(APath, AShape.CX, AShape.CY, r, sa, ea, False);
-  TyZrArc(APath, Cos(ea) * rc + AShape.CX, Sin(ea) * rc + AShape.CY, dr, ea - PI2, ea - Pi, False);
+  TyZrArc(APath, TyJsCos(ea) * rc + AShape.CX, TyJsSin(ea) * rc + AShape.CY, dr, ea - PI2, ea - Pi, False);
   if r0 <> 0 then TyZrArc(APath, AShape.CX, AShape.CY, r0, ea, sa, True);
 end;
 
@@ -1928,8 +1928,8 @@ begin
   if AShape.FlipY then AY := 2 * AShape.FlipCY - AY;
   if AShape.RotationRad <> 0 then
   begin
-    c := Cos(AShape.RotationRad);
-    s := Sin(AShape.RotationRad);
+    c := TyJsCos(AShape.RotationRad);
+    s := TyJsSin(AShape.RotationRad);
     dx := AX - AShape.RotCX;
     dy := AY - AShape.RotCY;
     AX := AShape.RotCX + dx * c + dy * s;

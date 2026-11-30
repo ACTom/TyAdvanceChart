@@ -90,6 +90,7 @@ type
     procedure TestAPolarMissingAnAxisSaysSo;
     procedure TestTheAxesArePainted;
     procedure TestPointToCoordWrapsIntoTheExtent;
+    procedure TestAPointOnTheNegativeXAxisResolvesAsUpstream;
     procedure TestTheAngleIntervalIsHeldAcrossAMerge;
     procedure TestTheRadiusIntervalIsHeldAcrossAMerge;
     procedure TestExcludedPolarAxesAreNotDrawn;
@@ -1081,6 +1082,38 @@ begin
     AssertFalse('the centre is not contained', p.ContainXY(300, 200));
     AssertTrue('a point in the ring is', p.ContainXY(350, 200));
     AssertFalse('a point past the rim is not', p.ContainXY(461, 200));
+  finally
+    cs.Free;
+  end;
+end;
+
+procedure TAdvChartPolarAxesTest.TestAPointOnTheNegativeXAxisResolvesAsUpstream;
+var
+  cs: TJSONObject;
+  p: TTyPolar;
+  r, a: Double;
+  d: TTyDoubleArray;
+begin
+  { A POINT DUE WEST OF THE CENTRE has dy = +0, so its angle is
+    atan2(-0, -1): minus pi in JavaScript and TyJsAtan2, plus pi in FPC's
+    ArcTan2. On an angle axis that starts due west (startAngle 180,
+    clockwise) the extent is [180, -180], both are in it, and the sign
+    decides: -180 is the axis' end, 360, and +180 its start, 0. Upstream's
+    answers, measured with node tools/advchart-oracle/negative-x-axis.js
+    (echarts.js 6.1.0, the same option in a 600 x 400 chart, pointToCoord
+    and pointToData of (200, 200)): [100, -180] and [6.25, 360]. }
+  cs := TJSONObject(GetJSON('{"id": "west", "W": 600, "H": 400, "option": '
+    + '{"polar": {"radius": [0, 160]}, "angleAxis": {"startAngle": 180, "min": 0, '
+    + '"max": 360}, "radiusAxis": {"min": 0, "max": 10}}}'));
+  try
+    RenderCase(cs);
+    p := FChart.PolarLayout(0);
+    p.PointToCoord(200, 200, r, a);
+    AssertEquals('radius', 100, r, 0);
+    AssertEquals('the angle is -180, as upstream''s', -180, a, 0);
+    AssertTrue('the point answers', p.PointToData(TyPointF(200, 200), d));
+    AssertEquals('the radius value, as upstream''s', 6.25, d[0], 0);
+    AssertEquals('the angle value is the axis'' end, as upstream''s', 360, d[1], 0);
   finally
     cs.Free;
   end;

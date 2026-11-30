@@ -222,7 +222,7 @@ implementation
 uses base64, Generics.Collections, tyControls.AdvanceChart.Large, tyControls.AdvanceChart.Lines,
   tyControls.AdvanceChart.Symbol, tyControls.AdvanceChart.Decal, tyControls.AdvanceChart.Images,
   tyControls.AdvanceChart.ZrPath, tyControls.AdvanceChart.GfxEl,
-  tyControls.AdvanceChart.RichText, tyControls.AdvanceChart.RichStyle;
+  tyControls.AdvanceChart.RichText, tyControls.AdvanceChart.RichStyle, tyControls.AdvanceChart.JsMath;
 
 { [R6-D] a dash the canvas' setLineDash takes: every entry a finite number
   of nought or more }
@@ -920,16 +920,16 @@ begin
   ea := AShape.EndRad;
   if ea - sa < 2 * Pi then
   begin
-    P.MoveTo(Cos(sa) * r0 + AShape.CX, Sin(sa) * r0 + AShape.CY);
-    P.ArcTo(Cos(sa) * rc + AShape.CX, Sin(sa) * rc + AShape.CY, dr, -Pi + sa, sa, False);
+    P.MoveTo(TyJsCos(sa) * r0 + AShape.CX, TyJsSin(sa) * r0 + AShape.CY);
+    P.ArcTo(TyJsCos(sa) * rc + AShape.CX, TyJsSin(sa) * rc + AShape.CY, dr, -Pi + sa, sa, False);
   end
   else
   begin
     sa := ea - 2 * Pi;
-    P.MoveTo(Cos(sa) * r + AShape.CX, Sin(sa) * r + AShape.CY);
+    P.MoveTo(TyJsCos(sa) * r + AShape.CX, TyJsSin(sa) * r + AShape.CY);
   end;
   P.ArcTo(AShape.CX, AShape.CY, r, sa, ea, False);
-  P.ArcTo(Cos(ea) * rc + AShape.CX, Sin(ea) * rc + AShape.CY, dr, ea - 2 * Pi, ea - Pi, False);
+  P.ArcTo(TyJsCos(ea) * rc + AShape.CX, TyJsSin(ea) * rc + AShape.CY, dr, ea - 2 * Pi, ea - Pi, False);
   if r0 <> 0 then P.ArcTo(AShape.CX, AShape.CY, r0, ea, sa, True);
   P.ClosePath;
 end;
@@ -2647,8 +2647,8 @@ begin
   else
     top := 0;
   end;
-  sa := Sin(ARotationRad);
-  ca := Cos(ARotationRad);
+  sa := TyJsSin(ARotationRad);
+  ca := TyJsCos(ARotationRad);
   for i := 0 to ALines - 1 do
   begin
     { the line's middle, (0, dy) in the text's frame, turned the way
@@ -3117,8 +3117,8 @@ begin
         bl := P.TextBaseline(Result.FontName, Result.Size, Result.Weight) * P.PPI / 96;
       { DrawTextRotated turns an offset (ox, oy) to (ox ca + oy sa,
         -ox sa + oy ca) }
-      Result.X := Result.X - bl * Sin(Result.Rot);
-      Result.Y := Result.Y - bl * Cos(Result.Rot);
+      Result.X := Result.X - bl * TyJsSin(Result.Rot);
+      Result.Y := Result.Y - bl * TyJsCos(Result.Rot);
     end;
     Exit;
   end;

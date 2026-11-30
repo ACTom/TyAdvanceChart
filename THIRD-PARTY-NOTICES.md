@@ -333,6 +333,31 @@ licence file and names no variant of the BSD licence, so there is no licence tex
 reproduce here. This section records the attribution and the declared licence; it will
 carry the full text once upstream publishes one.
 
+## fdlibm — `source/tyControls.AdvanceChart.JsMath.pas`
+
+Upstream: <https://www.netlib.org/fdlibm/> · fdlibm, Sun Microsystems' C library of the IEEE-754
+elementary functions, as V8 carries it in `src/base/ieee754.cc`.
+
+`tyControls.AdvanceChart.JsMath.pas` transcribes, operation for operation, the fdlibm routines V8
+answers JavaScript's `Math.sin`, `cos`, `tan`, `atan`, `atan2`, `acos`, `asin`, `log`, `log10` and
+`pow` with: `s_sin.c`, `s_cos.c` and `s_tan.c` with their kernels (`k_sin.c`, `k_cos.c`, `k_tan.c`)
+and argument reduction (`e_rem_pio2.c`, its small and medium ranges), `s_atan.c`, `e_atan2.c`,
+`e_acos.c`, `e_asin.c`, `e_log.c`, `e_log10.c`, `e_pow.c` (with V8's one change) and `s_scalbn.c`.
+The chart calls them for every trigonometric, logarithmic and power function, so that it computes
+upstream's bits under every compiler. The unit's header carries fdlibm's notice, as Free Pascal's
+`rtl/inc/genmath.inc` reproduces it:
+
+```
+====================================================
+Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
+
+Developed at SunPro, a Sun Microsystems, Inc. business.
+Permission to use, copy, modify, and distribute this
+software is freely granted, provided that this notice
+is preserved.
+====================================================
+```
+
 ## Apache ECharts example gallery
 
 `examples/advchart/gallery/*.json` are the option trees of the official Apache ECharts

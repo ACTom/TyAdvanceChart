@@ -377,6 +377,8 @@ procedure TyShapeHitAffine(var AShape: TTyChartShape; const A: TTyMat2D);
 
 implementation
 
+uses tyControls.AdvanceChart.JsMath;
+
 function TyNormalizeAngle(AAngleRad: Double): Double;
 begin
   Result := AAngleRad;
@@ -437,8 +439,8 @@ var
   s, c, dx, dy: Double;
 begin
   if AAngleRad = 0 then Exit(APoint);
-  s := Sin(AAngleRad);
-  c := Cos(AAngleRad);
+  s := TyJsSin(AAngleRad);
+  c := TyJsCos(AAngleRad);
   dx := APoint.X - ACX;
   dy := APoint.Y - ACY;
   Result.X := ACX + dx * c - dy * s;
@@ -637,10 +639,10 @@ var
   begin
     if not (Fin(ACX) and Fin(ACY) and Fin(AR)) then Exit;
     a1 := AA0 + Pi / 2;
-    c0 := Cos(AA0); s0 := Sin(AA0);
-    c1 := Cos(a1); s1 := Sin(a1);
+    c0 := TyJsCos(AA0); s0 := TyJsSin(AA0);
+    c1 := TyJsCos(a1); s1 := TyJsSin(a1);
     LineTo(ACX + AR * c0, ACY + AR * s0);
-    kk := 4 / 3 * Tan(Pi / 8);
+    kk := 4 / 3 * TyJsTan(Pi / 8);
     Add(pckCurve, ACX + AR * (c0 - kk * s0), ACY + AR * (s0 + kk * c0),
       ACX + AR * (c1 + kk * s1), ACY + AR * (s1 - kk * c1), ACX + AR * c1, ACY + AR * s1);
   end;
@@ -987,11 +989,11 @@ begin
       test's annulus test does. That was settled when sectors landed and the
       render tests pin it; corners do not apply to a full ring anyway, so
       nothing new argues against it. }
-    MoveTo(cx + radius * Cos(startA), cy + radius * Sin(startA));
+    MoveTo(cx + radius * TyJsCos(startA), cy + radius * TyJsSin(startA));
     EmitArc(cx, cy, radius, startA, endA, False);
     if innerRadius > cSectorEps then
     begin
-      LineTo(cx + innerRadius * Cos(endA), cy + innerRadius * Sin(endA));
+      LineTo(cx + innerRadius * TyJsCos(endA), cy + innerRadius * TyJsSin(endA));
       EmitArc(cx, cy, innerRadius, endA, startA, True);
     end
     else
@@ -1001,14 +1003,14 @@ begin
     Exit(ops);
   end;
 
-  xrs := radius * Cos(startA);
-  yrs := radius * Sin(startA);
-  xire := innerRadius * Cos(endA);
-  yire := innerRadius * Sin(endA);
-  xre := radius * Cos(endA);
-  yre := radius * Sin(endA);
-  xirs := innerRadius * Cos(startA);
-  yirs := innerRadius * Sin(startA);
+  xrs := radius * TyJsCos(startA);
+  yrs := radius * TyJsSin(startA);
+  xire := innerRadius * TyJsCos(endA);
+  yire := innerRadius * TyJsSin(endA);
+  xre := radius * TyJsCos(endA);
+  yre := radius * TyJsSin(endA);
+  xirs := innerRadius * TyJsCos(startA);
+  yirs := innerRadius * TyJsSin(startA);
 
   icrStart := 0; icrEnd := 0; ocrStart := 0; ocrEnd := 0;
   ocrMax := 0; icrMax := 0; limOcr := 0; limIcr := 0;
@@ -1044,7 +1046,7 @@ begin
         ay0 := yrs - iy;
         ax1 := xre - ix;
         ay1 := yre - iy;
-        a := 1 / Sin(ArcCos((ax0 * ax1 + ay0 * ay1)
+        a := 1 / TyJsSin(TyJsAcos((ax0 * ax1 + ay0 * ay1)
           / (Sqrt(ax0 * ax0 + ay0 * ay0) * Sqrt(ax1 * ax1 + ay1 * ay1))) / 2);
         b := Sqrt(ix * ix + iy * iy);
         limOcr := Min(ocrMax, (radius - b) / (a + 1));
@@ -1065,18 +1067,18 @@ begin
     if (limOcr < ocrMax) and (crStart = crEnd) then
       { The two corners have eaten the rim between them and merged into one. }
       EmitArc(cx + ct0.CX, cy + ct0.CY, limOcr,
-        ArcTan2(ct0.Y0, ct0.X0), ArcTan2(ct1.Y0, ct1.X0), False)
+        TyJsAtan2(ct0.Y0, ct0.X0), TyJsAtan2(ct1.Y0, ct1.X0), False)
     else
     begin
       if crStart > 0 then
         EmitArc(cx + ct0.CX, cy + ct0.CY, crStart,
-          ArcTan2(ct0.Y0, ct0.X0), ArcTan2(ct0.Y1, ct0.X1), False);
+          TyJsAtan2(ct0.Y0, ct0.X0), TyJsAtan2(ct0.Y1, ct0.X1), False);
       EmitArc(cx, cy, radius,
-        ArcTan2(ct0.CY + ct0.Y1, ct0.CX + ct0.X1),
-        ArcTan2(ct1.CY + ct1.Y1, ct1.CX + ct1.X1), False);
+        TyJsAtan2(ct0.CY + ct0.Y1, ct0.CX + ct0.X1),
+        TyJsAtan2(ct1.CY + ct1.Y1, ct1.CX + ct1.X1), False);
       if crEnd > 0 then
         EmitArc(cx + ct1.CX, cy + ct1.CY, crEnd,
-          ArcTan2(ct1.Y1, ct1.X1), ArcTan2(ct1.Y0, ct1.X0), False);
+          TyJsAtan2(ct1.Y1, ct1.X1), TyJsAtan2(ct1.Y0, ct1.X0), False);
     end;
   end
   else
@@ -1098,18 +1100,18 @@ begin
     LineTo(cx + ct0.CX + ct0.X0, cy + ct0.CY + ct0.Y0);
     if (limIcr < icrMax) and (crStart = crEnd) then
       EmitArc(cx + ct0.CX, cy + ct0.CY, limIcr,
-        ArcTan2(ct0.Y0, ct0.X0), ArcTan2(ct1.Y0, ct1.X0), False)
+        TyJsAtan2(ct0.Y0, ct0.X0), TyJsAtan2(ct1.Y0, ct1.X0), False)
     else
     begin
       if crEnd > 0 then
         EmitArc(cx + ct0.CX, cy + ct0.CY, crEnd,
-          ArcTan2(ct0.Y0, ct0.X0), ArcTan2(ct0.Y1, ct0.X1), False);
+          TyJsAtan2(ct0.Y0, ct0.X0), TyJsAtan2(ct0.Y1, ct0.X1), False);
       EmitArc(cx, cy, innerRadius,
-        ArcTan2(ct0.CY + ct0.Y1, ct0.CX + ct0.X1),
-        ArcTan2(ct1.CY + ct1.Y1, ct1.CX + ct1.X1), True);
+        TyJsAtan2(ct0.CY + ct0.Y1, ct0.CX + ct0.X1),
+        TyJsAtan2(ct1.CY + ct1.Y1, ct1.CX + ct1.X1), True);
       if crStart > 0 then
         EmitArc(cx + ct1.CX, cy + ct1.CY, crStart,
-          ArcTan2(ct1.Y1, ct1.X1), ArcTan2(ct1.Y0, ct1.X0), False);
+          TyJsAtan2(ct1.Y1, ct1.X1), TyJsAtan2(ct1.Y0, ct1.X0), False);
     end;
   end
   else
@@ -1410,7 +1412,7 @@ begin
     s := AShape.StartRad;
     e := AShape.EndRad;
   end;
-  ang := TyNormalizeAngle(ArcTan2(dy, dx));
+  ang := TyNormalizeAngle(TyJsAtan2(dy, dx));
   { Measure both the point and the end relative to the start, so a sweep that
     crosses the 0/2pi seam needs no special case. }
   rel := TyNormalizeAngle(ang - TyNormalizeAngle(s));
@@ -1792,10 +1794,10 @@ begin
         begin
           rx := (AShape.R1 - AShape.R0) / 2;
           ry := AShape.R0 + rx;
-          Result := (Sqrt(Sqr(AX - (AShape.CX + ry * Cos(AShape.StartRad)))
-              + Sqr(AY - (AShape.CY + ry * Sin(AShape.StartRad)))) <= rx + ASlopPx)
-            or (Sqrt(Sqr(AX - (AShape.CX + ry * Cos(AShape.EndRad)))
-              + Sqr(AY - (AShape.CY + ry * Sin(AShape.EndRad)))) <= rx + ASlopPx);
+          Result := (Sqrt(Sqr(AX - (AShape.CX + ry * TyJsCos(AShape.StartRad)))
+              + Sqr(AY - (AShape.CY + ry * TyJsSin(AShape.StartRad)))) <= rx + ASlopPx)
+            or (Sqrt(Sqr(AX - (AShape.CX + ry * TyJsCos(AShape.EndRad)))
+              + Sqr(AY - (AShape.CY + ry * TyJsSin(AShape.EndRad)))) <= rx + ASlopPx);
         end;
       end;
     cskPolyline:

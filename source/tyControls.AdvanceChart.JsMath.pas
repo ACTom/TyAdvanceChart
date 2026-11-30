@@ -22,7 +22,23 @@ unit tyControls.AdvanceChart.JsMath;
 
   PAST 2^19 pi/2 (about 823,550 radians) fdlibm reduces with a table of 2/pi
   to over a thousand bits; that path is not here and those arguments fall to
-  the run-time library. No chart turns anything that far. }
+  the run-time library. No chart turns anything that far.
+
+  THE REST OF THE CHART calls these, never the run-time library's Sin, Cos,
+  Tan, ArcTan, ArcTan2, ArcCos, ArcSin, Ln, Log10, Power or IntPower: those
+  differ between FPC, dcc32 and dcc64 in the last bits, and these give the
+  same bits on all three (TAdvChartDelphiSyntaxTest.TestRtlMathFunctions).
+
+  FDLIBM'S NOTICE, which the routines transcribed from it carry:
+
+    * ====================================================
+    * Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
+    *
+    * Developed at SunPro, a Sun Microsystems, Inc. business.
+    * Permission to use, copy, modify, and distribute this
+    * software is freely granted, provided that this notice
+    * is preserved.
+    * ==================================================== }
 interface
 
 function TyJsSin(AX: Double): Double;
@@ -53,6 +69,11 @@ function TyJsFround(AX: Double): Double;
   axis' mapping end, every pixel taken back to a value on one. }
 function TyJsLog(AX: Double): Double;
 function TyJsPow(AX, AY: Double): Double;
+{ Math.log10: fdlibm's e_log10.c, which V8 carries, over TyJsLog. Upstream
+  does not call it (util/number.ts takes log(x) / LN10); the chart does for a
+  decimal exponent: TyJsNumberToString's first guess, the time scale's nice
+  step. }
+function TyJsLog10(AX: Double): Double;
 { JavaScript's >>: the signed right shift. AShift must be 0..31. }
 function TySar32(AValue: Integer; AShift: Byte): Integer; inline;
 { Rounded down and up to an Int64: FPC's Floor64 and Ceil64. }
@@ -77,6 +98,8 @@ var
   { e_log.c }
   lg_ln2_hi, lg_ln2_lo, lg_two54, lg_third: Double;
   Lg1, Lg2, Lg3, Lg4, Lg5, Lg6, Lg7: Double;
+  { e_log10.c }
+  lg10_ivln10, lg10_2hi, lg10_2lo: Double;
   { e_pow.c }
   pw_dp_h1, pw_dp_l1, pw_two53, pw_twom54: Double;
   pw_L1, pw_L2, pw_L3, pw_L4, pw_L5, pw_L6: Double;
@@ -790,6 +813,39 @@ begin
   Result := dk * lg_ln2_hi - ((s * (f - R) - dk * lg_ln2_lo) - f);
 end;
 
+{ e_log10.c: log10(x) = n log10(2) + log10(x / 2^n), log10(2) in two
+  pieces (the high one short enough that n times it is exact) and the second
+  term as log(x / 2^n) / ln(10). n is x's binary exponent, one more when that
+  is negative, so x / 2^n is in [1, 2) for x >= 1 and in [0.5, 1) below. }
+function TyJsLog10(AX: Double): Double;
+var
+  x, y, z: Double;
+  k, hx, i: Integer;
+  lx: Cardinal;
+begin
+  x := AX;
+  hx := HighWord(x);
+  lx := LowWord(x);
+  k := 0;
+  if hx < $00100000 then                         { x < 2**-1022 }
+  begin
+    if ((hx and $7FFFFFFF) or Integer(lx)) = 0 then
+      Exit(NegInfinity);                         { log10(+-0) = -inf }
+    if hx < 0 then Exit(NaN);                    { log10(-#) = NaN }
+    k := k - 54;
+    x := x * lg_two54;                           { subnormal, scale up }
+    hx := HighWord(x);
+  end;
+  if hx >= $7FF00000 then Exit(x + x);
+  k := k + (hx shr 20) - 1023;
+  i := Integer((Cardinal(k) and $80000000) shr 31);
+  hx := (hx and $000FFFFF) or (($3FF - i) shl 20);
+  y := k + i;
+  x := WithHigh(x, hx);
+  z := y * lg10_2lo + lg10_ivln10 * TyJsLog(x);
+  Result := z + y * lg10_2hi;
+end;
+
 { s_scalbn.c, reached only for a result below the normal range }
 function ScalbN(AX: Double; AN: Integer): Double;
 var
@@ -1152,6 +1208,9 @@ initialization
   Lg5 := FromBits(UInt64($3FC7466496CB03DE));
   Lg6 := FromBits(UInt64($3FC39A09D078C69F));
   Lg7 := FromBits(UInt64($3FC2F112DF3E5244));
+  lg10_ivln10 := FromBits(UInt64($3FDBCB7B1526E50E));
+  lg10_2hi := FromBits(UInt64($3FD34413509F6000));
+  lg10_2lo := FromBits(UInt64($3D59FEF311F12B36));
   pw_dp_h1 := FromBits(UInt64($3FE2B80340000000));
   pw_dp_l1 := FromBits(UInt64($3E4CFDEB43CFD006));
   pw_two53 := FromBits(UInt64($4340000000000000));

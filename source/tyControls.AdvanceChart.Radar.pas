@@ -1403,7 +1403,7 @@ begin
     would raise, so the question is answered instead: no spoke is nearest to
     the middle. }
   if radius <= 0 then Exit;
-  radian := ArcTan2(-dy / radius, dx / radius);
+  radian := TyJsAtan2(-dy / radius, dx / radius);
   best := Infinity;
   bestIdx := -1;
   for i := 0 to High(FAngles) do
@@ -1455,7 +1455,7 @@ end;
   anticlockwise side of the spoke. }
 function PerpOf(AAngle: Double): TTyPointF;
 begin
-  Result := TyPointF(Sin(AAngle), Cos(AAngle));
+  Result := TyPointF(TyJsSin(AAngle), TyJsCos(AAngle));
 end;
 
 function RingPoints(ARadar: TTyRadar; AK: Integer): TTyPointFArray;
@@ -1568,15 +1568,15 @@ var
     txt: string;
   begin
     mg := spec.AxisLabel.MarginLogical * APPI / 96;
-    if Abs(Sin(AA)) < 1e-4 then
+    if Abs(TyJsSin(AA)) < 1e-4 then
     begin
       ah := tahCentre;
-      if Cos(AA) > 0 then av := tavBottom else av := tavTop;
+      if TyJsCos(AA) > 0 then av := tavBottom else av := tavTop;
     end
     else
     begin
       av := tavMiddle;
-      if Sin(AA) > 0 then ah := tahRight else ah := tahLeft;
+      if TyJsSin(AA) > 0 then ah := tahRight else ah := tahLeft;
     end;
     cands := nil;
     rings := nil;
@@ -1910,15 +1910,15 @@ begin
           else pinned by whichever edge faces the centre. The threshold is
           upstream's own one ten-thousandth of a radian, so a spoke a
           hundredth of a degree off vertical is NOT centred. }
-        if Abs(Cos(a)) < 1e-4 then
+        if Abs(TyJsCos(a)) < 1e-4 then
         begin
           anchorH := tahCentre;
-          if Sin(a) > 0 then anchorV := tavBottom else anchorV := tavTop;
+          if TyJsSin(a) > 0 then anchorV := tavBottom else anchorV := tavTop;
         end
         else
         begin
           anchorV := tavMiddle;
-          if Cos(a) < 0 then anchorH := tahRight else anchorH := tahLeft;
+          if TyJsCos(a) < 0 then anchorH := tahRight else anchorH := tahLeft;
         end;
         AMeasurer.MeasureLine(words, AInk.NameFontName,
           AInk.NameFontSizeLogical,
@@ -2001,15 +2001,15 @@ begin
         not an oversight -- turning a radar's labels on is meant to be loud.
         The alignment is a DIFFERENT table from the name's: it is written about
         the perpendicular rather than about the spoke. }
-      if Abs(Sin(a)) < 1e-4 then
+      if Abs(TyJsSin(a)) < 1e-4 then
       begin
         anchorH := tahCentre;
-        if Cos(a) > 0 then anchorV := tavBottom else anchorV := tavTop;
+        if TyJsCos(a) > 0 then anchorV := tavBottom else anchorV := tavTop;
       end
       else
       begin
         anchorV := tavMiddle;
-        if Sin(a) > 0 then anchorH := tahRight else anchorH := tahLeft;
+        if TyJsSin(a) > 0 then anchorH := tahRight else anchorH := tahLeft;
       end;
       for k := 0 to ARadar.RingCount do
       begin

@@ -239,7 +239,8 @@ function TyBuildCalendar(ACal: TTyCalendar; const AInk: TTyCalendarInk;
 implementation
 
 uses tyControls.AdvanceChart.Scale, tyControls.StrConsts, tyControls.AdvanceChart.Handlers, tyControls.FontUnits,
-     tyControls.AdvanceChart.RichStyle, tyControls.AdvanceChart.NativeStr;
+     tyControls.AdvanceChart.RichStyle, tyControls.AdvanceChart.NativeStr,
+     tyControls.AdvanceChart.JsMath;
 
 { what a named month or year label handler is given: nameMap as Name, the
   kind in Extra, and (yyyy, M) for a month, (start, end) for a year }
@@ -1524,8 +1525,8 @@ var
     if ARot <> 0 then
     begin
       { the box turned about the anchor, anticlockwise on screen }
-      c := Cos(ARot);
-      s := Sin(ARot);
+      c := TyJsCos(ARot);
+      s := TyJsSin(ARot);
       xs[0] := box.Left; ys[0] := box.Top;
       xs[1] := box.Right; ys[1] := box.Top;
       xs[2] := box.Right; ys[2] := box.Bottom;

@@ -3605,7 +3605,7 @@ begin
     aspects already agree moves it by rounding alone, far under a millionth of
     a pixel. It is upstream's guard and it stays. }
   if (not IsNan(AAspect)) and (not IsNan(actual))
-    and (Abs(ArcTan(AAspect) - ArcTan(actual)) < 1e-9) then Exit;
+    and (Abs(TyJsAtan(AAspect) - TyJsAtan(actual)) < 1e-9) then Exit;
   inner.Left := PosNaN;
   inner.Top := PosNaN;
   inner.Right := PosNaN;
@@ -3708,7 +3708,7 @@ begin
       does not follow the zoom. At zoom one on a box the data already fills,
       this is one. }
     sz := sz * ANodeScale;
-    half := ArcSin(Min(Double(1.0), sz / 2 / r));
+    half := TyJsAsin(Min(Double(1.0), sz / 2 / r));
     { A SYMBOL WIDER THAN THE RING takes a quarter turn to itself. Upstream
       reaches this by asking for the arcsine of something over one and getting
       a not-a-number back; asking for the arcsine of a clamped one is the same
@@ -3730,8 +3730,8 @@ begin
     angle := angle + half;
     if not ANodes[i].Fixed then
     begin
-      ANodes[i].X := r * Cos(angle) + cx;
-      ANodes[i].Y := r * Sin(angle) + cy;
+      ANodes[i].X := r * TyJsCos(angle) + cx;
+      ANodes[i].Y := r * TyJsSin(angle) + cy;
     end;
     angle := angle + half;
   end;
@@ -3920,8 +3920,8 @@ begin
     if IsNan(sum) or (sum = 0) then share := 1 else share := v;
     half := unitAngle * share / 2;
     angle := angle + half;
-    AX[i] := r * Cos(angle) + cx;
-    AY[i] := r * Sin(angle) + cy;
+    AX[i] := r * TyJsCos(angle) + cx;
+    AY[i] := r * TyJsSin(angle) + cy;
     angle := angle + half;
   end;
 end;
@@ -6622,7 +6622,7 @@ begin
     upstream's `(percent === 1 ? -1 : 1)` written out. }
   if AAtEnd then sign := -1 else sign := 1;
   if (ATangent.X = 0) and (ATangent.Y = 0) then Exit(0);
-  Result := RadToDeg(sign * Pi / 2 - ArcTan2(ATangent.Y, ATangent.X));
+  Result := RadToDeg(sign * Pi / 2 - TyJsAtan2(ATangent.Y, ATangent.X));
 end;
 
 procedure TyGraphEdgeZrHit(var AEl: TTyChartElement; const AP1, AP2, ACP: TTyPointF;
@@ -6683,7 +6683,7 @@ var sign: Double;
 begin
   if AAtEnd then sign := -1 else sign := 1;
   if (ATangent.X = 0) and (ATangent.Y = 0) then Exit(0);
-  Result := sign * Pi / 2 - ArcTan2(ATangent.Y, ATangent.X);
+  Result := sign * Pi / 2 - TyJsAtan2(ATangent.Y, ATangent.X);
 end;
 
 function TyGraphEdgeSymbolMap(ARotRad, AScale, ASX, ASY: Double): TTyMat2D;

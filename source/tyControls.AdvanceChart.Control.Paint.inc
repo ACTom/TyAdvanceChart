@@ -454,8 +454,8 @@ var
       r := TyRectToXYWH(TyRectF(b.Left, b.Top, b.Right, b.Bottom))
     else
     begin
-      c := Cos(ARot);
-      s := Sin(ARot);
+      c := TyJsCos(ARot);
+      s := TyJsSin(ARot);
       xs[0] := b.Left; ys[0] := b.Top;
       xs[1] := b.Right; ys[1] := b.Top;
       xs[2] := b.Right; ys[2] := b.Bottom;
@@ -2870,7 +2870,7 @@ var
         path := nil;
         if AArc.Kind = pakArc then
         begin
-          TyZrMoveTo(path, Cos(AArc.StartAngle) * AArc.R + AArc.CX, Sin(AArc.StartAngle) * AArc.R + AArc.CY);
+          TyZrMoveTo(path, TyJsCos(AArc.StartAngle) * AArc.R + AArc.CX, TyJsSin(AArc.StartAngle) * AArc.R + AArc.CY);
           TyZrArc(path, AArc.CX, AArc.CY, AArc.R, AArc.StartAngle, AArc.EndAngle, not AArc.Clockwise);
         end
         else
@@ -3982,8 +3982,8 @@ begin
     r := TyRectToXYWH(TyRectF(b.Left, b.Top, b.Right, b.Bottom))
   else
   begin
-    c := Cos(ARot);
-    s := Sin(ARot);
+    c := TyJsCos(ARot);
+    s := TyJsSin(ARot);
     xs[0] := b.Left; ys[0] := b.Top;
     xs[1] := b.Right; ys[1] := b.Top;
     xs[2] := b.Right; ys[2] := b.Bottom;

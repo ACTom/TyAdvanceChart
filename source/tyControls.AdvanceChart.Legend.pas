@@ -840,7 +840,7 @@ uses jsonparser, tyControls.AdvanceChart.Handlers, tyControls.AdvanceChart.RichS
   { [R7-AI] a padding written as a string }
   tyControls.AdvanceChart.RichText,
   { [R7-AK] a part in its own frame }
-  tyControls.AdvanceChart.Lines;
+  tyControls.AdvanceChart.Lines, tyControls.AdvanceChart.JsMath;
 
 var
   { [R7-AK] TyLayoutLegend's traps masked for a padding side undefined }
@@ -2257,8 +2257,8 @@ var
   pts: array[0..3] of TTyPointF;
 begin
   if (ADeg = 0) or IsNan(ADeg) or not TyRectFIsValid(ARect) then Exit(ARect);
-  s := Sin(-DegToRad(ADeg));
-  c := Cos(-DegToRad(ADeg));
+  s := TyJsSin(-DegToRad(ADeg));
+  c := TyJsCos(-DegToRad(ADeg));
   pts[0] := TyPointF(ARect.Left, ARect.Top);
   pts[1] := TyPointF(ARect.Right, ARect.Top);
   pts[2] := TyPointF(ARect.Right, ARect.Bottom);

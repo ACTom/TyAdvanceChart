@@ -26,7 +26,7 @@ program tyadvchart_num;
 {$Q-}{$R-}
 
 uses
-  SysUtils;
+  SysUtils, tyControls.AdvanceChart.JsMath;
 
 const
   { the state NumNext starts from in every section }
@@ -99,9 +99,11 @@ end;
 
 {$I tyadvchart_num.selftest.inc}
 {$I tyadvchart_num.single.inc}
+{$I tyadvchart_num.jsmath.inc}
 
 begin
   SectionSelfTest;
   SectionSingle;
+  SectionJsMath;
   Writeln('NUM TRANSCRIPT END');
 end.

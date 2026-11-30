@@ -1856,8 +1856,8 @@ var
   { a point of the arc's ellipse at an angle }
   procedure ArcPt(AAngle: Double; out AX, AY: Double);
   begin
-    AX := cx + rx * Cos(AAngle) * cp - ry * Sin(AAngle) * sp;
-    AY := cy + rx * Cos(AAngle) * sp + ry * Sin(AAngle) * cp;
+    AX := cx + rx * TyJsCos(AAngle) * cp - ry * TyJsSin(AAngle) * sp;
+    AY := cy + rx * TyJsCos(AAngle) * sp + ry * TyJsSin(AAngle) * cp;
   end;
 
   { the unit circle's point (AUX, AUY) on the ellipse }
@@ -1926,8 +1926,8 @@ begin
             ry := r;
             psi := 0;
           end;
-          cp := Cos(psi);
-          sp := Sin(psi);
+          cp := TyJsCos(psi);
+          sp := TyJsSin(psi);
           ArcPt(a0, ax, ay);
           if i = 0 then
           begin
@@ -1948,15 +1948,15 @@ begin
           n := Ceil(Abs(sweep) / (Pi / 8) - 1e-9);
           if n < 1 then n := 1;
           th := sweep / n;
-          kk := 4 / 3 * Tan(th / 4);
+          kk := 4 / 3 * TyJsTan(th / 4);
           for k := 0 to n - 1 do
           begin
             p0 := a0 + th * k;
             p1 := a0 + th * (k + 1);
-            c0 := Cos(p0);
-            s0 := Sin(p0);
-            c1 := Cos(p1);
-            s1 := Sin(p1);
+            c0 := TyJsCos(p0);
+            s0 := TyJsSin(p0);
+            c1 := TyJsCos(p1);
+            s1 := TyJsSin(p1);
             Map(c0 - kk * s0, s0 + kk * c0, ax1, ay1);
             Map(c1 + kk * s1, s1 - kk * c1, ax2, ay2);
             Map(c1, s1, ax, ay);

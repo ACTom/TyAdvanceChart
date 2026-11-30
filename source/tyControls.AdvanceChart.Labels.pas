@@ -679,8 +679,8 @@ var c, s: Double;
 begin
   { scale x diag(1, AYScale) x the turn, in zrender's order (x' = a x + c y,
     y' = b x + d y); the turn as TyRtPoint takes it }
-  c := Cos(ARot);
-  s := Sin(ARot);
+  c := TyJsCos(ARot);
+  s := TyJsSin(ARot);
   A[0] := AScale * c;
   A[1] := -AScale * AYScale * s;
   A[2] := AScale * s;

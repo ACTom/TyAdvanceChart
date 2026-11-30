@@ -2234,10 +2234,10 @@ begin
   sx := Sqrt(AM[0] * AM[0] + AM[1] * AM[1]);
   if sx > 0 then
   begin
-    r := ArcTan2(-AM[1], AM[0]);
-    sy := AM[2] * Sin(r) + AM[3] * Cos(r);
-    if (Abs(AM[2] - sy * Sin(r)) <= 1e-9 * (1 + Abs(sy)))
-      and (Abs(AM[3] - sy * Cos(r)) <= 1e-9 * (1 + Abs(sy))) then
+    r := TyJsAtan2(-AM[1], AM[0]);
+    sy := AM[2] * TyJsSin(r) + AM[3] * TyJsCos(r);
+    if (Abs(AM[2] - sy * TyJsSin(r)) <= 1e-9 * (1 + Abs(sy)))
+      and (Abs(AM[3] - sy * TyJsCos(r)) <= 1e-9 * (1 + Abs(sy))) then
     begin
       PlaceEffect(AEl, sx, sy, AM[4], AM[5], r);
       Exit;
@@ -2441,8 +2441,8 @@ begin
         end;
         if AShape.RotationRad <> 0 then
         begin
-          c := Cos(AShape.RotationRad);
-          s := Sin(AShape.RotationRad);
+          c := TyJsCos(AShape.RotationRad);
+          s := TyJsSin(AShape.RotationRad);
           R := Mat(c, s, -s, c, AShape.RotCX - c * AShape.RotCX + s * AShape.RotCY,
             AShape.RotCY - s * AShape.RotCX - c * AShape.RotCY);
           T := Mul(T, R);

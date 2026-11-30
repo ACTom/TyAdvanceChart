@@ -118,7 +118,9 @@ the JSON ports use. Each unit's header says what it is and how it differs from F
   (`NumDigestAdd`). `expected/num.txt` is FPC's output; `expected/num.dcc32.txt` and `num.dcc64.txt` pin
   the informational lines each Delphi compiler prints differently. In the `single` section (Single
   arithmetic) dcc64 differs only for the square root of a Single expression stored in a Double (FPC
-  takes it in single precision, dcc64 in double), dcc32 (the x87) in six classes.
+  takes it in single precision, dcc64 in double), dcc32 (the x87) in six classes. In the `jsmath`
+  section (JsMath's `TyJs*` functions, 120,000 inputs each) dcc64 gives FPC's bits for every function,
+  and dcc32 differs in all ten digests and in one of the sampled results.
 - `tyadvchart_core.dpr` with `core-fixtures/`: the transcript of the core copy, the same way: FPC builds it
   against TyControls as it is and with the copy laid over it (`scripts/core-copy-check.py run` does both,
   requires the same output, and writes `expected/core.txt`), dcc32 and dcc64 build it with `--core`, and

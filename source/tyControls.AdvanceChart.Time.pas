@@ -218,7 +218,7 @@ function TyFormatTime(AMs: Double; const ATemplate: string;
 implementation
 
 uses tyControls.AdvanceChart.Data, tyControls.AdvanceChart.Handlers,
-  tyControls.StrConsts;
+  tyControls.StrConsts, tyControls.AdvanceChart.JsMath;
 
 const
   cOneSecond = 1000.0;
@@ -468,14 +468,14 @@ function NiceRound(AValue: Double): Double;
 var exp_, f: Double;
 begin
   if AValue <= 0 then Exit(1);
-  exp_ := Floor(Log10(AValue));
-  f := AValue / Power(10, exp_);
+  exp_ := Floor(TyJsLog10(AValue));
+  f := AValue / TyJsPow(10, exp_);
   if f < 1.5 then f := 1
   else if f < 2.5 then f := 2
   else if f < 4 then f := 3
   else if f < 7 then f := 5
   else f := 10;
-  Result := f * Power(10, exp_);
+  Result := f * TyJsPow(10, exp_);
 end;
 
 { How many of AUnit one step spans, from the SAME unmodified approximate

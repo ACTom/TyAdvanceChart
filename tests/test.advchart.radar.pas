@@ -51,7 +51,7 @@ type
     procedure TestTheRingsAreEvenlySpacedAndNotNiceTicks;
     procedure TestAnEmptyColourListIsAnAnswerRatherThanARemainderByZero;
     procedure TestTheCentreBelongsToNoSpoke;
-    procedure TestAPointOnTheRimResolvesToItsOwnSpoke;
+    procedure TestARimPointOnTheNegativeXAxisResolvesAsUpstream;
     procedure TestTheNameFormatterReplacesOnlyTheFirstToken;
     procedure TestShapeIsComparedWhole;
     procedure TestASplitNumberOfZeroIsTheDefaultAndNotZero;
@@ -455,20 +455,52 @@ begin
   AssertEquals('and no answer was invented', 0, Length(d));
 end;
 
-procedure TAdvChartRadarRuleTest.TestAPointOnTheRimResolvesToItsOwnSpoke;
+procedure TAdvChartRadarRuleTest.TestARimPointOnTheNegativeXAxisResolvesAsUpstream;
 var
   r: TTyRadar;
   d: TTyDoubleArray;
   p: TTyPointF;
+  i: Integer;
+
+  function Bits(A: Double): string;
+  var q: QWord;
+  begin
+    Move(A, q, SizeOf(q));
+    Result := IntToHex(q, 16);
+  end;
+
 begin
+  { THE RIM OF SPOKE ONE, the spoke at pi, of four. At the default radius
+    (50) the point is (150, 100), on the centre's row: dy is +0, so the angle
+    is atan2(-0, -1), minus pi (JavaScript's and TyJsAtan2's; FPC's ArcTan2
+    says plus pi), and minus pi is nearer spoke two, at minus a quarter turn,
+    than spoke one. At 75% the sine of pi leaves the point's y one unit in
+    the last place below 100, a hair above the row, and the angle is plus
+    pi: spoke one.
+    Upstream's answers, measured with node
+    tools/advchart-oracle/negative-x-axis.js (echarts.js 6.1.0, the same
+    radar in a 400 x 200 chart, coordToPoint(r, 1) then pointToData):
+    [2, 100] and [1, 100]. }
   r := RadarOf('{"radar":{"indicator":[{"name":"a","max":100},'
     + '{"name":"b","max":100},{"name":"c","max":100},'
     + '{"name":"d","max":100}]}}');
-  r.SetAxisExtent(1, 0, 100);
+  for i := 0 to 3 do
+    r.SetAxisExtent(i, 0, 100);
   p := r.CoordToPoint(r.R1, 1);
+  AssertEquals('on the centre''s row', '4059000000000000', Bits(p.Y));
   AssertTrue('the rim answers', r.PointToData(p, d));
-  AssertEquals('spoke one', 1.0, d[0], 1e-9);
+  AssertEquals('spoke two, as upstream', 2.0, d[0], 0);
   AssertEquals('at its top value', 100.0, d[1], 1e-6);
+  r := RadarOf('{"radar":{"radius":"75%","indicator":[{"name":"a","max":100},'
+    + '{"name":"b","max":100},{"name":"c","max":100},'
+    + '{"name":"d","max":100}]}}');
+  for i := 0 to 3 do
+    r.SetAxisExtent(i, 0, 100);
+  p := r.CoordToPoint(r.R1, 1);
+  AssertEquals('a hair above the row', '4058FFFFFFFFFFFF', Bits(p.Y));
+  AssertTrue('the rim answers at 75%', r.PointToData(p, d));
+  AssertEquals('spoke one, as upstream', 1.0, d[0], 0);
+  AssertEquals('at its top value at 75%', 100.0, d[1], 1e-6);
 end;
 
 procedure TAdvChartRadarRuleTest.TestTheNameFormatterReplacesOnlyTheFirstToken;

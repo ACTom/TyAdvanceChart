@@ -1815,26 +1815,26 @@ begin
           r := APath[i].V[2];
           a0 := APath[i].V[4];
           sweep := APath[i].V[5];
-          px0 := cx + r * Cos(a0);
-          py0 := cy + r * Sin(a0);
+          px0 := cx + r * TyJsCos(a0);
+          py0 := cy + r * TyJsSin(a0);
           if nc = 0 then Add(pckMove, 0, 0, 0, 0, px0, py0)
           else Add(pckLine, 0, 0, 0, 0, px0, py0);
           parts := Ceil(Abs(sweep) / (Pi / 2) - 1e-9);
           if parts < 1 then parts := 1;
           step := sweep / parts;
-          kk := 4 / 3 * Tan(step / 4);
+          kk := 4 / 3 * TyJsTan(step / 4);
           for k := 0 to parts - 1 do
           begin
             a := a0 + step * k;
             b := a + step;
-            c0 := Cos(a); s0 := Sin(a);
-            c1 := Cos(b); s1 := Sin(b);
+            c0 := TyJsCos(a); s0 := TyJsSin(a);
+            c1 := TyJsCos(b); s1 := TyJsSin(b);
             Add(pckCurve, cx + r * (c0 - kk * s0), cy + r * (s0 + kk * c0),
               cx + r * (c1 + kk * s1), cy + r * (s1 - kk * c1),
               cx + r * c1, cy + r * s1);
           end;
-          x := cx + r * Cos(a0 + sweep);
-          y := cy + r * Sin(a0 + sweep);
+          x := cx + r * TyJsCos(a0 + sweep);
+          y := cy + r * TyJsSin(a0 + sweep);
         end;
       zrR:
         begin

@@ -734,8 +734,8 @@ var
     if not TyRectFIsValid(b) then Exit;
     cx2 := (b.Left + b.Right) / 2;
     cy2 := (b.Top + b.Bottom) / 2;
-    ct := Cos(theta);
-    st := Sin(theta);
+    ct := TyJsCos(theta);
+    st := TyJsSin(theta);
     first := True;
     if AEl2.Shape.Kind in [cskCircle, cskEllipse] then
     begin
@@ -767,14 +767,14 @@ var
       u0 := u0 - g / 2; u1 := u1 + g / 2; v0 := v0 - g / 2; v1 := v1 + g / 2;
     end;
     { the rect's four corners back through the turn: their bounds }
-    lx[0] := cx2 + u0 * Cos(theta) - v0 * Sin(theta);
-    ly[0] := cy2 + u0 * Sin(theta) + v0 * Cos(theta);
-    lx[1] := cx2 + u1 * Cos(theta) - v0 * Sin(theta);
-    ly[1] := cy2 + u1 * Sin(theta) + v0 * Cos(theta);
-    lx[2] := cx2 + u1 * Cos(theta) - v1 * Sin(theta);
-    ly[2] := cy2 + u1 * Sin(theta) + v1 * Cos(theta);
-    lx[3] := cx2 + u0 * Cos(theta) - v1 * Sin(theta);
-    ly[3] := cy2 + u0 * Sin(theta) + v1 * Cos(theta);
+    lx[0] := cx2 + u0 * TyJsCos(theta) - v0 * TyJsSin(theta);
+    ly[0] := cy2 + u0 * TyJsSin(theta) + v0 * TyJsCos(theta);
+    lx[1] := cx2 + u1 * TyJsCos(theta) - v0 * TyJsSin(theta);
+    ly[1] := cy2 + u1 * TyJsSin(theta) + v0 * TyJsCos(theta);
+    lx[2] := cx2 + u1 * TyJsCos(theta) - v1 * TyJsSin(theta);
+    ly[2] := cy2 + u1 * TyJsSin(theta) + v1 * TyJsCos(theta);
+    lx[3] := cx2 + u0 * TyJsCos(theta) - v1 * TyJsSin(theta);
+    ly[3] := cy2 + u0 * TyJsSin(theta) + v1 * TyJsCos(theta);
     r.X := Min(Min(lx[0], lx[1]), Min(lx[2], lx[3]));
     r.Y := Min(Min(ly[0], ly[1]), Min(ly[2], ly[3]));
     r.W := Max(Max(lx[0], lx[1]), Max(lx[2], lx[3])) - r.X;
@@ -818,7 +818,7 @@ begin
       fx := AHostNow.Anim.G[9];
       fy := AHostNow.Anim.G[10];
       TyGraphEdgeLine(AHostNow, q1, q2, qc, cv);
-      theta := ArcTan2(q2.Y - q1.Y, q2.X - q1.X);
+      theta := TyJsAtan2(q2.Y - q1.Y, q2.X - q1.X);
       sq := (fsx > 0) and (fsy > 0) and (fsx <> fsy);
     end;
     w := AHostNow.Style.StrokeWidthLogical;

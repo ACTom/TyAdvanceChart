@@ -428,7 +428,7 @@ function TyStyleDrawsWithStroke(const ASeriesType: string): Boolean;
 
 implementation
 
-uses tyControls.AdvanceChart.Scale, tyControls.AdvanceChart.Data;
+uses tyControls.AdvanceChart.Scale, tyControls.AdvanceChart.Data, tyControls.AdvanceChart.JsMath;
 
 type
   TNamedColor = record
@@ -601,7 +601,7 @@ begin
   target := b / 255;
   for digits := 1 to 6 do
   begin
-    scale := IntPower(10, digits);
+    scale := TyJsPow(10, digits);
     found := False;
     best := target;
     bestDist := Infinity;

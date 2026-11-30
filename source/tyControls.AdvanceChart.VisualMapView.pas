@@ -776,7 +776,7 @@ begin
   if AX = 1 then Exit(0);
   if AX = -1 then Exit(Pi);
   if AX = 0 then Exit(1.5707963267948966);
-  Result := ArcCos(AX);
+  Result := TyJsAcos(AX);
 end;
 
 function VAngle(UX, UY, VX, VY: Double): Double;

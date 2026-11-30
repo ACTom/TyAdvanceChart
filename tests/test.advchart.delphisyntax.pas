@@ -23,6 +23,7 @@ const
   ExpFloatCastsOfNonLiterals = 0;
   ExpFinalizationWithoutInitialization = 0;
   ExpLoneHighByteEscapes = 0;
+  ExpRtlMathCalls = 0;
   // Load fails when it finds fewer units than this under source/ (114 when the census was written,
   // 115 since tyControls.AdvanceChart.NativeStr was added, 116 since tyControls.AdvanceChart.HashList).
   MinSourceUnits = 116;
@@ -54,6 +55,7 @@ type
     procedure TestOptionLinksLazUtf8;
     procedure TestHighByteEscapesComeInRuns;
     procedure TestFloatPrecisionSwitches;
+    procedure TestRtlMathFunctions;
   end;
 
 implementation
@@ -1255,6 +1257,96 @@ begin
       'top {$excessprecisionoff}', EntriesWith(list, '{$excessprecision'));
   finally
     list.Free;
+  end;
+end;
+
+const
+  { the run-time library's trigonometric, logarithmic and power functions, lower case }
+  cRtlMathNames: array[0..20] of string = ('sin', 'cos', 'tan', 'arctan', 'arctan2', 'arccos',
+    'arcsin', 'power', 'intpower', 'exp', 'ln', 'log10', 'log2', 'logn', 'sincos', 'sinh', 'cosh',
+    'tanh', 'arcsinh', 'arccosh', 'arctanh');
+  { the calls that stay: JsMath's TyJsSin, TyJsCos and TyJsTan fall back to the run-time library
+    past 2^19 pi/2, where fdlibm's long argument reduction is not transcribed; as (file, routine,
+    the name called), lower case }
+  cRtlMathAllowed: array[0..2, 0..2] of string = (
+    ('tycontrols.advancechart.jsmath.pas', 'tyjssin', 'sin'),
+    ('tycontrols.advancechart.jsmath.pas', 'tyjscos', 'cos'),
+    ('tycontrols.advancechart.jsmath.pas', 'tyjstan', 'tan'));
+
+type
+  { A call of one of cRtlMathNames: the name, then '(' after any white space, qualified or not (a
+    routine of the chart's own with one of these names counts too). The routine a call is in is
+    the one whose 'function' or 'procedure' heading comes last before it in the same file. }
+  TRtlMathCounter = class(TWordWalker)
+    Current: TSourceFile;
+    Routine: string;
+    procedure OnWord(AFile: TSourceFile; const AWord: string; AStart, AEnd: Integer); override;
+  end;
+
+procedure TRtlMathCounter.OnWord(AFile: TSourceFile; const AWord: string; AStart, AEnd: Integer);
+var
+  c, name: string;
+  i, j, k, n: Integer;
+begin
+  if AFile <> Current then
+  begin
+    Current := AFile;
+    Routine := '';
+  end;
+  c := AFile.Code;
+  n := Length(c);
+  if (AWord = 'function') or (AWord = 'procedure') then
+  begin
+    // the heading's name, the last part of a dotted one (TFoo.Bar); none for a procedural type
+    j := AEnd;
+    while (j <= n) and (c[j] in [' ', #9, #10, #13]) do
+      Inc(j);
+    i := j;
+    while (j <= n) and (IsIdentChar(c[j]) or (c[j] = '.')) do
+    begin
+      if c[j] = '.' then
+        i := j + 1;
+      Inc(j);
+    end;
+    name := Lower(Copy(c, i, j - i));
+    if name <> '' then
+      Routine := name;
+    Exit;
+  end;
+  for k := 0 to High(cRtlMathNames) do
+    if AWord = cRtlMathNames[k] then
+    begin
+      j := AEnd;
+      while (j <= n) and (c[j] in [' ', #9, #10, #13]) do
+        Inc(j);
+      if (j > n) or (c[j] <> '(') then
+        Exit;
+      for i := 0 to High(cRtlMathAllowed) do
+        if (Lower(AFile.Name) = cRtlMathAllowed[i, 0]) and (Routine = cRtlMathAllowed[i, 1]) and
+           (AWord = cRtlMathAllowed[i, 2]) then
+          Exit;
+      Finds.Add(AFile, LineOf(AFile, AStart), AWord);
+      Exit;
+    end;
+end;
+
+{ The run-time library's trigonometric, logarithmic and power functions differ between FPC, dcc32
+  and dcc64 in the last bits (and from V8's, which upstream's answers come from); JsMath's TyJs*
+  are fdlibm, as V8 is, and give the same bits on every compiler. }
+procedure TAdvChartDelphiSyntaxTest.TestRtlMathFunctions;
+var
+  w: TRtlMathCounter;
+begin
+  w := TRtlMathCounter.Create;
+  try
+    w.Walk;
+    w.Finds.Check('calls of the run-time library''s trigonometric, logarithmic and power functions ' +
+      '(call JsMath''s instead: TyJsSin, TyJsCos, TyJsTan, TyJsAtan for ArcTan, TyJsAtan2 for ' +
+      'ArcTan2, TyJsAcos for ArcCos, TyJsAsin for ArcSin, TyJsPow for Power and IntPower, TyJsLog ' +
+      'for Ln, TyJsLog10 for Log10; for any other, add its fdlibm transcription to JsMath first)',
+      ExpRtlMathCalls);
+  finally
+    w.Free;
   end;
 end;
 

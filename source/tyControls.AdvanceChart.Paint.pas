@@ -2087,8 +2087,8 @@ begin
     AGY := AY + ALY * AScale;
     Exit;
   end;
-  c := Cos(ARotationRad);
-  s := Sin(ARotationRad);
+  c := TyJsCos(ARotationRad);
+  s := TyJsSin(ARotationRad);
   AGX := AX + (ALX * c + ALY * s) * AScale;
   AGY := AY + (ALY * c - ALX * s) * AScale;
 end;
@@ -2690,10 +2690,10 @@ var
 begin
   if (AShape.Kind <> cskPolygon) or (Length(AShape.Points) < 3) then Exit;
   { the turn that takes the back-to-tip axis onto -y }
-  a := ArcTan2(AShape.Points[2].X - AShape.Points[0].X,
+  a := TyJsAtan2(AShape.Points[2].X - AShape.Points[0].X,
     -(AShape.Points[2].Y - AShape.Points[0].Y));
-  c := Cos(a);
-  s := Sin(a);
+  c := TyJsCos(a);
+  s := TyJsSin(a);
   AShape.Points := Copy(AShape.Points, 0, Length(AShape.Points));
   for i := 0 to High(AShape.Points) do
   begin
@@ -2873,8 +2873,8 @@ var
   function Pt(ATh: Double; out AY: Double): Double;
   var ex, ey: Double;
   begin
-    ex := rx * Cos(ATh);
-    ey := ry * Sin(ATh);
+    ex := rx * TyJsCos(ATh);
+    ey := ry * TyJsSin(ATh);
     Result := cx + ex * cp - ey * sp;
     AY := cy + ex * sp + ey * cp;
   end;
@@ -2922,8 +2922,8 @@ begin
         begin
           cx := v[0]; cy := v[1]; rx := v[2]; ry := v[3];
           a0 := v[4]; da := v[5]; psi := v[6];
-          cp := Cos(psi);
-          sp := Sin(psi);
+          cp := TyJsCos(psi);
+          sp := TyJsSin(psi);
           { the pen goes to the arc's start (PathProxy's arc lines to it) }
           x := Pt(a0, y);
           Put(x, y);
@@ -2935,9 +2935,9 @@ begin
           begin
             t0 := a0 + da * seg / n;
             t1 := a0 + da * (seg + 1) / n;
-            kk := 4 / 3 * Tan((t1 - t0) / 4);
-            c0 := Cos(t0); s0 := Sin(t0);
-            c1 := Cos(t1); s1 := Sin(t1);
+            kk := 4 / 3 * TyJsTan((t1 - t0) / 4);
+            c0 := TyJsCos(t0); s0 := TyJsSin(t0);
+            c1 := TyJsCos(t1); s1 := TyJsSin(t1);
             { on the unit circle, then the ellipse's radii, its turn, its centre }
             p[0] := c0 - kk * s0; p[1] := s0 + kk * c0;
             p[2] := c1 + kk * s1; p[3] := s1 - kk * c1;
@@ -3003,8 +3003,8 @@ begin
     end;
     if AEl.Shape.RotationRad <> 0 then
     begin
-      c := Cos(AEl.Shape.RotationRad);
-      s := Sin(AEl.Shape.RotationRad);
+      c := TyJsCos(AEl.Shape.RotationRad);
+      s := TyJsSin(AEl.Shape.RotationRad);
       F := E;
       E[0] := c * F[0] + s * F[1];
       E[1] := -s * F[0] + c * F[1];
@@ -3208,8 +3208,8 @@ begin
   if AEl.Caption.HasHitRel and ((AEl.Caption.RotationRad <> 0) or AEl.Caption.HitRelOwn)
     and (w = 0) then
   begin
-    c := Cos(AEl.Caption.RotationRad);
-    sn := Sin(AEl.Caption.RotationRad);
+    c := TyJsCos(AEl.Caption.RotationRad);
+    sn := TyJsSin(AEl.Caption.RotationRad);
     dx := AX - AEl.Caption.X;
     dy := AY - AEl.Caption.Y;
     lx := dx * c - dy * sn;
@@ -3358,8 +3358,8 @@ begin
   if IsNan(deg) then deg := 0;
   deg := deg * (180 / Pi);
   rad := deg * Pi / 180;
-  cs := Cos(rad);
-  sn := Sin(rad);
+  cs := TyJsCos(rad);
+  sn := TyJsSin(rad);
   sx := APat.ScaleX;
   if IsNan(sx) or (sx = 0) then sx := 1;
   sy := APat.ScaleY;

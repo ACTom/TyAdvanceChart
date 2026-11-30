@@ -1335,8 +1335,8 @@ begin
   t := '';
   for digits := 1 to 4 do
   begin
-    k := Round(a / 255 * Power(10, digits));
-    v := k / Power(10, digits);
+    k := Round(a / 255 * TyJsPow(10, digits));
+    v := k / TyJsPow(10, digits);
     { the shortest that comes back to the byte (half up, as a parse does) }
     if Trunc(v * 255 + 0.5) = a then
     begin
@@ -2314,7 +2314,7 @@ begin
   if Length(Track) = 0 then Exit(False);
   dx := Track[High(Track)].X - Track[0].X;
   dy := Track[High(Track)].Y - Track[0].Y;
-  Result := Power(dx * dx + dy * dy, 0.5) > TyBrushUnselectThreshold;
+  Result := TyJsPow(dx * dx + dy * dy, 0.5) > TyBrushUnselectThreshold;
 end;
 
 function TTyBrushController.UpdateByMouse(AX, AY: Double; AIsEnd: Boolean): TTyBrushTrigger;
