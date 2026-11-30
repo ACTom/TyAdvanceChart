@@ -31,7 +31,9 @@ the JSON ports use. Each unit's header says what it is and how it differs from F
 - `dynlibs`: FPC's `LoadLibrary`, `GetProcedureAddress` and `UnloadLibrary` over `Winapi.Windows`
   (`Data` reaches kernel32's time zone routines through it). Windows only.
 - `tyfclnum` (this project's own, no FPC unit of that name): every conversion between floating-point
-  numbers and text that the JSON ports make; for now Delphi's RTL with invariant format settings.
+  numbers and text that the JSON ports make, and `StrToBool`: FPC's own conversions, as
+  `source/tyControls.NumberText.pas` ports them, with the locale's separators where FPC's take them. The
+  ports read integers with that unit's ports of FPC's `StrToInt` family.
 - `tyfclutf8` (this project's own, no FPC unit of that name): every conversion of bytes read from a
   stream into a string in the JSON ports.
 
@@ -50,28 +52,20 @@ the JSON ports use. Each unit's header says what it is and how it differs from F
   FPC keeps the raw bytes in its string.
 - `DumpJSON` writes UTF-8, as FPC's does; an unpaired surrogate the port kept comes out as the encoder's
   replacement character (`EF BF BD`), while `AsJSON` keeps the unit.
-- A `TJSONString`'s `AsInteger`, `AsInt64`, `AsQWord`, `AsFloat` and `AsBoolean` use Delphi's
-  conversions where FPC's are built on `Val`. The plain shapes agree (`12`, ` 12`, `12 `, `1.5`, `$1F`,
-  `0x1F`, the empty string; the transcript compares them); others do not: FPC reads `%101` as 5 and `&17`
-  as 15, wraps `2147483648` to an Integer, accepts a leading tab and a trailing line feed, reads `e5` as
-  0, and raises for `Nan` as a Boolean, where the port raises `EConvertError` (and reads `Nan` as True).
-- Floating-point numbers and text do not yet convert as in FPC; matching FPC digit for digit is the
-  subject of a later plan. Measured on this branch with Delphi 13: under dcc64 a Double does not always
-  survive `AsJSON` followed by `GetJSON` (87,410 of 199,957 pseudo-random doubles changed, and in the
-  transcript's `jsonnum` section the literals `0.30000000000000004` (case 17),
-  `2.2250738585072014e-308` (20), `-8.901463875624668` (33), `8.3` (36) and
-  `123456789012345678901234567890` (74), and the double `1/3` made by `TJSONFloatNumber.Create` (25); for
-  example `8.3` is written `8.3000000000000013E+000` and reads back one unit in the last place off);
-  under FPC none did, and under
-  dcc32 none of those did either, but `-0.0` loses its sign there (it is written
-  `0.0000000000000000E+000`; `expected/fcl.dcc32.txt` pins it). dcc64 also reads
-  `1.7976931348623157e308` one unit in the last place low (`7FEFFFFFFFFFFFFE`, where FPC and dcc32 give
-  `7FEFFFFFFFFFFFFF`) and writes it `1.7976931348623158E+308`; it reads
-  `123456789012345678901234567890` one unit low too (`45F8EE90FF6C373D`, FPC `45F8EE90FF6C373E`).
-  Out-of-range literals (`1e309`, `2e308`, `1e400`, `-1e400`, `1.8e308`, `1e4000`, ...) raise
-  `EJSONParser` under both Delphi compilers, where FPC reads them as +Inf or -Inf; `1e999` and `-1e999`
-  are the ones dcc64 reads as +Inf and -Inf (dcc32 raises for them too). Both Delphi compilers write `-0.0` without its sign. The transcript shows
-  these on its informational lines, and pins what each compiler prints there (see `tests/` below).
+- Numbers and their text convert as in FPC: the JSON ports call FPC 3.2.2's own `Str`, `Val`,
+  `FloatToStr`, `TryStrToFloat`, `StrToInt` family and `TryStrToBool`, ported in
+  `source/tyControls.NumberText.pas`. A Double is written and read with FPC's digits and bits, the
+  last-place errors of FPC's conversions included: `-0.0` keeps its sign, `1e309`, `-1e309` and the
+  other out-of-range literals read as +Inf or -Inf, `1.7976931348623157e308` reads as
+  `7FEFFFFFFFFFFFFF`, and a number text of more than 255 characters is refused (`EJSONParser` from the
+  reader, `EConvertError` from a number's `AsString` and a `TJSONString`'s conversions). A
+  `TJSONString`'s `AsInteger`, `AsInt64`, `AsQWord`, `AsFloat` and `AsBoolean` read the shapes FPC's
+  read: `%101` is 5, `&17` is 15, `2147483648` wraps to an Integer, a leading tab is accepted, and
+  `AsFloat` and `AsBoolean` accept a trailing line feed and read `e5` as 0. The transcript's `jsonnum`
+  section compares all of these. Where `Val` cannot read the text, `AsFloat` tries the locale's
+  separators, and setting `AsFloat` writes the locale's decimal separator, as FPC's do. One difference
+  is left: `AsBoolean` of a text read as a NaN (`Nan`) raises `EInvalidOp` under FPC, which does not
+  mask invalid operations, and is True under Delphi, which masks them (the number transcript pins it).
 - Two quirks of FPC's lists on the JSON array side are not copied: setting `TJSONArray.Items[i]` to the
   object already there frees it in FPC; `Move(i, i)` with `i` out of range raises in FPC.
 - Deliberate limits, where FPC has none, each raising the unit's own exception instead of overflowing the

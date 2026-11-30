@@ -27,9 +27,8 @@
   - the overload directives FPC's objfpc mode does without are added; a property's index
     parameter repeats its accessors' const; the UnicodeString overloads that would duplicate the
     string ones are left out; procedure variables are tested with Assigned; HexStr is IntToHex,
-    StrToQWord is StrToUInt64, and a UInt64 is printed with UIntToStr (Delphi's IntToStr takes
-    it for an Int64); array of const takes Delphi's kinds of string and character as well;
-    AsUnicodeString converts nothing;
+    and a UInt64 is printed with UIntToStr (Delphi's IntToStr takes it for an Int64); array of
+    const takes Delphi's kinds of string and character as well; AsUnicodeString converts nothing;
   - JSONStringToString walks the string with PChar, not PAnsiChar; \u escapes: each escape is
     one code unit, appended as it is (an unpaired surrogate is kept; \u0000 is a #0, where FPC's
     drops it); FPC 3.2.2 keeps an escape pending, encodes it to UTF-8 together with the next
@@ -49,20 +48,18 @@
   - DumpJSON writes UTF-8, as FPC's does, not the bytes of the UTF-16 string; an unpaired
     surrogate the port keeps is written as the encoder's replacement character (EF BF BD),
     whereas AsJSON keeps the unit;
-  - floating-point numbers and text are converted by tyfclnum (TyFclTextToFloat for Val,
-    TyFclLocaleTextToFloat for TryStrToFloat, TyFclFloatToText for Str, TyFclFloatToStr for
-    FloatToStr);
+  - numbers and Booleans are read from text, and floats written as text, with FPC's own
+    conversions, ported: StrToInt, StrToInt64, StrToQWord and StrToIntDef are
+    tyControls.NumberText's TyStrToInt, TyStrToInt64, TyStrToUInt64 and TyStrToIntDef; Val,
+    TryStrToFloat, Str, FloatToStr and StrToBool are tyfclnum's TyFclTextToFloat,
+    TyFclLocaleTextToFloat, TyFclFloatToText, TyFclFloatToStr and TyFclStrToBool, built on the same
+    unit, with the locale's separators where FPC's take them. So the results are FPC's, but for the
+    few cases that unit's header names; the one a JSON value meets is AsBoolean of a text read as a
+    NaN ('Nan'), which raises EInvalidOp in FPC, where invalid operations are not masked (FPC's
+    default), and is True here, with the exception masked (Delphi's default);
   - two quirks of FPC's lists are not copied: setting a TJSONArray's Items[i] to the object
     already there frees that object in FPC (the port keeps it), and Move(i, i) with i out of range
     raises in FPC (the port does nothing);
-  - a TJSONString's AsInteger, AsInt64, AsQWord and AsBoolean go through Delphi's StrToInt,
-    StrToInt64, StrToUInt64 and StrToBool, and its AsFloat through TyFclTextToFloat, where FPC's
-    conversions are built on Val. The plain shapes agree ('12', ' 12', '12 ', '1.5', '$1F',
-    '0x1F', the empty string; the transcript compares them); others do not: FPC reads '%101' as 5
-    and '&17' as 15, wraps '2147483648' to an Integer (-2147483648), reads a leading tab ('<tab>7'
-    is 7), a trailing line feed (AsFloat of '7<LF>' is 7) and 'e5' (AsFloat 0, AsBoolean False),
-    and raises EInvalidOp for AsBoolean of 'Nan'; the port raises EConvertError for all of these
-    but 'Nan', which is True (a difference not chased yet: number text is a later plan's);
   - the branches for PAS2JS and for other FPC versions are removed, and so is the include of
     fcl-json.inc (its mode switch, a define these units do not test and a warning switch are
     FPC's only).
@@ -696,7 +693,7 @@ Function GetJSONStringParserHandler: TJSONStringParserHandler;
 
 implementation
 
-Uses typinfo, tyfclnum, tyfclutf8;
+Uses typinfo, tyControls.NumberText, tyfclnum, tyfclutf8;
 
 Resourcestring
   SErrCannotConvertFromNull = 'Cannot convert data from Null value';
@@ -1122,7 +1119,7 @@ end;
 
 procedure TJSONQWordNumber.SetAsString(const AValue: TJSONStringType);
 begin
-  FValue:=StrToUInt64(AValue);
+  FValue:=TyStrToUInt64(AValue);
 end;
 
 function TJSONQWordNumber.GetValue: TJSONVariant;
@@ -1438,7 +1435,7 @@ end;
 
 function TJSONString.GetAsBoolean: Boolean;
 begin
-  Result:=StrToBool(FValue);
+  Result:=TyFclStrToBool(FValue);
 end;
 
 function TJSONString.GetAsFloat: TJSONFloat;
@@ -1451,17 +1448,17 @@ end;
 
 function TJSONString.GetAsInteger: Integer;
 begin
-  Result:=StrToInt(FValue);
+  Result:=TyStrToInt(FValue);
 end;
 
 function TJSONString.GetAsInt64: Int64;
 begin
-  Result:=StrToInt64(FValue);
+  Result:=TyStrToInt64(FValue);
 end;
 
 function TJSONString.GetAsQWord: UInt64;
 begin
-  Result:=StrToUInt64(FValue);
+  Result:=TyStrToUInt64(FValue);
 end;
 
 procedure TJSONString.SetAsInt64(const AValue: Int64);
@@ -1606,7 +1603,7 @@ end;
 
 procedure TJSONBoolean.SetAsString(const AValue: TJSONStringType);
 begin
-  FValue:=StrToBool(AValue);
+  FValue:=TyFclStrToBool(AValue);
 end;
 
 
@@ -1909,7 +1906,7 @@ end;
 
 procedure TJSONIntegerNumber.SetAsString(const AValue: TJSONStringType);
 begin
-  FValue:=StrToInt(AValue);
+  FValue:=TyStrToInt(AValue);
 end;
 
 
@@ -2008,7 +2005,7 @@ end;
 
 procedure TJSONInt64Number.SetAsString(const AValue: TJSONStringType);
 begin
-  FValue:=StrToInt64(AValue);
+  FValue:=TyStrToInt64(AValue);
 end;
 
 function TJSONInt64Number.GetValue: TJSONVariant;
@@ -2204,7 +2201,7 @@ begin
     P:=Pos(']',APath);
     I:=-1;
     If (P>2) then
-      I:=StrToIntDef(Copy(APath,2,P-2),-1);
+      I:=TyStrToIntDef(Copy(APath,2,P-2),-1);
     If (I>=0) and (I<Count) then
        begin
        E:=APath;

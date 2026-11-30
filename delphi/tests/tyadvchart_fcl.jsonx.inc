@@ -18,14 +18,13 @@
     -  134     TJSONObject.Create and TJSONArray.Create with arrays of const (odd count, a number as
                a name, an empty name, a duplicate, a pointer, a class)
     -  135-141 TJSONString's AsInteger, AsInt64, AsFloat (the 64 bits) and AsBoolean of the plain shapes
-               '12', ' 12', '12 ', '1.5', '$1F', '0x1F' and the empty string, where the port's
-               conversions (the RTL's) and FPC's (Val) agree; fpjson's header names the shapes where
-               they do not
-  Left out, because they differ by ruling or by design (the review measured them): the float bits of
-  123456789012345678901234567890 and 1E400 (float text, the numeric plan's; jsonnum pins them),
+               '12', ' 12', '12 ', '1.5', '$1F', '0x1F' and the empty string (jsonnum 83-88 has the
+               shapes where FPC's conversions, built on Val, and Delphi's RTL do not agree; the ports
+               call FPC's)
+  Left out: the float bits of 123456789012345678901234567890 and 1E400, which jsonnum compares (case 74,
+  and case 70 as '1e400'); and, because they differ by design (the review measured them),
   '"<U+1F600>\ud83d"' (an unpaired surrogate, jsonstr 14-16), JSONStringToString of 'a\' + U+015C
-  (jsonstr 33), TJSONString's conversions of other shapes ('%101', '&17', '2147483648', a leading tab,
-  a trailing line feed, 'e5', 'Nan'). *)
+  (jsonstr 33) and a TJSONString's AsBoolean of 'Nan' (see jsonnum's header). *)
 
 const
   { U+4E0A U+4E00 U+9500 U+0122 U+010A U+015C U+012F U+011F U+0108 U+0120 U+017D U+0141 }

@@ -21,8 +21,10 @@
   - strings are Delphi's UTF-16 string (TJSONStringType = string, TJSONCharType = Char), and QWord
     is written UInt64;
   - the scanner's source is a string, so a string token needs no conversion; the default values
-    of parameters are not repeated in the implementation; TryStrToQWord is TryStrToUInt64;
-  - floating-point numbers are read by tyfclnum's TyFclTextToFloat (for Val);
+    of parameters are not repeated in the implementation;
+  - a number token is read with FPC's own conversions, ported: TryStrToQWord and TryStrToInt64 are
+    tyControls.NumberText's TyTextToUInt64 and TyTextToInt64, Val of a float is tyfclnum's
+    TyFclTextToFloat, built on the same unit (so a token over 255 characters is not read, as in FPC);
   - arrays and objects nest at most 1000 levels (together); deeper raises EJSONParser, as the
     reader's other syntax errors do (a deliberate limit, FPC has none: the reader and the
     destructors recurse per level, as FPC's do, and a Delphi program's default stack overflows at
@@ -191,7 +193,7 @@ Type
   
 implementation
 
-uses tyfclnum;
+uses tyControls.NumberText, tyfclnum;
 
 Resourcestring
   SErrUnexpectedEOF   = 'Unexpected EOF encountered.';
@@ -304,7 +306,7 @@ begin
   S:=CurrentTokenString;
   NumberValue(S);
   I:=0;
-  if TryStrToUInt64(S,QW) then
+  if TyTextToUInt64(S,QW) then
     begin
     if QW>UInt64(high(Int64)) then
       QWordValue(QW)
@@ -322,7 +324,7 @@ begin
     end
   else
     begin
-    If TryStrToInt64(S,I64) then
+    If TyTextToInt64(S,I64) then
       if (I64>Maxint) or (I64<-MaxInt) then
         Int64Value(I64)
       Else
