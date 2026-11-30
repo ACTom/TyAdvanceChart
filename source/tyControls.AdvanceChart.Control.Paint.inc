@@ -3903,7 +3903,7 @@ begin
     on every side }
   if APen > 0 then
   begin
-    w := Max(APen, 5);
+    w := Max(APen, 5.0);
     r.X := r.X - w / 2;
     r.Y := r.Y - w / 2;
     r.W := r.W + w;

@@ -1975,7 +1975,7 @@ begin
           el.Caption.AnchorH := lb.AlignH;
           el.Caption.AnchorV := lb.AlignV;
           { [R7-M] the textStyle's opacity (or the root's), and the block }
-          if AInk.HasOpacity then el.Style.Alpha := Max(0, Min(1, AInk.Opacity));
+          if AInk.HasOpacity then el.Style.Alpha := Max(0.0, Min(1.0, AInk.Opacity));
           if Length(lb.Pieces) > 0 then
           begin
             el.Caption.RtPieces := Copy(lb.Pieces, 0, Length(lb.Pieces));

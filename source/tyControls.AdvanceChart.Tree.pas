@@ -743,7 +743,7 @@ var
 begin
   treeDepth := 0;
   for row := 0 to High(AHier.Nodes) do
-    treeDepth := Max(treeDepth, AHier.Nodes[row].Depth);
+    treeDepth := Max(treeDepth, TyIntToDouble(AHier.Nodes[row].Depth));
   eac := True;
   itd := 2;
   node := nil;

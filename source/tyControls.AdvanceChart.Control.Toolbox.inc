@@ -429,7 +429,7 @@ begin
         el.Shape.Image := FTbSpecs[t].Icons[i].IconText;
         sty := TyTbStyleOf(FTbSpecs[t].Icons[i], TbEmphasised(t, i));
         if sty.HasOpacity and not IsNan(sty.Opacity) then
-          el.Style.Alpha := Max(0, Min(1, sty.Opacity));
+          el.Style.Alpha := Max(0.0, Min(1.0, sty.Opacity));
         if unT then TyElementOwnFrame(el, FLastRect.Left + s * ox, FLastRect.Top + s * oy, s,
           TyPointF(FLastRect.Left, FLastRect.Top));
         AList.Add(el);
@@ -468,7 +468,7 @@ begin
         el.Style.FillColor := c;
       end;
       if sty.HasOpacity and not IsNan(sty.Opacity) then
-        el.Style.Alpha := Max(0, Min(1, sty.Opacity));
+        el.Style.Alpha := Max(0.0, Min(1.0, sty.Opacity));
       { [R5-A] the icon style's shadow }
       TyStyleSetShadow(el.Style, TyTbShadowOf(sty));
       if unT then TyElementOwnFrame(el, FLastRect.Left + s * ox, FLastRect.Top + s * oy, s,

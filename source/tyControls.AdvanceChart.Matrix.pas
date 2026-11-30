@@ -2587,7 +2587,7 @@ var
     band := 0;
     if not rectSilent and not s.HasFill then
     begin
-      if ((s.Stroke shr 24) <> 0) and (s.LineWidth > 0) then band := Max(s.LineWidth, 5)
+      if ((s.Stroke shr 24) <> 0) and (s.LineWidth > 0) then band := Max(s.LineWidth, 5.0)
       else rectSilent := True;
     end;
     { [F6a] `cursor`: the cell's, its parent's (_tmpCellModel.get) }

@@ -2564,7 +2564,7 @@ begin
     if stroke then
     begin
       w := lw;
-      if not fill then w := Math.Max(w, cThreshold);
+      if not fill then w := Math.Max(w, TyIntToDouble(cThreshold));
       bw := bw + w / 1;
       bh := bh + w / 1;
       bx := bx - w / 1 / 2;
@@ -2574,7 +2574,7 @@ begin
     if stroke then
     begin
       w := lw;
-      if not fill then w := Math.Max(w, cThreshold);
+      if not fill then w := Math.Max(w, TyIntToDouble(cThreshold));
       if c.Opt.BrushType = btPolygon then
       begin
         if PolyPathContain(c.Points, True, w / 1, AX, AY) then Exit(True);

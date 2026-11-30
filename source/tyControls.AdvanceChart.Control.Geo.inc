@@ -937,8 +937,8 @@ begin
     rr := geo.RoamViewRect;
     cw := (FLastRect.Right - FLastRect.Left) / scale;
     ch := (FLastRect.Bottom - FLastRect.Top) / scale;
-    x := Max(rr.X / scale, 0);
-    y := Max(rr.Y / scale, 0);
+    x := Max(rr.X / scale, 0.0);
+    y := Max(rr.Y / scale, 0.0);
     x2 := Min(rr.W / scale + rr.X / scale, cw);
     y2 := Min(rr.H / scale + rr.Y / scale, ch);
     w := x2 - x;

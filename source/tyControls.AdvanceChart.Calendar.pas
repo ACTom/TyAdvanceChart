@@ -1510,7 +1510,7 @@ var
       el.Caption.Truncate := False;
       el.Caption.RtPieces := pieces;
       el.Caption.RtScale := scale;
-      if hasOp then el.Style.Alpha := Max(0, Min(1, op));
+      if hasOp then el.Style.Alpha := Max(0.0, Min(1.0, op));
       el.Z := spec.Z;
       el.Z2 := 30;
       el.Silent := True;
@@ -1556,7 +1556,7 @@ var
     el.Caption.RotationRad := ARot;
     el.Caption.Truncate := False;
     { [R7-M] the label's opacity, its own else the root's }
-    if hasOp then el.Style.Alpha := Max(0, Min(1, op));
+    if hasOp then el.Style.Alpha := Max(0.0, Min(1.0, op));
     el.Z := spec.Z;
     el.Z2 := 30;
     el.Silent := True;

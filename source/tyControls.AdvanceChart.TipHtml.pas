@@ -556,8 +556,8 @@ begin
         else if ALine.Runs[i].FontSizeLogical <> FInk.NameSizeLogical then
         begin
           own := True;
-          h := Max(h, Round(TyFontPxOf(ALine.Runs[i].FontSizeLogical)
-            * 72 / 96 * 3 / 2));
+          h := Max(h, TyIntToDouble(Round(TyFontPxOf(ALine.Runs[i].FontSizeLogical)
+            * 72 / 96 * 3 / 2)));
         end;
       ttrBox:
         if ALine.Runs[i].BoxHLogical > FInk.LineHeightLogical then
@@ -672,11 +672,11 @@ begin
   rn.Kind := ttrBox;
   rn.Colour := ABox.Bg;
   if not ABox.HasBg then rn.Colour := 0;
-  rn.BoxWLogical := Max(0, ABox.W);
-  rn.BoxHLogical := Max(0, ABox.H);
+  rn.BoxWLogical := Max(0.0, ABox.W);
+  rn.BoxHLogical := Max(0.0, ABox.H);
   r := ABox.Radius;
   if ABox.RadiusPct then r := Min(rn.BoxWLogical, rn.BoxHLogical) * r / 100;
-  rn.BoxRadiusLogical := Max(0, r);
+  rn.BoxRadiusLogical := Max(0.0, r);
   rn.MarginLLogical := ABox.ML;
   rn.MarginRLogical := ABox.MR;
   rn.MarkerSizeLogical := rn.BoxWLogical;
@@ -716,7 +716,7 @@ var
     end;
     if not AKeepNeg then
     begin
-      T := Max(0, T); R := Max(0, R); B := Max(0, B); L := Max(0, L);
+      T := Max(0.0, T); R := Max(0.0, R); B := Max(0.0, B); L := Max(0.0, L);
     end;
   end;
 
@@ -735,7 +735,7 @@ var
       else if LowerCase(w[j]) = 'thin' then wd := 1
       else if LowerCase(w[j]) = 'medium' then wd := 3
       else if LowerCase(w[j]) = 'thick' then wd := 5
-      else if CssLength(w[j], AStyle.SizePx, -1, px) then wd := Max(0, px)
+      else if CssLength(w[j], AStyle.SizePx, -1, px) then wd := Max(0.0, px)
       else if TyTryParseChartColor(w[j], col) then ;
     end;
     { a border without a style is none, as CSS has it }
@@ -882,15 +882,15 @@ begin
     end
     else if prop = 'padding-top' then
     begin
-      if CssLength(val, AStyle.SizePx, -1, px) then ABox.PT := Max(0, px);
+      if CssLength(val, AStyle.SizePx, -1, px) then ABox.PT := Max(0.0, px);
     end
     else if prop = 'padding-bottom' then
     begin
-      if CssLength(val, AStyle.SizePx, -1, px) then ABox.PB := Max(0, px);
+      if CssLength(val, AStyle.SizePx, -1, px) then ABox.PB := Max(0.0, px);
     end
     else if prop = 'padding-left' then
     begin
-      if CssLength(val, AStyle.SizePx, -1, px) then ABox.PL := Max(0, px);
+      if CssLength(val, AStyle.SizePx, -1, px) then ABox.PL := Max(0.0, px);
     end
     else if prop = 'border' then
     begin
@@ -1117,7 +1117,7 @@ begin
   f.Style := st;
   f.Box := box;
   f.Indent := Indent;
-  if box.Display = bdBlock then f.Indent := f.Indent + Max(0, box.ML) + box.PL;
+  if box.Display = bdBlock then f.Indent := f.Indent + Max(0.0, box.ML) + box.PL;
   SetLength(FStack, Length(FStack) + 1);
   FStack[High(FStack)] := f;
 end;

@@ -1219,7 +1219,7 @@ begin
         prec := Min(prec, 20);
         d := ANode.Find('splitNumber');
         if (d = nil) or (d.JSONType = jtNull) then sn := 5 else sn := JsParseIntOf(d);
-        if not IsNan(sn) then sn := Max(sn, 1);
+        if not IsNan(sn) then sn := Max(sn, 1.0);
         step := (ASpec.Extent1 - ASpec.Extent0) / sn;
         { the precision grows until the step survives toFixed, up to 5 }
         while (not (Le(TyJsToNumber(TyJsToFixedStr(step, prec)), step)

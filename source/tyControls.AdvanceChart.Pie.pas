@@ -276,8 +276,8 @@ var
 begin
   Result := Default(TTyXYWH);
   p := nil;
-  radius := Math.Max(AR, 0);
-  inner := Math.Max(AR0, 0);
+  radius := Math.Max(AR, 0.0);
+  inner := Math.Max(AR0, 0.0);
   if (radius <= 0) and (inner <= 0) then Exit;
   if radius <= 0 then
   begin

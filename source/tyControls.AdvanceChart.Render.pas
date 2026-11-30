@@ -2830,8 +2830,8 @@ begin
   begin
     x0 := Max(x0, -2);
     y0 := Max(y0, -2);
-    x1 := Min(x1, Ceil(P.Bitmap.Width * sc / Max(1, P.DeviceScale * P.PPI / 96)) + 2);
-    y1 := Min(y1, Ceil(P.Bitmap.Height * sc / Max(1, P.DeviceScale * P.PPI / 96)) + 2);
+    x1 := Min(x1, Ceil(P.Bitmap.Width * sc / Max(1.0, P.DeviceScale * P.PPI / 96)) + 2);
+    y1 := Min(y1, Ceil(P.Bitmap.Height * sc / Max(1.0, P.DeviceScale * P.PPI / 96)) + 2);
   end;
   bw := x1 - x0;
   bh := y1 - y0;

@@ -207,7 +207,7 @@ begin
       end;
     pakArc:
       begin
-        r := Math.Max(A.R, 0);
+        r := Math.Max(A.R, 0.0);
         TyZrMoveTo(p, TyJsCos(A.StartAngle) * r + A.CX, TyJsSin(A.StartAngle) * r + A.CY);
         TyZrArc(p, A.CX, A.CY, r, A.StartAngle, A.EndAngle, not A.Clockwise);
       end;
@@ -220,8 +220,8 @@ begin
       end;
     pakSector:
       begin
-        r := Math.Max(A.R, 0);
-        r0 := Math.Max(A.R0, 0);
+        r := Math.Max(A.R, 0.0);
+        r0 := Math.Max(A.R0, 0.0);
         if (r > 0) or (r0 > 0) then
         begin
           if r <= 0 then
@@ -1237,7 +1237,7 @@ var
         end;
       pakArc:
         begin
-          r := Math.Max(A.R, 0);
+          r := Math.Max(A.R, 0.0);
           APainter.MoveTo(TyJsCos(A.StartAngle) * r + A.CX,
             TyJsSin(A.StartAngle) * r + A.CY);
           APainter.ArcTo(A.CX, A.CY, r, A.StartAngle, A.EndAngle, not A.Clockwise);
@@ -1251,8 +1251,8 @@ var
         end;
       pakSector:
         begin
-          r := Math.Max(A.R, 0);
-          r0 := Math.Max(A.R0, 0);
+          r := Math.Max(A.R, 0.0);
+          r0 := Math.Max(A.R0, 0.0);
           if (r <= 0) and (r0 <= 0) then Exit;
           if r <= 0 then
           begin
@@ -1940,7 +1940,7 @@ begin
   Result.Kind := cskSector;
   Result.CX := S.CX;
   Result.CY := S.CY;
-  Result.R1 := Math.Max(S.R, 0);
+  Result.R1 := Math.Max(S.R, 0.0);
   if S.R0 > 1e-4 then Result.R0 := S.R0 else Result.R0 := 0;
   if Abs(S.EndAngle - S.StartAngle) > 2 * Pi - 1e-4 then
   begin
@@ -1991,7 +1991,7 @@ begin
               TyPointF(s.X2, s.Y2)]), True, colour, w, dash)
           else
             PtrShapePaint(APainter, AHit, TyShapeCircle(s.CX, s.CY,
-              Math.Max(s.R, 0)), True, colour, w, dash);
+              Math.Max(s.R, 0.0)), True, colour, w, dash);
         end;
       end;
     plpkSector:

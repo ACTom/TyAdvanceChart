@@ -1849,7 +1849,7 @@ begin
     el.Silent := False;
     el.Datum := TyChartDatum(ASolved.SeriesIndex, g.Row, g.Row);
     { Path.contain: the stroke at max(lineWidth, strokeContainThreshold 5) }
-    el.HitSlopLogical := Max(ink.Width, 5) / 2;
+    el.HitSlopLogical := Max(ink.Width, 5.0) / 2;
     SetClip(el);
     el.Anim.Series := ASolved.SeriesIndex;
     el.Anim.Index := g.Row;

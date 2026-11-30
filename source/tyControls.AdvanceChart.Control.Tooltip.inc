@@ -8354,7 +8354,7 @@ begin
     sc := APainter.ScaleF(1);
     if rich then
     begin
-      richBw := Max(Double(0.0), st.BorderWidth);
+      richBw := Max(0.0, TyIntToDouble(st.BorderWidth));
       sBlur := 0;
       sOffX := 0;
       sOffY := 0;
@@ -8606,7 +8606,7 @@ begin
           ruleY := lineTopF + APainter.ScaleF(lines[i].Rules[k].OffsetLogical);
           APainter.BeginPath;
           APainter.RectPath(box.Left + padL, ruleY, box.Right - padR,
-            ruleY + Max(1, APainter.ScaleF(lines[i].Rules[k].WidthLogical)));
+            ruleY + Max(1.0, APainter.ScaleF(lines[i].Rules[k].WidthLogical)));
           APainter.FillPath(TTyColor(lines[i].Rules[k].Colour));
         end;
       if lines[i].Spacer then Continue;

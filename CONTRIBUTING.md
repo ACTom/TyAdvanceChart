@@ -90,6 +90,7 @@ tests/tyadvchart_tests --all --format=plain
   - 方法当事件或回调用时不加 `@`：写 `OnTimer := TimerFired`，不写 `@TimerFired`。取数据的地址、取单元级普通例程的地址，照旧用 `@`。
   - 花括号注释里不能再出现 `{`；这样的注释改用 `(* … *)`。
   - 整数转成 Double：字面量写 `Double(1.0)`，表达式写 `TyIntToDouble(n)`，不要写 `Double(n)`——FPC 在 Delphi 模式下会把整数的二进制位直接当成浮点数，不转换，也不报错。要双精度结果的地方也不能只写 `1.0`：FPC 把它当单精度。
+  - `Min`、`Max` 的两个参数要么都是整数，要么都是 Double：写 `Max(x, 0.0)`，不写 `Max(x, 0)`。一边整数一边 Double 时，FPC 选单精度的重载，结果先舍入成单精度，Delphi 算的是双精度。改了浮点代码就跑 `python scripts/fpc-single-census.py`，它从 FPC 的汇编里找单精度代码，清单见 `scripts/fpc-single-census.txt`（`--selftest` 只检查脚本本身）。
   - 整数类型用两边编译器都认的名字：`UInt64`、`IntPtr`、`UIntPtr`、`Cardinal`、`Integer`，不用 `QWord`、`PtrInt`、`PtrUInt`、`LongWord`、`LongInt`。`PtrInt` 也别换成 `NativeInt`，在 FPC 里那是另一个类型。
   - 条件符号用 `MSWINDOWS` 和 `CPUX64`，不用 `WINDOWS` 和 `CPUX86_64`。
   - 不用 `{$push}` / `{$pop}`。要让一段代码关掉范围和溢出检查，在它前面 include `tyControls.AdvanceChart.ChecksOff.inc`，后面 include `tyControls.AdvanceChart.ChecksBack.inc`；这一对不能嵌套。只有 FPC 认的编译指令，放进同一行的 `{$IFDEF FPC}` 里。

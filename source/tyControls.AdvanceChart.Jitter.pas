@@ -148,7 +148,7 @@ begin
     one, as Math.min and Math.max answer }
   maxJitter := ABand - ARadius * 2;
   if IsNan(AJitter) then actual := NaN
-  else actual := Max(0, AJitter);
+  else actual := Max(0.0, AJitter);
   if IsNan(actual) or IsNan(maxJitter) then actual := NaN
   else if maxJitter < actual then actual := maxJitter;
   Result := AFloat + (TyJitterRandom(AState) - 0.5) * actual;

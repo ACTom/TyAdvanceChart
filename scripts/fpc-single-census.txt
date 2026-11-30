@@ -1,0 +1,4 @@
+# Routines of the neutral units that are meant to be single precision.
+# unit TAB routine TAB why. Checked by scripts/fpc-single-census.py.
+JsMath	TYJSFROUND$DOUBLE$$DOUBLE	Math.fround: rounds to a Single on purpose
+Large	TYLARGEF32$DOUBLE$$DOUBLE	a Float32Array element: stored as a Single on purpose

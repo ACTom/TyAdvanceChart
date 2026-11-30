@@ -613,7 +613,7 @@ begin
     if not FThumbs[k].Enabled then Continue;
     if MaskOver(ModelZLevel('thumbnail', k)) then Continue;
     r := FThumbs[k].Box;
-    e := Math.Max(0, FThumbs[k].Model.BorderWidth) / 2;
+    e := Math.Max(0.0, FThumbs[k].Model.BorderWidth) / 2;
     r.X := r.X - e;
     r.Y := r.Y - e;
     r.W := r.W + 2 * e;

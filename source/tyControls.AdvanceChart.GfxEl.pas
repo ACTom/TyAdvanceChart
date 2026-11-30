@@ -3305,7 +3305,7 @@ begin
         AOut.ZrHit.Box := AOut.ZrHit.PathBox;
         if hasStroke and (AOut.ZrHit.LineScale > 1e-10) and not IsInfinite(lw) then
         begin
-          if hasFill then AOut.ZrHit.LineWidth := Max(lw, 0) / AOut.ZrHit.LineScale
+          if hasFill then AOut.ZrHit.LineWidth := Max(lw, 0.0) / AOut.ZrHit.LineScale
           else AOut.ZrHit.LineWidth := Max(lw, Double(5.0)) / AOut.ZrHit.LineScale;
           AOut.ZrHit.Box := TyGrowByStroke(AOut.ZrHit.PathBox, True, AOut.ZrHit.LineWidth);
         end
@@ -3314,7 +3314,7 @@ begin
       end;
     end;
     if hasStroke and IsInfinite(lw) then AOut.HitSlopLogical := 0
-    else if hasStroke then AOut.HitSlopLogical := Max(lw, 0) * us / ACtx.Scale / 2
+    else if hasStroke then AOut.HitSlopLogical := Max(lw, 0.0) * us / ACtx.Scale / 2
     else if not hasFill then AOut.HitSlopLogical := 5 * us / ACtx.Scale / 2;
     if hasFill and not hasStroke then AOut.HitSlopLogical := 0;
     if not AEl.Invisible then

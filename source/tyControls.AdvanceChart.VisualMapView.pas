@@ -1764,7 +1764,7 @@ begin
     lw := AView.HandleLineWidth;
     if h = 0 then L.Handles[h].Fill := AInStops[0].Color
     else L.Handles[h].Fill := AInStops[High(AInStops)].Color;
-    if not L.Handles[h].Fill.Defined then lw := Max(lw, 4);
+    if not L.Handles[h].Fill.Defined then lw := Max(lw, 4.0);
     lineScale := 1;
     if (Abs(L.Handles[h].Thumb[0] - 1) > 1e-10)
       and (Abs(L.Handles[h].Thumb[3] - 1) > 1e-10) then
@@ -2364,7 +2364,7 @@ var
       el.Caption.Colour := AInk.Text;
       el.Caption.RtPieces := Copy(AText.Pieces, 0, Length(AText.Pieces));
       el.Caption.RtScale := AText.RtScale;
-      el.Style.Alpha := Max(0, Min(1, AOpacity));
+      el.Style.Alpha := Max(0.0, Min(1.0, AOpacity));
     end;
     AList.Add(el);
     Inc(Result);
@@ -2517,7 +2517,7 @@ begin
       if not IsNan(AView.EmphLineWidth) then
         el.Style.StrokeWidthLogical := AView.EmphLineWidth;
       if not IsNan(AView.EmphOpacity) then
-        el.Style.Alpha := Max(0, Min(1, AView.EmphOpacity));
+        el.Style.Alpha := Max(0.0, Min(1.0, AView.EmphOpacity));
     end;
     { [R5-F] the hover's shadow in the emphasis state }
     if ALive.Has and (h <= 1) and ALive.HandleEmph[h] then
