@@ -13,3 +13,7 @@ examples/advchart/gallery/*.json text eol=lf
 # Map data the AdvChart demo registers (GeoJSON from Apache ECharts and its examples):
 # byte for byte, as upstream ships them.
 examples/advchart/maps/** -text
+
+# tyControls.NumberText's text corpus (scripts/numtext-corpus.py writes it): LF, never converted, so a re-run
+# of the script gives the same bytes as the checkout.
+tests/fixtures/numtext-corpus.txt text eol=lf

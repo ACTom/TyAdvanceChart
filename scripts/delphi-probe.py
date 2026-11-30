@@ -28,9 +28,10 @@ looks for an include next to the source file before it looks on the include path
 --standins DIR   puts DIR (compile-only stand-ins) last on the unit and include paths.
 --all            compiles every unit under source/ except the control and the units that need the LCL
                  (see EXCLUDED), and the core copy except the units dcc does not compile yet
-                 (CORE_EXCLUDED); those show up as core.<name>. The units share one output folder per
-                 compiler and dcc's own make logic reuses what compiled. A unit whose first error is in
-                 another file failed because of a unit it uses; its line says which file.
+                 (CORE_EXCLUDED); those show up as core.<name>. A unit under source/ shows up by its name
+                 without PREFIX, one of SOURCE_FULL_NAMES by its full name. The units share one output
+                 folder per compiler and dcc's own make logic reuses what compiled. A unit whose first error
+                 is in another file failed because of a unit it uses; its line says which file.
 --values         builds delphi/tests/tyadvchart_values.dpr with both compilers, runs it, and requires
                  exit code 0 and DELPHI VALUES OK as the last output line.
 --fcl            builds delphi/tests/tyadvchart_fcl.dpr with FPC (FPC's own FCL units; unit path source/ only)
@@ -83,8 +84,13 @@ SRC = os.path.join(ROOT, 'source')
 DEFAULT_BIN = r'C:\Program Files (x86)\Embarcadero\Studio\37.0\bin'
 PREFIX = 'tyControls.AdvanceChart.'
 
+# the units under source/ whose name does not start with PREFIX, by their full name. They are named after
+# TyControls' units (decision 3 of plan 5: they move there later), and UNITS, --all and the summaries name
+# them so; they are compiled from source/ like the others, never taken for a unit of the core copy.
+SOURCE_FULL_NAMES = ['tyControls.NumberText']
+
 UNITS = ['Types', 'StrConsts', 'JsMath', 'JsRegExp', 'Jitter', 'Locate', 'GeoFix', 'Connect', 'Catalog', 'NativeStr',
-         'HashList']
+         'HashList', 'tyControls.NumberText']
 COMPILERS = ['dcc32', 'dcc64']
 # --all leaves out the control unit itself (PREFIX without the dot) and these, which need the LCL
 EXCLUDED = ['Render', 'Images', 'DirtyRect', 'ToolboxDlg', 'KeyNav']
@@ -126,20 +132,39 @@ MSG_RE = re.compile(r'\b([EWFH])(\d{4})\b')
 
 
 def all_units():
-    """The core copy first (the chart's units use it), then the chart's units."""
+    """The core copy first (the chart's units use it), then the chart's units: the name after PREFIX, or
+    the full name of one of SOURCE_FULL_NAMES. A unit under source/ that is neither stops the script."""
     skip = [CORE_PREFIX + x for x in CORE_EXCLUDED]
     names = sorted(f[:-4] for f in os.listdir(CORE_DIR) if f.endswith('.pas'))
     core = [CORE_TAG + n[len(CORE_PREFIX):] for n in names if n not in skip]
     skip = [PREFIX[:-1]] + [PREFIX + x for x in EXCLUDED]
     names = sorted(f[:-4] for f in os.listdir(SRC) if f.endswith('.pas'))
-    return core + [n[len(PREFIX):] for n in names if n not in skip]
+    chart = []
+    for n in names:
+        if n in skip:
+            continue
+        if n in SOURCE_FULL_NAMES:
+            chart.append(n)
+        elif n.startswith(PREFIX):
+            chart.append(n[len(PREFIX):])
+        else:
+            raise SystemExit('source/%s.pas: its name does not start with %s and it is not in SOURCE_FULL_NAMES'
+                             % (n, PREFIX))
+    return core + chart
+
+
+def unit_name(unit):
+    """The Pascal name of a unit as all_units and UNITS name it."""
+    if unit.startswith(CORE_TAG):
+        return CORE_PREFIX + unit[len(CORE_TAG):]
+    if unit in SOURCE_FULL_NAMES:
+        return unit
+    return PREFIX + unit
 
 
 def unit_file(unit):
     """(the folder, the file name) of a unit as all_units and UNITS name it."""
-    if unit.startswith(CORE_TAG):
-        return CORE_DIR, CORE_PREFIX + unit[len(CORE_TAG):] + '.pas'
-    return SRC, PREFIX + unit + '.pas'
+    return (CORE_DIR if unit.startswith(CORE_TAG) else SRC), unit_name(unit) + '.pas'
 
 
 def dcc_args(tmp, standins):

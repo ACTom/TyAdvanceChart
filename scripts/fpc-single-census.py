@@ -34,7 +34,6 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 LIST_FILE = os.path.join(HERE, 'fpc-single-census.txt')
-UNIT_PREFIX = 'tyControls.AdvanceChart.'
 DEFAULT_LAZARUS = r'C:\lazarus'
 TIMEOUT = 1500
 
@@ -53,7 +52,8 @@ def load_probe():
 
 
 def neutral_units(probe):
-    """The chart's own units --all compiles, as the names after the prefix (the core copy's are TyControls')."""
+    """The chart's own units --all compiles, named as the probe names them (the name after its PREFIX, or
+    the full name of one of its SOURCE_FULL_NAMES); the core copy's are TyControls'."""
     return [u for u in probe.all_units() if not u.startswith(probe.CORE_TAG)]
 
 
@@ -80,10 +80,12 @@ def find_single(asm_text):
     return found
 
 
-def short_routine(symbol):
-    """The mangled name without the repeated unit prefix: TYCONTROLS.ADVANCECHART.JSMATH_$$_X -> X."""
+def short_routine(symbol, unit_name=''):
+    """The mangled name without the repeated unit prefix: TYCONTROLS.ADVANCECHART.JSMATH_$$_X -> X, and
+    for a unit named otherwise (UNIT_NAME, its Pascal name) TYCONTROLS.NUMBERTEXT_$$_X -> X."""
     i = symbol.find('_$$_')
-    if i >= 0 and symbol.upper().startswith('TYCONTROLS.ADVANCECHART'):
+    s = symbol.upper()
+    if i >= 0 and (s.startswith('TYCONTROLS.ADVANCECHART') or (unit_name and s.startswith(unit_name.upper()))):
         return symbol[i + 4:]
     return symbol
 
@@ -113,13 +115,14 @@ def default_bgrabitmap():
 
 
 def build(fpc, lazarus, tycontrols, bgrabitmap, units, tmp):
-    """Runs fpc over a program that uses every unit; returns (error lines, the folder with the .s files)."""
+    """Runs fpc over a program that uses every unit (UNITS: their Pascal names); returns (error lines, the folder
+    with the .s files)."""
     out = os.path.join(tmp, 'out')
     os.mkdir(out)
     stub = os.path.join(tmp, 'singlecensus.pas')
     with open(stub, 'w', newline='\n') as f:
         f.write('program singlecensus;\n{$mode objfpc}\nuses\n  ')
-        f.write(',\n  '.join(UNIT_PREFIX + u for u in units))
+        f.write(',\n  '.join(units))
         f.write(';\nbegin\nend.\n')
     src = os.path.join(ROOT, 'source')
     cmd = [fpc, '-B', '-MObjFPC', '-Scghi', '-O1', '-g', '-gl', '-al', '-s', '-vewnq',
@@ -144,11 +147,12 @@ def build(fpc, lazarus, tycontrols, bgrabitmap, units, tmp):
     return errs, out
 
 
-def census(fpc, lazarus, tycontrols, bgrabitmap, units):
-    """The single-precision routines of the units, as {(unit, routine): why}; raises SystemExit on a build error."""
+def census(fpc, lazarus, tycontrols, bgrabitmap, units, unit_name):
+    """The single-precision routines of the units, as {(unit, routine): why}; UNIT_NAME gives a unit's Pascal name
+    (scripts/delphi-probe.py's unit_name). Raises SystemExit on a build error."""
     tmp = tempfile.mkdtemp(prefix='fpc-single-census-')
     try:
-        errs, out = build(fpc, lazarus, tycontrols, bgrabitmap, units, tmp)
+        errs, out = build(fpc, lazarus, tycontrols, bgrabitmap, [unit_name(u) for u in units], tmp)
         if errs:
             print('FPC does not compile the units:')
             for e in errs[:10]:
@@ -156,12 +160,12 @@ def census(fpc, lazarus, tycontrols, bgrabitmap, units):
             raise SystemExit(2)
         found = {}
         for u in units:
-            path = os.path.join(out, (UNIT_PREFIX + u).lower() + '.s')
+            path = os.path.join(out, unit_name(u).lower() + '.s')
             if not os.path.isfile(path):
                 raise SystemExit('no assembler for %s in %s' % (u, out))
             text = open(path, encoding='latin-1').read()
             for routine, why in find_single(text).items():
-                found[(u, short_routine(routine))] = ' '.join(sorted(why))
+                found[(u, short_routine(routine, unit_name(u)))] = ' '.join(sorted(why))
         return found
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
@@ -203,6 +207,8 @@ def selftest():
     assert got == want, (got, want)
     assert short_routine('TYCONTROLS.ADVANCECHART.JSMATH_$$_TYJSFROUND$DOUBLE$$DOUBLE') == 'TYJSFROUND$DOUBLE$$DOUBLE'
     assert short_routine('OTHER_$$_X') == 'OTHER_$$_X'
+    assert short_routine('TYCONTROLS.NUMBERTEXT_$$_K$LONGINT$$LONGINT', 'tyControls.NumberText') == 'K$LONGINT$$LONGINT'
+    assert short_routine('TYCONTROLS.NUMBERTEXT_$$_K') == 'TYCONTROLS.NUMBERTEXT_$$_K'
     extra, gone = compare({('A', 'x'): 'w', ('A', 'y'): 'w'}, {('A', 'y'): 'w', ('B', 'z'): 'w'})
     assert extra == [('A', 'x')] and gone == [('B', 'z')], (extra, gone)
     print('SELFTEST OK')
@@ -231,7 +237,7 @@ def main():
         print('TyControls not found: give --tycontrols or set TY_CORE_DIR')
         return 2
     units = neutral_units(probe)
-    found = census(fpc, args.lazarus, args.tycontrols, args.bgrabitmap, units)
+    found = census(fpc, args.lazarus, args.tycontrols, args.bgrabitmap, units, probe.unit_name)
     listed, lines = read_list(LIST_FILE)
     extra, gone = compare(found, listed)
     for k in extra:

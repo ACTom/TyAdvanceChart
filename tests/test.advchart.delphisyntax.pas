@@ -25,8 +25,9 @@ const
   ExpLoneHighByteEscapes = 0;
   ExpRtlMathCalls = 0;
   // Load fails when it finds fewer units than this under source/ (114 when the census was written,
-  // 115 since tyControls.AdvanceChart.NativeStr was added, 116 since tyControls.AdvanceChart.HashList).
-  MinSourceUnits = 116;
+  // 115 since tyControls.AdvanceChart.NativeStr was added, 116 since tyControls.AdvanceChart.HashList,
+  // 117 since tyControls.NumberText).
+  MinSourceUnits = 117;
 
 type
   TPascalScanTest = class(TTestCase)

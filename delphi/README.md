@@ -120,7 +120,10 @@ the JSON ports use. Each unit's header says what it is and how it differs from F
   arithmetic) dcc64 differs only for the square root of a Single expression stored in a Double (FPC
   takes it in single precision, dcc64 in double), dcc32 (the x87) in six classes. In the `jsmath`
   section (JsMath's `TyJs*` functions, 120,000 inputs each) dcc64 gives FPC's bits for every function,
-  and dcc32 differs in all ten digests and in one of the sampled results.
+  and dcc32 differs in all ten digests and in one of the sampled results. The `text` section runs
+  `source/tyControls.NumberText.pas`, the port of FPC's own float and text conversions, on the texts of
+  `tests/fixtures/numtext-corpus.txt` and on the doubles of its Lazarus test; its lines are compared
+  lines, and dcc32 and dcc64 print every one of them as FPC does.
 - `tyadvchart_core.dpr` with `core-fixtures/`: the transcript of the core copy, the same way: FPC builds it
   against TyControls as it is and with the copy laid over it (`scripts/core-copy-check.py run` does both,
   requires the same output, and writes `expected/core.txt`), dcc32 and dcc64 build it with `--core`, and
