@@ -3,11 +3,14 @@ unit test.advchart.delphisyntax;
   counts. Each phase-1a rewrite task changes the one constant of its construct to 0 first (the
   test goes red), rewrites the sources (green), and commits. "In code" means in the result of
   TyPasCodeOnly: nothing inside a comment, a directive or a string counts. Names match whole
-  words, ignoring case. A failure lists the first five places as file:line. }
-{$mode objfpc}{$H+}
+  words, ignoring case. A failure lists the first five places as file:line.
+  The rules of the syntax read the neutral test set as well (NeutralTestSet: the units of tests/
+  and tests/support/ that include tyadvchart.tests.inc, which run under Delphi too); the rules of
+  the run-time library's math and number text do not, as those tests call the library on purpose. }
+{$I tyadvchart.tests.inc}
 interface
 uses
-  Classes, SysUtils, fpcunit, testregistry, test.pascalscan;
+  Classes, SysUtils, fpcunit, testregistry, test.support.rtl, test.pascalscan;
 
 const
   // The expected counts. Edit these, nothing else, to ratchet.
@@ -25,10 +28,14 @@ const
   ExpLoneHighByteEscapes = 0;
   ExpRtlMathCalls = 0;
   ExpRtlNumberText = 0;
+  ExpNeutralTestLoadCalls = 0;
   // Load fails when it finds fewer units than this under source/ (114 when the census was written,
   // 115 since tyControls.AdvanceChart.NativeStr was added, 116 since tyControls.AdvanceChart.HashList,
   // 117 since tyControls.NumberText).
   MinSourceUnits = 117;
+  // TestTheNeutralTestSetIsComplete fails when the neutral test set holds fewer units than this
+  // (the 53 test units that compile under Delphi, and test.support.rtl, when the set was made).
+  MinNeutralTestUnits = 54;
 
 type
   TPascalScanTest = class(TTestCase)
@@ -59,6 +66,8 @@ type
     procedure TestFloatPrecisionSwitches;
     procedure TestRtlMathFunctions;
     procedure TestRtlNumberText;
+    procedure TestNeutralTestsReadFilesAsUtf8;
+    procedure TestTheNeutralTestSetIsComplete;
   end;
 
 implementation
@@ -146,24 +155,18 @@ type
     Code: string;
     Segs: TTyPasSegs;
     LineStarts: array of Integer;   // offset of the first character of each line
+    Where: string;                  // the folder a failure names before Name: '' for source/
+    Header: string;                 // the directive a unit starts with, as DirectiveText gives it
   end;
 
 var
   Files: TList = nil;
+  TestSet: TList = nil;             // NeutralTestSet's
+  AllFiles: TList = nil;            // SourceAndTests'
 
 function ReadWhole(const AFileName: string): string;
-var
-  fs: TFileStream;
 begin
-  Result := '';
-  fs := TFileStream.Create(AFileName, fmOpenRead or fmShareDenyNone);
-  try
-    SetLength(Result, fs.Size);
-    if fs.Size > 0 then
-      fs.ReadBuffer(Result[1], fs.Size);
-  finally
-    fs.Free;
-  end;
+  Result := TyTestReadText(AFileName);
 end;
 
 function Lower(const S: string): string;
@@ -191,17 +194,40 @@ begin
   SetLength(Result, k);
 end;
 
+{ Fills AFile's Segs, Code and LineStarts from its Text. }
+procedure Prepare(AFile: TSourceFile);
+var
+  p, n: Integer;
+begin
+  AFile.Segs := TyPasScan(AFile.Text);
+  AFile.Code := TyPasCodeOnly(AFile.Text);
+  n := 1;
+  for p := 1 to Length(AFile.Text) do
+    if AFile.Text[p] = #10 then
+      Inc(n);
+  SetLength(AFile.LineStarts, n);
+  AFile.LineStarts[0] := 1;
+  n := 0;
+  for p := 1 to Length(AFile.Text) do
+    if AFile.Text[p] = #10 then
+    begin
+      Inc(n);
+      AFile.LineStarts[n] := p + 1;
+    end;
+end;
+
 { Reads every .pas and .inc file under source/ into Files. The list is built aside and becomes
   Files only when it is complete and holds at least MinSourceUnits units: with every expected
   count at 0, an empty or partial list would let the tests pass on nothing. }
 procedure Load;
+const
+  pat: array[0..1] of string = ('*.pas', '*.inc');
 var
   list: TList;
   names: TStringList;
   sr: TSearchRec;
   dir: string;
-  pat: array[0..1] of string = ('*.pas', '*.inc');
-  i, p, n, k, units: Integer;
+  i, k, units: Integer;
   f: TSourceFile;
 begin
   if Files <> nil then
@@ -224,22 +250,9 @@ begin
     begin
       f := TSourceFile.Create;
       f.Name := names[i];
+      f.Header := '{$itycontrols.advancechart.compiler.inc}';
       f.Text := ReadWhole(dir + names[i]);
-      f.Segs := TyPasScan(f.Text);
-      f.Code := TyPasCodeOnly(f.Text);
-      n := 1;
-      for p := 1 to Length(f.Text) do
-        if f.Text[p] = #10 then
-          Inc(n);
-      SetLength(f.LineStarts, n);
-      f.LineStarts[0] := 1;
-      n := 0;
-      for p := 1 to Length(f.Text) do
-        if f.Text[p] = #10 then
-        begin
-          Inc(n);
-          f.LineStarts[n] := p + 1;
-        end;
+      Prepare(f);
       list.Add(f);
     end;
     for i := 0 to names.Count - 1 do
@@ -266,6 +279,13 @@ end;
 function FileAt(AIndex: Integer): TSourceFile;
 begin
   Result := TSourceFile(Files[AIndex]);
+end;
+
+{ The files under source/ (Load). }
+function SourceFiles: TList;
+begin
+  Load;
+  Result := Files;
 end;
 
 function LineOf(AFile: TSourceFile; APos: Integer): Integer;
@@ -311,6 +331,121 @@ begin
   Result := C in ['A'..'Z', 'a'..'z', '0'..'9', '_'];
 end;
 
+{ True when ADirective, as DirectiveText gives it, includes tyadvchart.tests.inc from any folder. }
+function IncludesTestsInc(const ADirective: string): Boolean;
+const
+  cName = 'tyadvchart.tests.inc}';
+var
+  arg, tail: string;
+begin
+  if Copy(ADirective, 1, 9) = '{$include' then
+    arg := Copy(ADirective, 10, MaxInt)
+  else if Copy(ADirective, 1, 3) = '{$i' then
+    arg := Copy(ADirective, 4, MaxInt)
+  else
+    arg := '';
+  tail := Copy(arg, Length(arg) - Length(cName), MaxInt);
+  Result := (arg = cName) or (tail = '/' + cName) or (tail = '\' + cName);
+end;
+
+{ Adds to AList every .pas file of ADir that includes tyadvchart.tests.inc, sorted by name. AWhere
+  is the folder a failure names before the file's name, AHeader the directive such a unit starts
+  with. }
+procedure AddNeutralTests(AList: TList; const ADir, AWhere, AHeader: string);
+var
+  names: TStringList;
+  sr: TSearchRec;
+  f: TSourceFile;
+  i, k: Integer;
+  member: Boolean;
+begin
+  names := TStringList.Create;
+  try
+    if FindFirst(ADir + '*.pas', faAnyFile, sr) = 0 then
+    begin
+      repeat
+        names.Add(sr.Name);
+      until FindNext(sr) <> 0;
+      FindClose(sr);
+    end;
+    names.Sort;
+    for i := 0 to names.Count - 1 do
+    begin
+      f := TSourceFile.Create;
+      try
+        f.Name := names[i];
+        f.Where := AWhere;
+        f.Header := AHeader;
+        f.Text := ReadWhole(ADir + names[i]);
+        member := False;
+        // only a unit whose text names the include is scanned
+        if Pos('tyadvchart.tests.inc', Lower(f.Text)) > 0 then
+        begin
+          Prepare(f);
+          for k := 0 to High(f.Segs) do
+            if (f.Segs[k].Kind = pskDirective) and IncludesTestsInc(DirectiveText(f, f.Segs[k])) then
+              member := True;
+        end;
+      except
+        f.Free;
+        raise;
+      end;
+      if member then
+        AList.Add(f)
+      else
+        f.Free;
+    end;
+  finally
+    names.Free;
+  end;
+end;
+
+{ The neutral test set: the units of tests/ and tests/support/ that include tyadvchart.tests.inc
+  (they keep source/'s rules, may branch on FPC, and run under Delphi too), tests/ first, each
+  folder sorted by name. Read once for the life of the process. A short set does not fail here, so
+  that the rules still read source/: TestTheNeutralTestSetIsComplete checks its size. }
+function NeutralTestSet: TList;
+var
+  list: TList;
+  dir: string;
+  i: Integer;
+begin
+  if TestSet = nil then
+  begin
+    dir := ExpandFileName(ExtractFilePath(ParamStr(0)) + '..' + PathDelim + 'tests') + PathDelim;
+    list := TList.Create;
+    try
+      AddNeutralTests(list, dir, 'tests/', '{$ityadvchart.tests.inc}');
+      AddNeutralTests(list, dir + 'support' + PathDelim, 'tests/support/', '{$i../tyadvchart.tests.inc}');
+    except
+      for i := 0 to list.Count - 1 do
+        TSourceFile(list[i]).Free;
+      list.Free;
+      raise;
+    end;
+    TestSet := list;
+  end;
+  Result := TestSet;
+end;
+
+{ The files the rules of the syntax read: those under source/ (Load), then the neutral test set. }
+function SourceAndTests: TList;
+var
+  list: TList;
+  i: Integer;
+begin
+  if AllFiles = nil then
+  begin
+    list := TList.Create;
+    for i := 0 to SourceFiles.Count - 1 do
+      list.Add(SourceFiles[i]);
+    for i := 0 to NeutralTestSet.Count - 1 do
+      list.Add(NeutralTestSet[i]);
+    AllFiles := list;
+  end;
+  Result := AllFiles;
+end;
+
 type
   { The places a construct was found. }
   TFinds = class
@@ -340,9 +475,9 @@ begin
   Inc(Count);
   if First.Count < 5 then
     if AWhy = '' then
-      First.Add(AFile.Name + ':' + IntToStr(ALine))
+      First.Add(AFile.Where + AFile.Name + ':' + IntToStr(ALine))
     else
-      First.Add(AFile.Name + ':' + IntToStr(ALine) + ' (' + AWhy + ')');
+      First.Add(AFile.Where + AFile.Name + ':' + IntToStr(ALine) + ' (' + AWhy + ')');
 end;
 
 procedure TFinds.Check(const AWhat: string; AExpected: Integer);
@@ -363,13 +498,14 @@ begin
 end;
 
 type
-  { Walks the identifiers of the code-only text of every file; a descendant says what it counts. }
+  { Walks the identifiers of the code-only text of every file of a list (SourceFiles, SourceAndTests
+    or NeutralTestSet); a descendant says what it counts. }
   TWordWalker = class
     Finds: TFinds;
     constructor Create;
     destructor Destroy; override;
     procedure OnWord(AFile: TSourceFile; const AWord: string; AStart, AEnd: Integer); virtual; abstract;
-    procedure Walk;
+    procedure Walk(AFiles: TList);
   end;
 
   TNameCounter = class(TWordWalker)
@@ -398,16 +534,15 @@ begin
   inherited Destroy;
 end;
 
-procedure TWordWalker.Walk;
+procedure TWordWalker.Walk(AFiles: TList);
 var
   f: TSourceFile;
   c: string;
   k, i, j, n: Integer;
 begin
-  Load;
-  for k := 0 to Files.Count - 1 do
+  for k := 0 to AFiles.Count - 1 do
   begin
-    f := FileAt(k);
+    f := TSourceFile(AFiles[k]);
     c := f.Code;
     n := Length(c);
     i := 1;
@@ -476,15 +611,15 @@ begin
   end;
 end;
 
-procedure CountNames(const AWhat: string; const AWanted: array of string; ASkipFpcLines: Boolean;
-  AExpected: Integer; const ASkipQualified: string = '');
+procedure CountNames(AFiles: TList; const AWhat: string; const AWanted: array of string;
+  ASkipFpcLines: Boolean; AExpected: Integer; const ASkipQualified: string = '');
 var
   w: TNameCounter;
 begin
   w := TNameCounter.Create(AWanted, ASkipFpcLines);
   try
     w.SkipQualified := Lower(ASkipQualified);
-    w.Walk;
+    w.Walk(AFiles);
     w.Finds.Check(AWhat, AExpected);
   finally
     w.Free;
@@ -496,15 +631,20 @@ end;
 procedure TAdvChartDelphiSyntaxTest.TestNestedBraceComments;
 var
   finds: TFinds;
+  scanned: TList;
+  f: TSourceFile;
   i, k: Integer;
 begin
-  Load;
+  scanned := SourceAndTests;
   finds := TFinds.Create;
   try
-    for i := 0 to Files.Count - 1 do
-      for k := 0 to High(FileAt(i).Segs) do
-        if (FileAt(i).Segs[k].Kind = pskBraceComment) and FileAt(i).Segs[k].Nested then
-          finds.Add(FileAt(i), FileAt(i).Segs[k].Line);
+    for i := 0 to scanned.Count - 1 do
+    begin
+      f := TSourceFile(scanned[i]);
+      for k := 0 to High(f.Segs) do
+        if (f.Segs[k].Kind = pskBraceComment) and f.Segs[k].Nested then
+          finds.Add(f, f.Segs[k].Line);
+    end;
     finds.Check('brace comments with a { inside', ExpNestedBraceComments);
   finally
     finds.Free;
@@ -514,16 +654,17 @@ end;
 procedure TAdvChartDelphiSyntaxTest.TestObjFpcMode;
 var
   finds: TFinds;
+  scanned: TList;
   i, k: Integer;
   f: TSourceFile;
   first, isShared: Boolean;
 begin
-  Load;
+  scanned := SourceAndTests;
   finds := TFinds.Create;
   try
-    for i := 0 to Files.Count - 1 do
+    for i := 0 to scanned.Count - 1 do
     begin
-      f := FileAt(i);
+      f := TSourceFile(scanned[i]);
       first := True;
       isShared := Lower(f.Name) = 'tycontrols.advancechart.compiler.inc';
       for k := 0 to High(f.Segs) do
@@ -532,9 +673,10 @@ begin
           // {$mode ...} or {$modeswitch ...}: the mode is set in the shared include only
           if not isShared and (Copy(DirectiveText(f, f.Segs[k]), 1, 6) = '{$mode') then
             finds.Add(f, f.Segs[k].Line);
-          // a unit whose first directive is not the shared include counts as well
+          // a unit whose first directive is not its header (the shared include, or in the
+          // neutral tests tyadvchart.tests.inc) counts as well
           if first and (Lower(ExtractFileExt(f.Name)) = '.pas') and
-             (DirectiveText(f, f.Segs[k]) <> '{$itycontrols.advancechart.compiler.inc}') then
+             (DirectiveText(f, f.Segs[k]) <> f.Header) then
             finds.Add(f, f.Segs[k].Line);
           first := False;
         end;
@@ -542,7 +684,8 @@ begin
         finds.Add(f, 1);
     end;
     finds.Check('{$mode} or {$modeswitch} outside tyControls.AdvanceChart.Compiler.inc, and units ' +
-      'whose first directive is not {$I tyControls.AdvanceChart.Compiler.inc}', ExpObjFpcMode);
+      'whose first directive is not {$I tyControls.AdvanceChart.Compiler.inc} (in the neutral tests ' +
+      '{$I tyadvchart.tests.inc}, in tests/support/ {$I ../tyadvchart.tests.inc})', ExpObjFpcMode);
   finally
     finds.Free;
   end;
@@ -550,8 +693,8 @@ end;
 
 procedure TAdvChartDelphiSyntaxTest.TestFpcTypeNames;
 begin
-  CountNames('FPC type names', ['QWord', 'PQWord', 'PtrInt', 'PtrUInt', 'SizeInt', 'LongWord',
-    'LongInt'], False, ExpFpcTypeNames);
+  CountNames(SourceAndTests, 'FPC type names', ['QWord', 'PQWord', 'PtrInt', 'PtrUInt', 'SizeInt',
+    'LongWord', 'LongInt'], False, ExpFpcTypeNames);
 end;
 
 { The unescaped length of a string literal, given the text between its outer quotes. }
@@ -576,17 +719,18 @@ procedure TAdvChartDelphiSyntaxTest.TestStringCaseLabels;
   characters; the length is taken from the original text at the same place. }
 var
   finds: TFinds;
+  scanned: TList;
   i, ln, p, q, lineEnd: Integer;
   f: TSourceFile;
   code: string;
   ok, odd: Boolean;
 begin
-  Load;
+  scanned := SourceAndTests;
   finds := TFinds.Create;
   try
-    for i := 0 to Files.Count - 1 do
+    for i := 0 to scanned.Count - 1 do
     begin
-      f := FileAt(i);
+      f := TSourceFile(scanned[i]);
       code := f.Code;
       for ln := 1 to Length(f.LineStarts) do
       begin
@@ -634,15 +778,16 @@ end;
 procedure TAdvChartDelphiSyntaxTest.TestCompoundAssignments;
 var
   finds: TFinds;
+  scanned: TList;
   i, p: Integer;
   f: TSourceFile;
 begin
-  Load;
+  scanned := SourceAndTests;
   finds := TFinds.Create;
   try
-    for i := 0 to Files.Count - 1 do
+    for i := 0 to scanned.Count - 1 do
     begin
-      f := FileAt(i);
+      f := TSourceFile(scanned[i]);
       for p := 1 to Length(f.Code) - 1 do
         if (f.Code[p] in ['+', '-', '*', '/']) and (f.Code[p + 1] = '=') then
           finds.Add(f, LineOf(f, p));
@@ -659,7 +804,7 @@ var
 begin
   w := TKeywordCounter.Create;
   try
-    w.Walk;
+    w.Walk(SourceAndTests);
     w.Finds.Check('specialize, generic, is nested', ExpFpcOnlyKeywords);
   finally
     w.Free;
@@ -675,6 +820,7 @@ const
   IncBack = 'tycontrols.advancechart.checksback.inc}';
 var
   finds: TFinds;
+  scanned: TList;
   i, k, openLine: Integer;
   f: TSourceFile;
   d: string;
@@ -685,12 +831,12 @@ var
   end;
 
 begin
-  Load;
+  scanned := SourceAndTests;
   finds := TFinds.Create;
   try
-    for i := 0 to Files.Count - 1 do
+    for i := 0 to scanned.Count - 1 do
     begin
-      f := FileAt(i);
+      f := TSourceFile(scanned[i]);
       openLine := 0;   // the line of the ChecksOff not yet closed, 0 for none
       for k := 0 to High(f.Segs) do
         if f.Segs[k].Kind = pskDirective then
@@ -761,15 +907,16 @@ end;
 procedure TAdvChartDelphiSyntaxTest.TestConditionalSymbols;
 var
   finds: TFinds;
+  scanned: TList;
   i, k: Integer;
   f: TSourceFile;
 begin
-  Load;
+  scanned := SourceAndTests;
   finds := TFinds.Create;
   try
-    for i := 0 to Files.Count - 1 do
+    for i := 0 to scanned.Count - 1 do
     begin
-      f := FileAt(i);
+      f := TSourceFile(scanned[i]);
       for k := 0 to High(f.Segs) do
         if (f.Segs[k].Kind = pskDirective) and
            NamesFpcOnlySymbol(Copy(f.Text, f.Segs[k].Start, f.Segs[k].Len)) then
@@ -786,7 +933,8 @@ procedure TAdvChartDelphiSyntaxTest.TestFpcOnlyNames;
 begin
   // TThread.GetTickCount64 both compilers have; any other GetTickCount64 (SysUtils.GetTickCount64
   // too) counts
-  CountNames('FPC-only names outside {$IFDEF FPC} lines (for TStringArray write TTyStringArray; ' +
+  CountNames(SourceAndTests,
+    'FPC-only names outside {$IFDEF FPC} lines (for TStringArray write TTyStringArray; ' +
     'for TArray<T> a named "array of T" type; for TFPList TTyList; for GetTickCount64 ' +
     'TThread.GetTickCount64; for TryStrToQWord TryStrToUInt64; for TryStrToDWord TryStrToUInt; ' +
     'for Floor64 and Ceil64 TyFloor64 and TyCeil64; for GetLocalTimeOffset TyLocalTimeOffsetMinutes; ' +
@@ -899,7 +1047,7 @@ var
 begin
   w := TFloatCastCounter.Create;
   try
-    w.Walk;
+    w.Walk(SourceAndTests);
     w.Finds.Check('casts to Double, Single, Extended, Real, Currency, Comp or TDateTime of anything ' +
       'but a float literal (write Double(1.0) for a literal, TyIntToDouble(expr) for an integer ' +
       'expression, and no cast for a value that already is a Double)', ExpFloatCastsOfNonLiterals);
@@ -948,7 +1096,7 @@ var
 begin
   w := TSectionWalker.Create;
   try
-    w.Walk;
+    w.Walk(SourceAndTests);
     w.Flush;
     w.Finds.Check('units with a finalization section but no initialization section (Delphi ' +
       'requires one: put an empty initialization on the line before finalization)',
@@ -1077,26 +1225,75 @@ begin
   Result := True;
 end;
 
+{ The name of a directive, lower case: 'ifdef' for $IFDEF FPC, 'i' for $I x.inc. }
+function DirectiveName(const ADirective: string): string;
+var
+  j: Integer;
+begin
+  j := 3;
+  while (j <= Length(ADirective)) and IsIdentChar(ADirective[j]) do
+    Inc(j);
+  Result := Lower(Copy(ADirective, 3, j - 3));
+end;
+
+{ True when APos of AFile's text lies in the first branch of an $IFDEF FPC, at any depth: text that
+  only FPC compiles. }
+function InFpcBranch(AFile: TSourceFile; APos: Integer): Boolean;
+var
+  inFpc: array of Boolean;   // per open conditional: whether its current branch is an $IFDEF FPC's first
+  k, depth: Integer;
+  name: string;
+begin
+  Result := False;
+  depth := 0;
+  k := 0;
+  while (k <= High(AFile.Segs)) and (AFile.Segs[k].Start < APos) do
+  begin
+    if AFile.Segs[k].Kind = pskDirective then
+    begin
+      name := DirectiveName(Copy(AFile.Text, AFile.Segs[k].Start, AFile.Segs[k].Len));
+      if (name = 'ifdef') or (name = 'ifndef') or (name = 'if') or (name = 'ifopt') then
+      begin
+        Inc(depth);
+        if Length(inFpc) < depth then
+          SetLength(inFpc, depth);
+        inFpc[depth - 1] := DirectiveText(AFile, AFile.Segs[k]) = '{$ifdeffpc}';
+      end
+      else if ((name = 'else') or (name = 'elseif')) and (depth > 0) then
+        inFpc[depth - 1] := False
+      else if ((name = 'endif') or (name = 'ifend')) and (depth > 0) then
+        Dec(depth);
+    end;
+    Inc(k);
+  end;
+  for k := 0 to depth - 1 do
+    if inFpc[k] then
+      Result := True;
+end;
+
 { Character escapes of 128..255 (#$80..#$FF, #128..#255, any leading zeros) that do not form whole
   UTF-8 sequences. A run is a longest chain of escapes with nothing between them. With
   --codepage:65001 Delphi decodes the bytes of a run as UTF-8 and every byte that is not part of a
   whole sequence becomes U+FFFD; FPC takes the bytes as they are, so nothing on Lazarus notices.
   Measured with dcc32 and dcc64 (the same): #13#$E2#$96#$B6 gives $000D $25B6, #$E2#$96 one $FFFD,
   #$80#$80 and #13#$E2 two units ($FFFD $FFFD, $000D $FFFD), #$E2#13#$96#$B6 $FFFD $000D $FFFD $FFFD.
-  When a run fails, each of its escapes of 128..255 counts. }
+  When a run fails, each of its escapes of 128..255 counts, unless the run is in the first branch of
+  an $IFDEF FPC, which only FPC reads (the neutral tests feed FPC's string, bytes, malformed UTF-8
+  so). }
 procedure TAdvChartDelphiSyntaxTest.TestHighByteEscapesComeInRuns;
 var
   finds: TFinds;
+  scanned: TList;
   f: TSourceFile;
   c: string;
   runValues, runLines: array of Integer;
-  runCount, i, p, v, e, prevEnd: Integer;
+  runCount, runStart, i, p, v, e, prevEnd: Integer;
 
   procedure CheckRun;
   var
     k: Integer;
   begin
-    if not RunIsWholeUtf8(runValues, runCount) then
+    if not RunIsWholeUtf8(runValues, runCount) and not InFpcBranch(f, runStart) then
       for k := 0 to runCount - 1 do
         if (runValues[k] >= 128) and (runValues[k] <= 255) then
           finds.Add(f, runLines[k]);
@@ -1104,14 +1301,15 @@ var
   end;
 
 begin
-  Load;
+  scanned := SourceAndTests;
   finds := TFinds.Create;
   try
-    for i := 0 to Files.Count - 1 do
+    for i := 0 to scanned.Count - 1 do
     begin
-      f := FileAt(i);
+      f := TSourceFile(scanned[i]);
       c := f.Code;
       runCount := 0;
+      runStart := 0;
       prevEnd := 0;
       p := 1;
       while p <= Length(c) do
@@ -1119,6 +1317,8 @@ begin
         begin
           if prevEnd <> p then
             CheckRun;
+          if runCount = 0 then
+            runStart := p;
           if runCount = Length(runValues) then
           begin
             SetLength(runValues, runCount * 2 + 8);
@@ -1136,22 +1336,12 @@ begin
     end;
     finds.Check('character escapes #$80..#$FF that are not part of a whole UTF-8 sequence in a run ' +
       'of escapes (Delphi reads each such byte as an invalid character, U+FFFD; write the character ' +
-      'itself, or its UTF-8 bytes as one contiguous run like #$E5#$9B#$BD, never joined by +)',
+      'itself, or its UTF-8 bytes as one contiguous run like #$E5#$9B#$BD, never joined by +; malformed ' +
+      'bytes that only FPC''s string can hold, in the first branch of an {$IFDEF FPC})',
       ExpLoneHighByteEscapes);
   finally
     finds.Free;
   end;
-end;
-
-{ The name of a directive, lower case: 'ifdef' for $IFDEF FPC, 'i' for $I x.inc. }
-function DirectiveName(const ADirective: string): string;
-var
-  j: Integer;
-begin
-  j := 3;
-  while (j <= Length(ADirective)) and IsIdentChar(ADirective[j]) do
-    Inc(j);
-  Result := Lower(Copy(ADirective, 3, j - 3));
 end;
 
 { Adds to AList, in order, every directive of the Pascal text AText that is not a conditional itself,
@@ -1381,7 +1571,7 @@ var
 begin
   w := TRtlMathCounter.Create;
   try
-    w.Walk;
+    w.Walk(SourceFiles);
     w.Finds.Check('calls of the run-time library''s trigonometric, logarithmic and power functions ' +
       '(call JsMath''s instead: TyJsSin, TyJsCos, TyJsTan, TyJsAtan for ArcTan, TyJsAtan2 for ' +
       'ArcTan2, TyJsAcos for ArcCos, TyJsAsin for ArcSin, TyJsPow for Power and IntPower, TyJsLog ' +
@@ -1500,7 +1690,7 @@ begin
            not NumberTextAllowed(f, f.Segs[k].Start) then
           w.Finds.Add(f, f.Segs[k].Line, 'a float format specifier');
     end;
-    w.Walk;
+    w.Walk(SourceFiles);
     w.Finds.Check('conversions between numbers and text through the run-time library, as calls ' +
       'or as a float''s format specifier in a string (use tyControls.NumberText, which gives FPC''s ' +
       'results under both compilers: TyValFloat for Val of a Double, TyTextToFloat for ' +
@@ -1510,6 +1700,60 @@ begin
   finally
     w.Free;
   end;
+end;
+
+type
+  { A call of LoadFromFile or LoadFromStream as a method: a '.' before the name and a '(' after it,
+    white space allowed between. test.support.rtl, whose TyTestLoadLines is the place that reads a
+    file so, does not count. }
+  TLoadCallCounter = class(TWordWalker)
+    procedure OnWord(AFile: TSourceFile; const AWord: string; AStart, AEnd: Integer); override;
+  end;
+
+procedure TLoadCallCounter.OnWord(AFile: TSourceFile; const AWord: string; AStart, AEnd: Integer);
+var
+  c: string;
+  i, j: Integer;
+begin
+  if ((AWord <> 'loadfromfile') and (AWord <> 'loadfromstream')) or
+     (Lower(AFile.Name) = 'test.support.rtl.pas') then
+    Exit;
+  c := AFile.Code;
+  i := AStart - 1;
+  while (i >= 1) and (c[i] in [' ', #9, #10, #13]) do
+    Dec(i);
+  j := AEnd;
+  while (j <= Length(c)) and (c[j] in [' ', #9, #10, #13]) do
+    Inc(j);
+  if (i >= 1) and (c[i] = '.') and (j <= Length(c)) and (c[j] = '(') then
+    Finds.Add(AFile, LineOf(AFile, AStart), AWord);
+end;
+
+{ Delphi's TStrings.LoadFromFile and LoadFromStream decode the ANSI code page unless given an
+  encoding, where FPC's string takes the file's bytes as they are: a UTF-8 fixture read so loses
+  its characters under Delphi. The neutral tests read files through test.support.rtl. }
+procedure TAdvChartDelphiSyntaxTest.TestNeutralTestsReadFilesAsUtf8;
+var
+  w: TLoadCallCounter;
+begin
+  w := TLoadCallCounter.Create;
+  try
+    w.Walk(NeutralTestSet);
+    w.Finds.Check('LoadFromFile or LoadFromStream in the neutral tests outside test.support.rtl ' +
+      '(Delphi decodes the ANSI code page; read a file through test.support.rtl: TyTestLoadLines for ' +
+      'its lines, TyTestReadText for its text, TyTestReadBytes for its bytes)', ExpNeutralTestLoadCalls);
+  finally
+    w.Free;
+  end;
+end;
+
+{ Every rule above reads the neutral test set: a set that came out short (a moved folder, a
+  misspelt include) would let them pass on fewer files. }
+procedure TAdvChartDelphiSyntaxTest.TestTheNeutralTestSetIsComplete;
+begin
+  AssertTrue(Format('found %d units in the neutral test set (the units of tests/ and tests/support/ ' +
+    'that include tyadvchart.tests.inc), expected at least %d', [NeutralTestSet.Count,
+    MinNeutralTestUnits]), NeutralTestSet.Count >= MinNeutralTestUnits);
 end;
 
 initialization

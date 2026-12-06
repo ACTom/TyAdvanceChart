@@ -1,5 +1,5 @@
 unit test.advchart.scale.break;
-{$mode objfpc}{$H+}
+{$I tyadvchart.tests.inc}
 { CONTRACT 2 ACCEPTANCE (Tier 0 spec §8 item 5).
 
   The point of these tests is not that breaks work — it is that they were added

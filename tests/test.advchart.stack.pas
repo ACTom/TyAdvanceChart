@@ -1,5 +1,5 @@
 unit test.advchart.stack;
-{$mode objfpc}{$H+}
+{$I tyadvchart.tests.inc}
 { Values that accumulate: `stack`, `stackStrategy`, `stackOrder`.
 
   THESE TESTS ARE THE ONLY GUARD THERE IS. Not one pre-existing assertion in
@@ -263,7 +263,7 @@ end;
 
 procedure TAdvChartStackTest.TestCategoriesAreMatchedByNameNotByPosition;
 begin
-  { STACK BY CATEGORY. The two series list their categories in different
+  (* STACK BY CATEGORY. The two series list their categories in different
     orders, so matching by row POSITION would add the wrong numbers together --
     and every assertion here would still be a number, which is why the two
     orders differ rather than merely existing.
@@ -273,7 +273,7 @@ begin
     category comes from the item's INDEX. The first version of this test used
     the object form, and it failed with 21 rather than 22 -- the port was right
     and the test was wrong. A two-element pair is how a datum names its own
-    category. }
+    category. *)
   Run('{ xAxis: { data: [''A'', ''B''] }, yAxis: {}, series: ['
     + '{ type: ''bar'', stack: ''s'', data: [[''A'', 1], [''B'', 2]] },'
     + '{ type: ''bar'', stack: ''s'', data: [[''B'', 20], [''A'', 10]]}] }');

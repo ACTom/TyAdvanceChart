@@ -1,5 +1,5 @@
 unit test.advchart.boxmerge;
-{$mode objfpc}{$H+}
+{$I tyadvchart.tests.inc}
 { Where a title and a legend go -- held to upstream to the bit.
 
   tools/advchart-oracle/box-merge.js runs ECharts 6.1 at 400 x 300 and records,
@@ -19,7 +19,7 @@ unit test.advchart.boxmerge;
   option's own box, keywords and all; and getLayoutRect's arithmetic goes
   in upstream's order, down to a negative width flipped. }
 interface
-uses Classes, SysUtils, Math, fpcunit, testregistry, fpjson, jsonparser,
+uses Classes, SysUtils, Math, fpcunit, testregistry, test.support.rtl, fpjson, jsonparser,
      tyControls.AdvanceChart.Types, tyControls.AdvanceChart.Option,
      tyControls.AdvanceChart.Layout, tyControls.AdvanceChart.Title,
      tyControls.AdvanceChart.Legend;
@@ -71,15 +71,15 @@ begin
 end;
 
 function HexNum(AData: TJSONData): Double;
-var q: QWord;
+var q: UInt64;
 begin
   if (AData = nil) or (AData.JSONType = jtNull) then Exit(NaN);
-  q := StrToQWord('$' + AData.AsString);
+  q := StrToUInt64('$' + AData.AsString);
   Result := 0;
   Move(q, Result, SizeOf(Result));
 end;
 
-function Bits(A: Double): QWord;
+function Bits(A: Double): UInt64;
 begin
   Result := 0;
   Move(A, Result, SizeOf(Result));
@@ -146,7 +146,7 @@ begin
   AssertTrue('the fixture is where the suite expects it', FileExists(FixturePath));
   sl := TStringList.Create;
   try
-    sl.LoadFromFile(FixturePath);
+    TyTestLoadLines(sl, FixturePath);
     FRoot := GetJSON(sl.Text);
   finally
     sl.Free;
@@ -168,7 +168,7 @@ procedure TAdvChartBoxMergeOracleTest.Miss(const AWhat: string);
 begin
   Inc(FBad);
   if FBad <= 30 then
-    FReport := FReport + LineEnding + '  ' + FName + ': ' + AWhat;
+    FReport := FReport + sLineBreak + '  ' + FName + ': ' + AWhat;
 end;
 
 { To the bit; not-a-number as itself. }

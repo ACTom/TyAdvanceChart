@@ -1,5 +1,5 @@
 unit test.advchart.layout;
-{$mode objfpc}{$H+}
+{$I tyadvchart.tests.inc}
 { CONTRACT 1 ACCEPTANCE, second half (Tier 0 spec §8 item 6).
   The box solver must take a CONTAINER PROVIDER, not a rect, and the same code
   path must serve both "the container is the control's client area" and "the

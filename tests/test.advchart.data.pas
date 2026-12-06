@@ -1,5 +1,5 @@
 unit test.advchart.data;
-{$mode objfpc}{$H+}
+{$I tyadvchart.tests.inc}
 { The columnar data store.
 
   Three things below are load-bearing far past this unit and are worth naming
@@ -18,7 +18,7 @@ unit test.advchart.data;
   that only ever looks at an unfiltered store cannot tell them apart, so the
   round-trip is checked through a filter. }
 interface
-uses Classes, SysUtils, Math, DateUtils, fpcunit, testregistry,
+uses Classes, SysUtils, Math, DateUtils, fpcunit, testregistry, test.support.rtl,
      tyControls.AdvanceChart.Data;
 type
   TAdvChartDataTest = class(TTestCase)
@@ -200,14 +200,14 @@ begin
     point. Reading it through the machine's locale would turn 1.5 into NaN on
     every comma-locale machine and nothing here would notice, because this
     machine is not one. So the locale is changed for the length of the test. }
-  saved := DefaultFormatSettings.DecimalSeparator;
+  saved := FormatSettings.DecimalSeparator;
   try
-    DefaultFormatSettings.DecimalSeparator := ',';
+    FormatSettings.DecimalSeparator := ',';
     v := TyParseDataValue(TyDataText('1.5'), ddtFloat);
     AssertEquals('a point is still a point', 1.5, v, 0);
     AssertTrue('and a comma is not a number', IsNan(TyParseDataValue(TyDataText('1,5'), ddtFloat)));
   finally
-    DefaultFormatSettings.DecimalSeparator := saved;
+    FormatSettings.DecimalSeparator := saved;
   end;
 end;
 
@@ -302,7 +302,7 @@ begin
     offset rather than a fixed number, so it says the same thing everywhere. }
   AssertTrue(TyParseDateMs('2024-03-05T12:00:00', asLocal, False));
   AssertTrue(TyParseDateMs('2024-03-05T12:00:00', asUTC, True));
-  AssertEquals(asUTC + GetLocalTimeOffset * 60000.0, asLocal, 0);
+  AssertEquals(asUTC + TyTestLocalTimeOffset * 60000.0, asLocal, 0);
 end;
 
 procedure TAdvChartDataTest.TestTimeCarriesOverLikeDateUTC;
@@ -359,7 +359,7 @@ end;
 procedure TAdvChartDataTest.TestLocalTimeOffsetMinutesIsTheRtls;
 begin
   { UTC minus local, in minutes, today's: on FPC exactly GetLocalTimeOffset }
-  AssertEquals(GetLocalTimeOffset, TyLocalTimeOffsetMinutes);
+  AssertEquals(TyTestLocalTimeOffset, TyLocalTimeOffsetMinutes);
 end;
 
 { ============================ schema ============================ }
@@ -1029,7 +1029,7 @@ begin
     round trip in both directions. }
   FillLinear(20);
   FEven := True;
-  FS.FilterSelf(@KeepEven);
+  FS.FilterSelf(KeepEven);
   AssertEquals(10, FS.Count);
   AssertEquals('the input is untouched', 20, FS.RawCount);
   AssertTrue(FS.IsFiltered);
@@ -1045,7 +1045,7 @@ procedure TAdvChartDataTest.TestAFilteredOutRowHasNoDataIndex;
 begin
   FillLinear(20);
   FEven := True;
-  FS.FilterSelf(@KeepEven);
+  FS.FilterSelf(KeepEven);
   AssertEquals('row 4 is shown', 2, FS.IndexOfRawIndex(4));
   AssertEquals('row 5 is not', -1, FS.IndexOfRawIndex(5));
 end;
@@ -1101,7 +1101,7 @@ begin
   FS.SelectRange(0, 5, 15);
   AssertEquals(11, FS.Count);
   FEven := True;
-  FS.FilterSelf(@KeepEven);
+  FS.FilterSelf(KeepEven);
   AssertEquals('even rows within 5..15', 5, FS.Count);
   AssertEquals(6, FS.GetRawIndex(0));
 end;
@@ -1124,7 +1124,7 @@ begin
     apart. The symptom would be an axis drawn to the extent of data that is not
     on screen. }
   FillLinear(5);
-  FS.FilterSelf(@KeepNone);
+  FS.FilterSelf(KeepNone);
   AssertEquals(0, FS.Count);
   AssertEquals('the input is still there', 5, FS.RawCount);
   AssertTrue('and it knows it is filtered', FS.IsFiltered);
@@ -1137,7 +1137,7 @@ begin
     a plain procedure would need a global. }
   FillLinear(10);
   FEven := False;
-  FS.FilterSelf(@KeepEven);
+  FS.FilterSelf(KeepEven);
   AssertEquals(5, FS.Count);
   AssertEquals('the odd rows this time', 1, FS.GetRawIndex(0));
 end;
@@ -1239,7 +1239,7 @@ end;
 
 procedure TAdvChartDataTest.TestRepeatedRefillDoesNotGrowTheHeap;
 var
-  before, after: PtrUInt;
+  before, after: UIntPtr;
   i, r: Integer;
 begin
   { Nothing else in this suite watches memory, and a store is refilled on every
@@ -1254,7 +1254,7 @@ begin
       FS.AppendRow([TyDataText('cat' + IntToStr(i mod 7)), TyDataNum(i)]);
     FS.SetOverride(0, TyOverrideKey('symbolSize'), TyDataNum(12));
   end;
-  before := GetFPCHeapStatus.CurrHeapUsed;
+  before := TyTestHeapUsed;
   for r := 0 to 19 do
   begin
     FS.Clear;
@@ -1262,7 +1262,7 @@ begin
       FS.AppendRow([TyDataText('cat' + IntToStr(i mod 7)), TyDataNum(i)]);
     FS.SetOverride(0, TyOverrideKey('symbolSize'), TyDataNum(12));
   end;
-  after := GetFPCHeapStatus.CurrHeapUsed;
+  after := TyTestHeapUsed;
   AssertTrue(Format('heap grew from %d to %d over twenty refills', [before, after]),
     after <= before);
 end;

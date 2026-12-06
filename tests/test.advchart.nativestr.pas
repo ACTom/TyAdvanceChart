@@ -1,5 +1,5 @@
 unit test.advchart.nativestr;
-{$mode objfpc}{$H+}
+{$I tyadvchart.tests.inc}
 { Tests for tyControls.AdvanceChart.NativeStr on FPC, where the native string
   is UTF-8 bytes. The same values are checked under Delphi, in UTF-16, by
   delphi/tests/tyadvchart_values.dpr. Non-ASCII text is written as its bytes. }
@@ -69,9 +69,12 @@ begin
   AssertEquals('one astral character', Length(cGrin), TyFirstCharLen(cGrin));
   AssertEquals('ASCII then BMP', 1, TyFirstCharLen('a' + cGuo));
   { Malformed input: a continuation byte is no lead, so it is one byte long,
-    whatever follows it. }
+    whatever follows it. Only FPC's string holds bytes (Delphi reads these
+    escapes as U+FFFD). }
+  {$IFDEF FPC}
   AssertEquals('two continuation bytes', 1, TyFirstCharLen(#$80#$80));
   AssertEquals('ASCII then a continuation byte', 1, TyFirstCharLen('a'#$80));
+  {$ENDIF}
 end;
 
 procedure TAdvChartNativeStrTest.TestLastCharStart;
@@ -107,7 +110,9 @@ begin
   AssertEquals('b after U+56FD', $62, TyCodePointAt('a' + cGuo + 'b', 5, n));
   AssertEquals('b after U+56FD len', 1, n);
   { Cut short or malformed: these pin what Data's CodePointAt returned
-    before it moved here -- the lead byte itself, one byte long. }
+    before it moved here -- the lead byte itself, one byte long. Only FPC's
+    string holds bytes (Delphi reads these escapes as U+FFFD). }
+  {$IFDEF FPC}
   AssertEquals('U+56FD cut short', $E5, TyCodePointAt(#$E5#$9B, 1, n));
   AssertEquals('U+56FD cut short len', 1, n);
   AssertEquals('U+1F600 cut short', $F0, TyCodePointAt(#$F0#$9F, 1, n));
@@ -120,6 +125,7 @@ begin
   AssertEquals('a lead byte, then ASCII len', cLeadThenAsciiLen, n);
   AssertEquals('$FF', cFF, TyCodePointAt(#$FF, 1, n));
   AssertEquals('$FF len', cFFLen, n);
+  {$ENDIF}
 end;
 
 procedure TAdvChartNativeStrTest.TestCharStartAt;
@@ -132,8 +138,11 @@ begin
   AssertEquals('U+56FD alone', 1, TyCharStartAt(cGuo, 3, 1));
   { The floor holds. }
   AssertEquals('floor inside U+56FD', 2, TyCharStartAt(cGuo, 3, 2));
+  { Only FPC's string holds bytes (Delphi reads these escapes as U+FFFD). }
+  {$IFDEF FPC}
   AssertEquals('continuation bytes down to the floor', 1, TyCharStartAt(#$80#$80, 2, 1));
   AssertEquals('at the floor', 2, TyCharStartAt(#$80#$80, 2, 2));
+  {$ENDIF}
 end;
 
 initialization

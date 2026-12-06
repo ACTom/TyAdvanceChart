@@ -17,7 +17,7 @@ unit test.advchart.hosttraps;
   mask. A test's own 1/0, which shows the same thing the way the host meets it, means something only
   where division by zero traps, so the tests make it only when exZeroDivide is not in the mask. }
 
-{$mode objfpc}{$H+}
+{$I tyadvchart.tests.inc}
 
 interface
 

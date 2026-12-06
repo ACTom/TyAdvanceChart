@@ -1,5 +1,5 @@
 unit test.advchart.jsmath;
-{$mode objfpc}{$H+}
+{$I tyadvchart.tests.inc}
 { JavaScript's Math.sin, cos, atan and atan2, held to V8's own answers.
 
   tools/advchart-oracle/js-math.js draws arguments from a seeded generator
@@ -12,7 +12,7 @@ unit test.advchart.jsmath;
   the last test pins that, so the day FPC's Sin and ArcTan2 agree with V8
   this one says so and the port can drop its own. }
 interface
-uses Classes, SysUtils, Math, fpcunit, testregistry, fpjson, jsonparser,
+uses Classes, SysUtils, Math, fpcunit, testregistry, test.support.rtl, fpjson, jsonparser,
      tyControls.AdvanceChart.JsMath;
 type
   TAdvChartJsMathTest = class(TTestCase)
@@ -45,15 +45,15 @@ begin
 end;
 
 function FromHex(const AHex: string): Double;
-var q: QWord;
+var q: UInt64;
 begin
   Result := 0;
-  q := StrToQWord('$' + AHex);
+  q := StrToUInt64('$' + AHex);
   Move(q, Result, SizeOf(Result));
 end;
 
 function Hex(A: Double): string;
-var q: QWord;
+var q: UInt64;
 begin
   Move(A, q, SizeOf(q));
   Result := LowerCase(IntToHex(q, 16));
@@ -75,7 +75,7 @@ begin
   AssertTrue('the fixture is where the suite expects it', FileExists(FixturePath));
   sl := TStringList.Create;
   try
-    sl.LoadFromFile(FixturePath);
+    TyTestLoadLines(sl, FixturePath);
     FRoot := GetJSON(sl.Text);
   finally
     sl.Free;
@@ -106,7 +106,7 @@ begin
     begin
       Inc(bad);
       if bad <= 10 then
-        report := report + LineEnding + Format('  %s: sin %s cos %s, V8 %s %s',
+        report := report + sLineBreak + Format('  %s: sin %s cos %s, V8 %s %s',
           [r.Strings[4], Hex(TyJsSin(x)), Hex(TyJsCos(x)), r.Strings[1], r.Strings[2]]);
     end;
   end;
@@ -132,7 +132,7 @@ begin
     begin
       Inc(bad);
       if bad <= 10 then
-        report := report + LineEnding + Format('  %s: %s, V8 %s',
+        report := report + sLineBreak + Format('  %s: %s, V8 %s',
           [r.Strings[4], Hex(TyJsAtan(x)), r.Strings[3]]);
     end;
   end;
@@ -145,7 +145,7 @@ begin
     if not Same(TyJsAtan(x), r.Strings[1]) then
     begin
       Inc(bad);
-      report := report + LineEnding + Format('  %s: %s, V8 %s',
+      report := report + sLineBreak + Format('  %s: %s, V8 %s',
         [r.Strings[2], Hex(TyJsAtan(x)), r.Strings[1]]);
     end;
   end;
@@ -171,7 +171,7 @@ begin
     begin
       Inc(bad);
       if bad <= 10 then
-        report := report + LineEnding + Format('  (%s): %s, V8 %s',
+        report := report + sLineBreak + Format('  (%s): %s, V8 %s',
           [r.Strings[3], Hex(TyJsAtan2(y, x)), r.Strings[2]]);
     end;
   end;
@@ -201,7 +201,7 @@ begin
     begin
       Inc(bad);
       if bad <= 10 then
-        report := report + LineEnding + Format('  %s: %s, V8 %s',
+        report := report + sLineBreak + Format('  %s: %s, V8 %s',
           [r.Strings[2], Hex(TyJsAsin(x)), r.Strings[1]]);
     end;
   end;
@@ -228,7 +228,7 @@ begin
     begin
       Inc(bad);
       if bad <= 10 then
-        report := report + LineEnding + Format('  %s: %s, V8 %s',
+        report := report + sLineBreak + Format('  %s: %s, V8 %s',
           [r.Strings[2], Hex(TyJsAcos(x)), r.Strings[1]]);
     end;
     { past a subnormal, where FPC's ArcCos overflows outright }
@@ -259,7 +259,7 @@ begin
     begin
       Inc(bad);
       if bad <= 10 then
-        report := report + LineEnding + Format('  %s: tan %s, V8 %s',
+        report := report + sLineBreak + Format('  %s: tan %s, V8 %s',
           [r.Strings[2], Hex(TyJsTan(x)), r.Strings[1]]);
     end;
   end;
@@ -309,7 +309,7 @@ begin
   AssertTrue('the fixture is where the suite expects it', FileExists(PowLogPath));
   sl := TStringList.Create;
   try
-    sl.LoadFromFile(PowLogPath);
+    TyTestLoadLines(sl, PowLogPath);
     root := GetJSON(sl.Text);
   finally
     sl.Free;
@@ -326,7 +326,7 @@ begin
       begin
         Inc(bad);
         if bad <= 10 then
-          report := report + LineEnding + Format('  pow %s: %s, V8 %s',
+          report := report + sLineBreak + Format('  pow %s: %s, V8 %s',
             [r.Strings[3], Hex(got), r.Strings[2]]);
       end;
     end;
@@ -340,7 +340,7 @@ begin
       begin
         Inc(bad);
         if bad <= 10 then
-          report := report + LineEnding + Format('  log %s: %s, V8 %s',
+          report := report + sLineBreak + Format('  log %s: %s, V8 %s',
             [r.Strings[2], Hex(got), r.Strings[1]]);
       end;
     end;
@@ -631,7 +631,7 @@ begin
     begin
       Inc(bad);
       if bad <= 10 then
-        report := report + LineEnding + Format('  log10 %s: %s, V8 %s',
+        report := report + sLineBreak + Format('  log10 %s: %s, V8 %s',
           [cLog10Rows[i, 0], Hex(got), cLog10Rows[i, 1]]);
     end;
   end;
@@ -660,13 +660,13 @@ const
 var
   i: Integer;
   x, want, got: Double;
-  q: QWord;
+  q: UInt64;
 begin
   for i := 0 to High(Cases) do
   begin
-    q := StrToQWord('$' + Cases[i, 0]);
+    q := StrToUInt64('$' + Cases[i, 0]);
     Move(q, x, 8);
-    q := StrToQWord('$' + Cases[i, 1]);
+    q := StrToUInt64('$' + Cases[i, 1]);
     Move(q, want, 8);
     got := TyJsFround(x);
     Move(got, q, 8);

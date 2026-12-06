@@ -2,7 +2,7 @@
 unit test.dpi.support;
 { Only TyTestCodeOnly and TyTestRepoRoot came over: the AdvChart guards that read the
   library's own source use them. The layout and painting helpers stay in TyControls. }
-{$mode objfpc}{$H+}
+{$I ../tyadvchart.tests.inc}
 interface
 uses
   Classes, SysUtils;

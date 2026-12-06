@@ -1,5 +1,5 @@
 unit test.advchart.stringidentity;
-{$mode objfpc}{$H+}
+{$I tyadvchart.tests.inc}
 { [P2] WHICH NAMES ARE THE SAME NAME, held to upstream.
 
   Upstream keys names by JavaScript string identity: a node's id counts its
@@ -21,7 +21,7 @@ unit test.advchart.stringidentity;
   by a name upstream keys by identity. }
 interface
 
-uses Classes, SysUtils, Math, fpjson, jsonparser, fpcunit, testregistry,
+uses Classes, SysUtils, Math, fpjson, jsonparser, fpcunit, testregistry, test.support.rtl,
      tyControls.AdvanceChart.Types, tyControls.AdvanceChart.Option,
      tyControls.AdvanceChart.Data, tyControls.AdvanceChart.Builder,
      tyControls.AdvanceChart.Tree, tyControls.AdvanceChart.Treemap,
@@ -55,7 +55,7 @@ var sl: TStringList;
 begin
   sl := TStringList.Create;
   try
-    sl.LoadFromFile(ExtractFilePath(ParamStr(0)) + 'fixtures' + PathDelim + AName);
+    TyTestLoadLines(sl, ExtractFilePath(ParamStr(0)) + 'fixtures' + PathDelim + AName);
     Result := sl.Text;
   finally
     sl.Free;
@@ -92,7 +92,7 @@ end;
 procedure TAdvChartStringIdentityOracleTest.Miss(const ACase, AWhat: string);
 begin
   Inc(FBad);
-  if FBad <= 25 then FReport := FReport + LineEnding + '  ' + ACase + ': ' + AWhat;
+  if FBad <= 25 then FReport := FReport + sLineBreak + '  ' + ACase + ': ' + AWhat;
 end;
 
 procedure TAdvChartStringIdentityOracleTest.Report;
@@ -283,7 +283,7 @@ begin
     AssertTrue('the sources are found', files.Count > 20);
     for f := 0 to files.Count - 1 do
     begin
-      lines.LoadFromFile(dir + files[f]);
+      TyTestLoadLines(lines, dir + files[f]);
       for i := 0 to lines.Count - 1 do
       begin
         src := Trim(lines[i]);
@@ -299,7 +299,7 @@ begin
           if Pos(name + '.CaseSensitive := False;', lines[k]) > 0 then insensitive := True;
         end;
         if not found and not insensitive then
-          bad := bad + LineEnding + '  ' + files[f] + ':' + IntToStr(i + 1) + ' ' + name;
+          bad := bad + sLineBreak + '  ' + files[f] + ':' + IntToStr(i + 1) + ' ' + name;
       end;
     end;
     AssertTrue('sorted lists were found', n >= 10);

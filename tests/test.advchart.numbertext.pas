@@ -1,5 +1,5 @@
 unit test.advchart.numbertext;
-{$mode objfpc}{$H+}
+{$I tyadvchart.tests.inc}
 { Tests for tyControls.NumberText, the port of FPC 3.2.2's own conversions between numbers and text.
   The reference answer is FPC's own run-time library (the plan's decision 15): each test calls the RTL
   routine and the unit's on the same input and wants the same text, or the same code, result, bits or
@@ -18,7 +18,7 @@ unit test.advchart.numbertext;
   precision clamp's run everywhere. }
 interface
 uses
-  Classes, SysUtils, fpcunit, testregistry, tyControls.NumberText;
+  Classes, SysUtils, StrUtils, fpcunit, testregistry, test.support.rtl, tyControls.NumberText;
 
 type
   TAdvChartNumberTextTest = class(TTestCase)
@@ -66,7 +66,7 @@ const
   cShown = 5;
   { the target the unit copies, where its routines give the run-time library's results: FPC for x86_64
     where Extended is Double (Win64) }
-  {$IF DEFINED(CPUX64) AND NOT DEFINED(FPC_HAS_TYPE_EXTENDED)}
+  {$IF DEFINED(FPC) AND DEFINED(CPUX64) AND NOT DEFINED(FPC_HAS_TYPE_EXTENDED)}
   cRtlTwin = True;
   {$ELSE}
   cRtlTwin = False;
@@ -283,7 +283,7 @@ begin
   texts := TStringList.Create;
   sections := TStringList.Create;
   try
-    lines.LoadFromFile(ExtractFilePath(ParamStr(0)) + 'fixtures' + PathDelim + 'numtext-corpus.txt');
+    TyTestLoadLines(lines, ExtractFilePath(ParamStr(0)) + 'fixtures' + PathDelim + 'numtext-corpus.txt');
     section := -1;
     for i := 0 to lines.Count - 1 do
       if (lines[i] <> '') and (lines[i][1] = '#') then
@@ -292,7 +292,7 @@ begin
       begin
         if section < 0 then
           raise Exception.Create('corpus: a text before the first section name');
-        texts.AddObject(DecodeLine(lines[i]), TObject(PtrInt(section)));
+        texts.AddObject(DecodeLine(lines[i]), TObject(IntPtr(section)));
       end;
     if texts.Count < cMinCorpusTexts then
       raise Exception.CreateFmt('corpus: %d texts, expected at least %d', [texts.Count, cMinCorpusTexts]);
@@ -325,7 +325,7 @@ end;
 
 function SectionOf(AIndex: Integer): string;
 begin
-  Result := GSections[PtrInt(GTexts.Objects[AIndex])];
+  Result := GSections[IntPtr(GTexts.Objects[AIndex])];
 end;
 
 { ---- counting the differences ---- }
@@ -342,7 +342,7 @@ procedure TDiffs.Add(const AWhat: string);
 begin
   Inc(Count);
   if Count <= cShown then
-    First := First + LineEnding + '  ' + AWhat;
+    First := First + sLineBreak + '  ' + AWhat;
 end;
 
 procedure TDiffs.Check(ATest: TTestCase; const AWhat: string);
@@ -354,7 +354,7 @@ end;
 
 function FormatWith(ADecimal, AThousand: Char): TFormatSettings;
 begin
-  Result := DefaultFormatSettings;
+  Result := FormatSettings;
   Result.DecimalSeparator := ADecimal;
   Result.ThousandSeparator := AThousand;
 end;
@@ -538,7 +538,7 @@ begin
         Inc(diffs.Compared);
         if not ok then
           diffs.Add(Format('%s %s %s%s: with '','' %s %s, with #0 %s %s', [what, SectionOf(i),
-            Shown(GTexts[i]), BoolToStr(hasComma, ' (has a comma)', ''), BoolToStr(r1, True), HexOf(d1),
+            Shown(GTexts[i]), IfThen(hasComma, ' (has a comma)', ''), BoolToStr(r1, True), HexOf(d1),
             BoolToStr(r2, True), HexOf(d2)]));
       end;
     AssertTrue('no text of the corpus has a comma, so the known difference is not checked', commas > 0);
@@ -897,7 +897,7 @@ begin
         diffs.Add(Format('%s %s: TryStrToUInt64 %s %s, TyTextToUInt64 %s %s', [SectionOf(i), Shown(t),
           BoolToStr(r1, True), UIntToStr(q1), BoolToStr(r2, True), UIntToStr(q2)]));
       q1 := cUInt64Sentinel;
-      r1 := TryStrToQWord(t, q1);
+      r1 := TryStrToUInt64(t, q1);
       Inc(diffs.Compared);
       if (r1 <> r2) or (q1 <> q2) then
         diffs.Add(Format('%s %s: TryStrToQWord %s %s, TyTextToUInt64 %s %s', [SectionOf(i), Shown(t),
@@ -1004,7 +1004,7 @@ begin
   PByte(@v)^ := cBoolSentinel;
   try
     if AFpc then
-      ok := TryStrToBool(AText, v, AFs)
+      ok := {$IFDEF FPC}TryStrToBool(AText, v, AFs){$ELSE}TryStrToBool(AText, v){$ENDIF}
     else
       ok := TyTextToBool(AText, v, ADecimal, AThousand);
     Result := BoolToStr(ok, True) + ' ' + IntToStr(PByte(@v)^);

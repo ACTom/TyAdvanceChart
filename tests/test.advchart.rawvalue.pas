@@ -1,5 +1,5 @@
 unit test.advchart.rawvalue;
-{$mode objfpc}{$H+}
+{$I tyadvchart.tests.inc}
 { A raw value written as text, read the way upstream reads it -- held to the
   bit.
 
@@ -14,7 +14,7 @@ unit test.advchart.rawvalue;
   when Number agrees -- and never a nought read off a string with an `x` past
   its first character. }
 interface
-uses Classes, SysUtils, Math, fpcunit, testregistry, fpjson, jsonparser,
+uses Classes, SysUtils, Math, fpcunit, testregistry, test.support.rtl, fpjson, jsonparser,
      tyControls.AdvanceChart.Types, tyControls.AdvanceChart.Scale,
      tyControls.AdvanceChart.Data;
 type
@@ -43,14 +43,14 @@ begin
 end;
 
 function HexNum(const AHex: string): Double;
-var q: QWord;
+var q: UInt64;
 begin
-  q := StrToQWord('$' + AHex);
+  q := StrToUInt64('$' + AHex);
   Result := 0;
   Move(q, Result, SizeOf(Result));
 end;
 
-function BitsOf(A: Double): QWord;
+function BitsOf(A: Double): UInt64;
 begin
   Result := 0;
   Move(A, Result, SizeOf(Result));
@@ -77,7 +77,7 @@ begin
   AssertTrue('the fixture is where the suite expects it', FileExists(FixturePath));
   sl := TStringList.Create;
   try
-    sl.LoadFromFile(FixturePath);
+    TyTestLoadLines(sl, FixturePath);
     FRoot := GetJSON(sl.Text);
   finally
     sl.Free;
@@ -122,7 +122,7 @@ begin
       begin
         Inc(bad);
         if bad <= 30 then
-          report := report + LineEnding + Format('  [%d] %s: got %s (%.16x), want %s',
+          report := report + sLineBreak + Format('  [%d] %s: got %s (%.16x), want %s',
             [i, StringReplace(r.Strings['in'], #10, '\n', [rfReplaceAll]),
              TyJsNumberToString(got), BitsOf(got), r.Strings['nText']]);
         Continue;
@@ -131,7 +131,7 @@ begin
       begin
         Inc(bad);
         if bad <= 30 then
-          report := report + LineEnding + Format('  [%d] String(n) %s, want %s',
+          report := report + sLineBreak + Format('  [%d] String(n) %s, want %s',
             [i, TyJsNumberToString(got), r.Strings['nText']]);
       end;
       if r.Find('cell').JSONType <> jtNull then
@@ -142,7 +142,7 @@ begin
         begin
           Inc(bad);
           if bad <= 30 then
-            report := report + LineEnding + Format('  [%d] cell %s, want %s',
+            report := report + sLineBreak + Format('  [%d] cell %s, want %s',
               [i, cell, r.Strings['cell']]);
         end;
       end;
@@ -188,7 +188,7 @@ begin
     AssertTrue('Number(.) is NaN', IsNan(TyJsToNumber('.')));
     AssertEquals('Number(.5)', 0.5, TyJsToNumber('.5'));
     AssertEquals('Number(5.)', 5, TyJsToNumber('5.'));
-    AssertTrue('Number(-0) is minus nought', BitsOf(TyJsToNumber('-0')) = QWord($8000000000000000));
+    AssertTrue('Number(-0) is minus nought', BitsOf(TyJsToNumber('-0')) = UInt64($8000000000000000));
     AssertTrue('Number(1e400) overflows', IsInfinite(TyJsToNumber('1e400')));
     AssertEquals('Number(1e-400) underflows', 0, TyJsToNumber('1e-400'));
     { parseFloat(): the longest prefix; no radix; the tail unread. }
@@ -238,9 +238,12 @@ begin
   AssertEquals('white space only', '', TyJsTrim(NBSP + IDSP + BOM + LSEP + ' '));
   AssertEquals('empty', '', TyJsTrim(''));
   { Malformed UTF-8: these pin what the code returned before the decoder
-    moved to the native-string unit -- a lone 10xxxxxx byte is no space. }
+    moved to the native-string unit -- a lone 10xxxxxx byte is no space. Only
+    FPC's string holds bytes (Delphi reads these escapes as U+FFFD). }
+  {$IFDEF FPC}
   AssertEquals('a lone continuation byte last', 'a'#$80, TyJsTrim('a'#$80));
   AssertEquals('a lone continuation byte first', #$80'a', TyJsTrim(#$80'a'));
+  {$ENDIF}
 end;
 
 { Number(String(x)) is x, to the bit, for every Double -- the shortest text
@@ -249,7 +252,7 @@ end;
   them, the extremes. }
 procedure TAdvChartRawValueOracleTest.TestEveryDoubleReadsBackFromItsOwnText;
 var
-  seed, bits, back: QWord;
+  seed, bits, back: UInt64;
   i, bad: Integer;
   x, y: Double;
   txt, report: string;
@@ -257,7 +260,7 @@ var
 begin
   mask := GetExceptionMask;
   SetExceptionMask(mask + [exInvalidOp, exOverflow, exUnderflow, exZeroDivide, exPrecision]);
-  seed := QWord($9E3779B97F4A7C15);
+  seed := UInt64($9E3779B97F4A7C15);
   bad := 0;
   report := '';
   try
@@ -287,7 +290,7 @@ begin
       begin
         Inc(bad);
         if bad <= 20 then
-          report := report + LineEnding + Format('  %.16x -> %s -> %.16x', [bits, txt, back]);
+          report := report + sLineBreak + Format('  %.16x -> %s -> %.16x', [bits, txt, back]);
       end;
       { parseFloat reads the same text the same way. }
       y := TyJsParseFloat(txt + 'px');
@@ -296,7 +299,7 @@ begin
       begin
         Inc(bad);
         if bad <= 20 then
-          report := report + LineEnding + Format('  parseFloat %s -> %.16x', [txt, back]);
+          report := report + sLineBreak + Format('  parseFloat %s -> %.16x', [txt, back]);
       end;
     end;
   finally

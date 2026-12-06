@@ -1,5 +1,5 @@
 unit test.advchart.paint;
-{$mode objfpc}{$H+}
+{$I tyadvchart.tests.inc}
 { The paint list: ordering, and the ONE hit-test path.
   Pure -- no painter is involved in deciding order or answering the pointer. }
 interface

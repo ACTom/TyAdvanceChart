@@ -1,5 +1,5 @@
 unit test.advchart.handlers;
-{$mode objfpc}{$H+}
+{$I tyadvchart.tests.inc}
 { Named handlers and template strings -- what a function-valued option becomes
   when the host cannot run JavaScript. Pure: no painter, no chart, no handle. }
 interface
@@ -112,12 +112,12 @@ procedure TAdvChartHandlersTest.TestPercentOnlyWhenThereIsOne;
 var p: TTyChartParams;
 begin
   p := One('Mon', 'S', 120);
-  { Most series have no percentage. Printing a 0 there would be a number the
+  (* Most series have no percentage. Printing a 0 there would be a number the
     chart made up.
     [Revised in batch 35: this pinned 'Mon: '. Upstream's formatTpl only
     knows d as a letter where the series has a percentage -- its $vars come
     from the pie's or the funnel's params -- so everywhere else `{d}` is
-    text like any other and stays as written.] }
+    text like any other and stays as written.] *)
   AssertEquals('no percent', 'Mon: {d}', TyChartFormatTemplate('{b}: {d}', p));
   p[0].HasPercent := True;
   p[0].Percent := 42.5;
@@ -146,11 +146,11 @@ end;
 
 procedure TAdvChartHandlersTest.TestIndexPastTheEndExpandsToNothing;
 begin
-  { An axis tooltip whose series list is shorter than the author expected.
+  (* An axis tooltip whose series list is shorter than the author expected.
     [Revised in batch 35: this expanded '{a5}' to nothing. Upstream's
     formatTpl only ever looks for the indices of the series it was given, so
     '{a5}' among two series is text and stays as written -- which also shows
-    the author which placeholder had nothing behind it.] }
+    the author which placeholder had nothing behind it.] *)
   AssertEquals('Sales: 120 / {a5}: {c5}',
                TyChartFormatTemplate('{a0}: {c0} / {a5}: {c5}', Two));
 end;
@@ -179,9 +179,9 @@ begin
   SetLength(p[0].DimensionNames, 2);
   p[0].DimensionNames[0] := 'qty';
   p[0].DimensionNames[1] := 'price';
-  { [Revised in batch 35: these expanded. Upstream expands `{@dim}` in a
+  (* [Revised in batch 35: these expanded. Upstream expands `{@dim}` in a
     LABEL formatter only (getFormattedLabel); a tooltip template goes through
-    formatTpl alone, which has no '@' form, and leaves it as written.] }
+    formatTpl alone, which has no '@' form, and leaves it as written.] *)
   AssertEquals('price {@price}', TyChartFormatTemplate('price {@price}', p));
   AssertEquals('qty {@qty}', TyChartFormatTemplate('qty {@qty}', p));
 end;
@@ -192,8 +192,8 @@ begin
   p := One('P', 'S', 0);
   SetLength(p[0].Values, 3);
   p[0].Values[0] := 1; p[0].Values[1] := 2; p[0].Values[2] := 3;
-  { [Revised in batch 35: '{@[2]}' expanded to 3 -- see TestNamedDimension:
-    a tooltip template has no '@' form upstream.] }
+  (* [Revised in batch 35: '{@[2]}' expanded to 3 -- see TestNamedDimension:
+    a tooltip template has no '@' form upstream.] *)
   AssertEquals('{@[2]}', TyChartFormatTemplate('{@[2]}', p));
   AssertEquals('{@[9]}', TyChartFormatTemplate('{@[9]}', p));
 end;
@@ -228,14 +228,14 @@ begin
     pin left this test green. }
   AssertEquals('no trailing zeros', '7', TyChartNumToStr(7.0));
   AssertEquals('NaN is nothing, not the word', '', TyChartNumToStr(NaN));
-  saved := DefaultFormatSettings;
+  saved := FormatSettings;
   try
-    DefaultFormatSettings.DecimalSeparator := ',';
-    DefaultFormatSettings.ThousandSeparator := '.';
+    FormatSettings.DecimalSeparator := ',';
+    FormatSettings.ThousandSeparator := '.';
     AssertEquals('a comma-decimal locale must not reach the output',
                  '1234.5', TyChartNumToStr(1234.5));
   finally
-    DefaultFormatSettings := saved;
+    FormatSettings := saved;
   end;
   AssertEquals('and the locale was put back', '1234.5', TyChartNumToStr(1234.5));
 end;
@@ -246,7 +246,7 @@ procedure TAdvChartHandlersTest.TestARegisteredHandlerIsCalled;
 var
   txt: string;
 begin
-  TyChartRegisterFormatter('Shouty', @Self.Shouty);
+  TyChartRegisterFormatter('Shouty', Self.Shouty);
   AssertTrue('resolved', TyChartResolveText('@Shouty', One('Mon', 'S', 1), txt));
   AssertEquals('SHOUTY', txt);
 end;
@@ -256,8 +256,8 @@ var
   names: TStringList;
 begin
   { A design-time form reopened must not accumulate stale handlers. }
-  TyChartRegisterFormatter('X', @Self.Shouty);
-  TyChartRegisterFormatter('X', @Self.Shouty);
+  TyChartRegisterFormatter('X', Self.Shouty);
+  TyChartRegisterFormatter('X', Self.Shouty);
   names := TStringList.Create;
   try
     TyChartFormatterNames(names);
@@ -271,7 +271,7 @@ procedure TAdvChartHandlersTest.TestUnregister;
 var
   h: TTyChartFormatter;
 begin
-  TyChartRegisterFormatter('X', @Self.Shouty);
+  TyChartRegisterFormatter('X', Self.Shouty);
   AssertTrue('there', TyChartFindFormatter('X', h));
   TyChartUnregisterFormatter('X');
   AssertFalse('gone', TyChartFindFormatter('X', h));
@@ -291,8 +291,8 @@ procedure TAdvChartHandlersTest.TestNamesAreOfferedForCompletion;
 var
   names: TStringList;
 begin
-  TyChartRegisterFormatter('Alpha', @Self.Shouty);
-  TyChartRegisterFormatter('Beta', @Self.Shouty);
+  TyChartRegisterFormatter('Alpha', Self.Shouty);
+  TyChartRegisterFormatter('Beta', Self.Shouty);
   names := TStringList.Create;
   try
     TyChartFormatterNames(names);
@@ -337,7 +337,7 @@ begin
   p := One('Mon', 'S', 1);
   AssertEquals('the filtered index', 3, p[0].DataIndex);
   AssertEquals('and the original one', 17, p[0].RawDataIndex);
-  TyChartRegisterFormatter('Shouty', @Self.Shouty);
+  TyChartRegisterFormatter('Shouty', Self.Shouty);
   AssertTrue('called', TyChartResolveText('@Shouty', p, txt));
   AssertEquals('a handler receives the raw index, as v6.1 specifies',
                17, FCalledWith);

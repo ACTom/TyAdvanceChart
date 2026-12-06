@@ -1,5 +1,5 @@
 unit test.advchart.types;
-{$mode objfpc}{$H+}
+{$I tyadvchart.tests.inc}
 { Headless tests for the AdvChart geometry primitives. Everything here is pure
   arithmetic on records — no control, no handle, no painter. }
 interface

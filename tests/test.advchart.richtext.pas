@@ -1,5 +1,5 @@
 unit test.advchart.richtext;
-{$mode objfpc}{$H+}
+{$I tyadvchart.tests.inc}
 { ZRENDER'S TEXT BLOCK, held to upstream: the engine alone.
 
   tools/advchart-oracle/rich-text.js records, for every text the real
@@ -13,7 +13,7 @@ unit test.advchart.richtext;
   Resolving an ECharts option into these styles is the wiring's; it is held
   by the chart-level test. }
 interface
-uses Classes, SysUtils, Math, fpcunit, testregistry, fpjson, jsonparser,
+uses Classes, SysUtils, StrUtils, Math, fpcunit, testregistry, test.support.rtl, fpjson, jsonparser,
      tyControls.AdvanceChart.Types, tyControls.AdvanceChart.Paint,
      tyControls.AdvanceChart.Color, tyControls.AdvanceChart.RichText,
      tyControls.AdvanceChart.RichStyle, test.advchart.gridbounds, test.advchart.hosttraps;
@@ -48,7 +48,7 @@ begin
 end;
 
 function Hex(AData: TJSONData): Double;
-var q: QWord; s: string;
+var q: UInt64; s: string;
 begin
   if (AData = nil) or (AData.JSONType = jtNull) then Exit(NaN);
   if AData.JSONType = jtNumber then Exit(AData.AsFloat);
@@ -57,10 +57,10 @@ begin
   if (Length(s) <> 16) or (LastDelimiter('ghijklmnopqrstuvwxyz%.', LowerCase(s)) > 0) then
   begin
     s := StringReplace(s, 'px', '', []);
-    if not TryStrToFloat(s, Result, DefaultFormatSettings) then Result := NaN;
+    if not TryStrToFloat(s, Result, FormatSettings) then Result := NaN;
     Exit;
   end;
-  q := StrToQWord('$' + s);
+  q := StrToUInt64('$' + s);
   Move(q, Result, SizeOf(Result));
 end;
 
@@ -304,7 +304,7 @@ begin
   inherited SetUp;
   sl := TStringList.Create;
   try
-    sl.LoadFromFile(FixturePath);
+    TyTestLoadLines(sl, FixturePath);
     FRoot := GetJSON(sl.Text);
   finally
     sl.Free;
@@ -329,7 +329,7 @@ procedure TAdvChartRichTextEngineOracleTest.Miss(const AWhere, AWhat: string);
 begin
   Inc(FBad);
   if Length(FReport) < 7000 then
-    FReport := FReport + LineEnding + '  ' + AWhere + ': ' + AWhat;
+    FReport := FReport + sLineBreak + '  ' + AWhere + ': ' + AWhat;
 end;
 
 procedure TAdvChartRichTextEngineOracleTest.CheckText(const ACase: string;
@@ -513,7 +513,7 @@ begin
       stroke := Str(p.Find('stroke'));
       if ColourOf(stroke, c) <> q.HasStroke then
         Miss(where, Format('text %d stroke %s upstream, %s here', [i, stroke,
-          BoolToStr(q.HasStroke, IntToHex(q.Stroke, 8), 'none')]))
+          IfThen(q.HasStroke, IntToHex(q.Stroke, 8), 'none')]))
       else if q.HasStroke and not Near(q.LineWidth, Hex(p.Find('lineWidth'))) then
         Miss(where, Format('text %d stroke width %s upstream, %s here', [i,
           Str(p.Find('lineWidthText')), FloatToStr(q.LineWidth)]));

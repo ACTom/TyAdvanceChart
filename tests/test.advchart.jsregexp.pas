@@ -1,5 +1,5 @@
 unit test.advchart.jsregexp;
-{$mode objfpc}{$H+}
+{$I tyadvchart.tests.inc}
 { `new RegExp(source).test(text)`, held to V8's own answers [spec 242].
 
   tools/advchart-oracle/js-regexp.js records what node answers for a curated
@@ -9,7 +9,7 @@ unit test.advchart.jsregexp;
   answer must be the same: true, false, or the SyntaxError the constructor
   throws (ETyJsRegExpError here). }
 interface
-uses Classes, SysUtils, fpcunit, testregistry, fpjson, jsonparser,
+uses Classes, SysUtils, fpcunit, testregistry, test.support.rtl, fpjson, jsonparser,
      tyControls.AdvanceChart.JsRegExp;
 type
   TAdvChartJsRegExpTest = class(TTestCase)
@@ -40,7 +40,7 @@ begin
   AssertTrue('the fixture is where the suite expects it', FileExists(FixturePath));
   sl := TStringList.Create;
   try
-    sl.LoadFromFile(FixturePath);
+    TyTestLoadLines(sl, FixturePath);
     FRoot := GetJSON(sl.Text);
   finally
     sl.Free;
@@ -83,7 +83,7 @@ begin
     begin
       Inc(Result);
       if Result <= 15 then
-        AReport := AReport + LineEnding + Format('  /%s/ on %s: %s, V8 %s',
+        AReport := AReport + sLineBreak + Format('  /%s/ on %s: %s, V8 %s',
           [r.Strings[0], r.Items[1].AsJSON, got, want]);
     end;
   end;

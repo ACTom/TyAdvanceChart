@@ -1,5 +1,5 @@
 unit test.advchart.coord;
-{$mode objfpc}{$H+}
+{$I tyadvchart.tests.inc}
 { CONTRACT 1 ACCEPTANCE (Tier 0 spec 搂8 items 3 and 4).
   DataToPoint / PointToData must round trip within half a pixel, and the rect
   DataToLayout returns must contain the point DataToPoint returns 鈥?if those two

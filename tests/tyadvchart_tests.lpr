@@ -9,7 +9,7 @@ program tyadvchart_tests;
 uses
   Interfaces, consoletestrunner, Graphics, Forms, SysUtils, Math, tyControls.Painter, tyControls.Controller,
   tyControls.Calendar,
-  test.devicescale.support, test.danglingrefs, test.designregistry, test.dpi.support,
+  test.devicescale.support, test.danglingrefs, test.designregistry, test.dpi.support, test.support.rtl,
   test.advchart.types, test.advchart.scale, test.advchart.scale.break, test.advchart.scale.ordinal,
   test.advchart.coord, test.advchart.layout, test.advchart.axis, test.advchart.measure,
   test.advchart.shape, test.advchart.paint, test.advchart.marks, test.advchart.barlayout,

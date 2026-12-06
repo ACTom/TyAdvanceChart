@@ -1,5 +1,5 @@
 unit test.advchart.hashlist;
-{$mode objfpc}{$H+}
+{$I tyadvchart.tests.inc}
 { Tests for tyControls.AdvanceChart.HashList. The expected values are what
   FPC's TFPHashList does (measured on it before the Delphi class existed);
   delphi/tests/tyadvchart_values.dpr checks the same values on the Delphi
@@ -25,11 +25,11 @@ type
 implementation
 
 const
-  pA = Pointer(PtrInt(10));
-  pB = Pointer(PtrInt(20));
-  pC = Pointer(PtrInt(30));
-  pD = Pointer(PtrInt(40));
-  pZ = Pointer(PtrInt(99));
+  pA = Pointer(IntPtr(10));
+  pB = Pointer(IntPtr(20));
+  pC = Pointer(IntPtr(30));
+  pD = Pointer(IntPtr(40));
+  pZ = Pointer(IntPtr(99));
 
 procedure TAdvChartHashListTest.SetUp;
 begin

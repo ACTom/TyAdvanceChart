@@ -1,5 +1,5 @@
 unit test.advchart.symbol;
-{$mode objfpc}{$H+}
+{$I tyadvchart.tests.inc}
 { The symbol a datum is drawn as.
 
   ASSERTED AGAINST THE SOURCE'S OWN GEOMETRY. Each of these shapes is a handful

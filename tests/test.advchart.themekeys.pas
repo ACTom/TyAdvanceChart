@@ -1,5 +1,5 @@
 unit test.advchart.themekeys;
-{$mode objfpc}{$H+}
+{$I tyadvchart.tests.inc}
 
 { Every typeKey a chart unit names in a string literal is one a theme can style.
 
@@ -15,7 +15,7 @@ unit test.advchart.themekeys;
 interface
 
 uses
-  Classes, SysUtils, fpcunit, testregistry;
+  Classes, SysUtils, fpcunit, testregistry, test.support.rtl, tyControls.AdvanceChart.Types;
 
 type
   TAdvChartThemeKeysTest = class(TTestCase)
@@ -68,7 +68,7 @@ begin
   Result := TStringList.Create;
   sl := TStringList.Create;
   try
-    sl.LoadFromFile(RepoRoot + 'source' + PathDelim + AUnit + '.pas');
+    TyTestLoadLines(sl, RepoRoot + 'source' + PathDelim + AUnit + '.pas');
     t := sl.Text;
     { the include files are the unit's text too: a unit split into them [S1] names its
       keys there. Each $I directive's file, read from the same directory. }
@@ -80,8 +80,8 @@ begin
       q := Pos('}', rest);
       incName := Trim(Copy(rest, 1, q - 1));
       rest := Copy(rest, q + 1, MaxInt);
-      sl.LoadFromFile(RepoRoot + 'source' + PathDelim + incName);
-      t := t + LineEnding + sl.Text;
+      TyTestLoadLines(sl, RepoRoot + 'source' + PathDelim + incName);
+      t := t + sLineBreak + sl.Text;
     until False;
   finally
     sl.Free;
@@ -175,7 +175,7 @@ var
   u: string;
   prefix: Boolean;
   units, keys: Integer;
-  catalogue: TStringArray;
+  catalogue: TTyStringArray;
 begin
   { the generated catalog and what add-ons registered (the chart's keys) }
   catalogue := TyCatalogAllTypeKeys;

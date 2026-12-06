@@ -1,5 +1,5 @@
 unit test.advchart.parsevalue;
-{$mode objfpc}{$H+}
+{$I tyadvchart.tests.inc}
 { A data cell read into the store -- held to upstream to the bit.
 
   tools/advchart-oracle/parse-value.js reads ECharts 6.1's own store: each
@@ -15,7 +15,7 @@ unit test.advchart.parsevalue;
   carries on and FPC would raise: a pie with an infinite slice, a funnel
   with an infinite band. }
 interface
-uses Classes, SysUtils, Math, fpcunit, testregistry, fpjson, jsonparser,
+uses Classes, SysUtils, Math, fpcunit, testregistry, test.support.rtl, fpjson, jsonparser,
      tyControls.AdvanceChart.Types, tyControls.AdvanceChart.Data,
      tyControls.AdvanceChart.Pie, tyControls.AdvanceChart.Funnel;
 type
@@ -36,15 +36,15 @@ begin
 end;
 
 function HexNum(AData: TJSONData): Double;
-var q: QWord;
+var q: UInt64;
 begin
   if (AData = nil) or (AData.JSONType = jtNull) then Exit(NaN);
-  q := StrToQWord('$' + AData.AsString);
+  q := StrToUInt64('$' + AData.AsString);
   Result := 0;
   Move(q, Result, SizeOf(Result));
 end;
 
-function Bits(A: Double): QWord;
+function Bits(A: Double): UInt64;
 begin
   Result := 0;
   Move(A, Result, SizeOf(Result));
@@ -80,7 +80,7 @@ var
     if (IsNan(want) and IsNan(AGot)) or (Bits(AGot) = Bits(want)) then Exit;
     Inc(bad);
     if bad <= 25 then
-      report := report + LineEnding + Format('  %s %s: %s, upstream %s',
+      report := report + sLineBreak + Format('  %s %s: %s, upstream %s',
         [AKind, what, FloatToStr(AGot), FloatToStr(want)]);
   end;
 
@@ -88,7 +88,7 @@ begin
   AssertTrue('the fixture is where the suite expects it', FileExists(FixturePath));
   sl := TStringList.Create;
   try
-    sl.LoadFromFile(FixturePath);
+    TyTestLoadLines(sl, FixturePath);
     root := GetJSON(sl.Text);
   finally
     sl.Free;

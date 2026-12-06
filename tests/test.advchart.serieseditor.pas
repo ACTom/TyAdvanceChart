@@ -1,5 +1,5 @@
 unit test.advchart.serieseditor;
-{$mode objfpc}{$H+}
+{$I tyadvchart.tests.inc}
 { The design-time series and data editor, everything but the dialog. [Batch 143]
 
   Three things are held here:
@@ -20,7 +20,7 @@ unit test.advchart.serieseditor;
   The dialog itself is outside the test build; TheSeriesDialogStaysAShell
   reads its file and fails if it reaches past the model. }
 interface
-uses Classes, SysUtils, fpcunit, testregistry, fpjson,
+uses Classes, SysUtils, fpcunit, testregistry, test.support.rtl, fpjson,
      tyControls.AdvanceChart.TextPatch, tyControls.AdvanceChart.SeriesEdit;
 
 type
@@ -430,15 +430,8 @@ begin
 end;
 
 function LoadText(const AFile: string): string;
-var fs: TFileStream;
 begin
-  fs := TFileStream.Create(AFile, fmOpenRead or fmShareDenyWrite);
-  try
-    SetLength(Result, fs.Size);
-    if fs.Size > 0 then fs.ReadBuffer(Result[1], fs.Size);
-  finally
-    fs.Free;
-  end;
+  Result := TyTestReadText(AFile);
 end;
 
 var
@@ -1270,7 +1263,7 @@ begin
   end;
   sl := TStringList.Create;
   try
-    sl.LoadFromFile(d + 'designtime' + PathDelim + 'tyControls.Design.AdvanceChart.SeriesDialog.pas');
+    TyTestLoadLines(sl, d + 'designtime' + PathDelim + 'tyControls.Design.AdvanceChart.SeriesDialog.pas');
     AssertTrue('read the dialog', sl.Count > 100);
     bad := '';
     depth := 0;

@@ -1,5 +1,5 @@
 unit test.advchart.legend;
-{$mode objfpc}{$H+}
+{$I tyadvchart.tests.inc}
 { The legend -- box layout with wrap, the icon chain, and the selection state
   that is settled before anyone clicks anything.
 

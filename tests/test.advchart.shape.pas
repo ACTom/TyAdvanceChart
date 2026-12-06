@@ -1,5 +1,5 @@
 unit test.advchart.shape;
-{$mode objfpc}{$H+}
+{$I tyadvchart.tests.inc}
 { Shape containment -- the arithmetic the pointer's answer rests on.
   Pure: no painter, no handle, so every assertion is an exact number. }
 interface

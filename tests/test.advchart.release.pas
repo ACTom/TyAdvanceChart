@@ -1,5 +1,5 @@
 unit test.advchart.release;
-{$mode objfpc}{$H+}
+{$I tyadvchart.tests.inc}
 
 { Three of TyControls' release guards (test.release) covered the chart, and came with it; a
   fourth follows the way TyControls guards the notices of its own ports.
@@ -29,7 +29,7 @@ unit test.advchart.release;
 interface
 
 uses
-  Classes, SysUtils, StrUtils, fpcunit, testregistry;
+  Classes, SysUtils, StrUtils, fpcunit, testregistry, test.support.rtl;
 
 type
   TAdvChartReleaseTest = class(TTestCase)
@@ -61,7 +61,7 @@ var
 begin
   sl := TStringList.Create;
   try
-    sl.LoadFromFile(RepoRoot + ALpk);
+    TyTestLoadLines(sl, RepoRoot + ALpk);
     txt := sl.Text;
   finally
     sl.Free;
@@ -108,7 +108,7 @@ begin
     source/, where a test can reach it -- not to reach past them here. }
   sl := TStringList.Create;
   try
-    sl.LoadFromFile(RepoRoot + 'designtime' + PathDelim
+    TyTestLoadLines(sl, RepoRoot + 'designtime' + PathDelim
       + 'tyControls.Design.AdvanceChart.Editor.pas');
     bad := '';
     for i := 0 to sl.Count - 1 do
@@ -118,7 +118,7 @@ begin
       if (Copy(line, 1, 1) = '{') or (Copy(line, 1, 2) = '//') then Continue;
       for src in cReserved do
         if Pos(src, line) > 0 then
-          bad := bad + LineEnding + '  line ' + IntToStr(i + 1) + ': ' + line;
+          bad := bad + sLineBreak + '  line ' + IntToStr(i + 1) + ': ' + line;
     end;
     AssertEquals('the option editor reaches past the tested layer -- add a '
       + 'composed function in source/ instead, where a test can see it:'
@@ -153,7 +153,7 @@ begin
       if not (SameText(ExtractFileExt(rel), '.pas') or SameText(ExtractFileExt(rel), '.inc')) then
         Continue;
       if not FileExists(RepoRoot + rel) then Continue;
-      sl.LoadFromFile(RepoRoot + rel);
+      TyTestLoadLines(sl, RepoRoot + rel);
       txt := sl.Text;
       p := 1;
       repeat
@@ -163,16 +163,16 @@ begin
         if q = 0 then Break;
         incRel := Trim(Copy(txt, p + 4, q - p - 4));
         p := q;
-        incRel := ExtractFilePath(rel) + incRel;
+        incRel := Copy(rel, 1, LastDelimiter('/\:', rel)) + incRel;
         if seen.IndexOf(incRel) >= 0 then Continue;
         seen.Add(incRel);
         Inc(found);
         if not FileExists(RepoRoot + incRel) then
-          bad := bad + LineEnding + '  ' + incRel + '  (named by ' + rel + ', not on disk)'
+          bad := bad + sLineBreak + '  ' + incRel + '  (named by ' + rel + ', not on disk)'
         else
         begin
           if listed.IndexOf(incRel) < 0 then
-            bad := bad + LineEnding + '  ' + incRel + '  (named by ' + rel + ', in no package)';
+            bad := bad + sLineBreak + '  ' + incRel + '  (named by ' + rel + ', in no package)';
           todo.Add(incRel);
         end;
       until False;
@@ -244,7 +244,7 @@ begin
     AssertTrue('anti-vacuity: the packages list the units', listedTotal > 100);
     AssertEquals('units on disk that no package lists -- they compile via the '
       + 'search path and then go missing from the installed package:'
-      + LineEnding + bad.Text, '', bad.Text);
+      + sLineBreak + bad.Text, '', bad.Text);
   finally
     bad.Free;
   end;
@@ -277,7 +277,7 @@ begin
     names; a ported file added under another name shows here. }
   sl := TStringList.Create;
   try
-    sl.LoadFromFile(RepoRoot + 'THIRD-PARTY-NOTICES.md');
+    TyTestLoadLines(sl, RepoRoot + 'THIRD-PARTY-NOTICES.md');
     notice := sl.Text;
   finally
     sl.Free;
@@ -318,12 +318,12 @@ begin
       begin
         repeat
           if (rec.Attr and faDirectory) <> 0 then Continue;
-          sl.LoadFromFile(RepoRoot + 'source' + PathDelim + rec.Name);
+          TyTestLoadLines(sl, RepoRoot + 'source' + PathDelim + rec.Name);
           low := LowerCase(sl.Text);
           if (Pos('echarts', low) = 0) and (Pos('zrender', low) = 0) then Continue;
           Inc(ported);
           if not StartsStr(cPrefix, rec.Name) then
-            bad := bad + LineEnding + '  source/' + rec.Name;
+            bad := bad + sLineBreak + '  source/' + rec.Name;
         until FindNext(rec) <> 0;
         FindClose(rec);
       end;

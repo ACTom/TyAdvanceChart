@@ -1,5 +1,5 @@
 unit test.advchart.animengine;
-{$mode objfpc}{$H+}
+{$I tyadvchart.tests.inc}
 { THE ANIMATION ENGINE, held to upstream: easing, clip, track, animator,
   driver and the option resolution, without a chart. [Batch 87, AN1]
 
@@ -23,7 +23,7 @@ unit test.advchart.animengine;
   one unit in the last place off its target, float32 stores, colour
   strings, discrete jumps. }
 interface
-uses Classes, SysUtils, Math, fpcunit, testregistry, fpjson, jsonparser,
+uses Classes, SysUtils, Math, fpcunit, testregistry, test.support.rtl, fpjson, jsonparser,
      tyControls.AdvanceChart.JsMath, tyControls.AdvanceChart.Easing,
      tyControls.AdvanceChart.Anim, tyControls.AdvanceChart.AnimOpt;
 type
@@ -84,7 +84,7 @@ begin
   begin
     sl := TStringList.Create;
     try
-      sl.LoadFromFile(ExtractFilePath(ParamStr(0)) + 'fixtures' + PathDelim
+      TyTestLoadLines(sl, ExtractFilePath(ParamStr(0)) + 'fixtures' + PathDelim
         + 'advchart-animation.json');
       GFixture := GetJSON(sl.Text);
     finally
@@ -95,14 +95,14 @@ begin
 end;
 
 function FromHex(const AHex: string): Double;
-var q: QWord;
+var q: UInt64;
 begin
-  q := StrToQWord('$' + AHex);
+  q := StrToUInt64('$' + AHex);
   Move(q, Result, SizeOf(Result));
 end;
 
 function Hex(A: Double): string;
-var q: QWord;
+var q: UInt64;
 begin
   Move(A, q, SizeOf(q));
   Result := LowerCase(IntToHex(q, 16));
@@ -214,9 +214,9 @@ end;
 procedure TAdvChartAnimEngineTest.SetUp;
 begin
   inherited SetUp;
-  TyChartRegisterAnimTiming('idx*50', @HIdx50);
-  TyChartRegisterAnimTiming('idx*30', @HIdx30);
-  TyChartRegisterAnimTiming('dur:600+idx*100', @HDur600);
+  TyChartRegisterAnimTiming('idx*50', HIdx50);
+  TyChartRegisterAnimTiming('idx*30', HIdx30);
+  TyChartRegisterAnimTiming('dur:600+idx*100', HDur600);
   FDuring := nil;
   FDoneCount := 0;
   FAbortedCount := 0;
@@ -234,7 +234,7 @@ end;
 procedure TAdvChartAnimEngineTest.Miss(const AWhere: string);
 begin
   Inc(FBad);
-  if FBad <= 12 then FReport := FReport + LineEnding + '  ' + AWhere;
+  if FBad <= 12 then FReport := FReport + sLineBreak + '  ' + AWhere;
 end;
 
 { ==================== easing ==================== }
@@ -468,7 +468,7 @@ begin
         opts := TyAnimCallAt(di);
       end;
       { upstream's line clip is given a done and a during: force }
-      if Pos('#clip', el.Strings['id']) > 0 then opts.Done := @OnDone;
+      if Pos('#clip', el.Strings['id']) > 0 then opts.Done := OnDone;
       if scope = 'enter' then TyInitProps(reps[n].Bag, props, model, opts)
       else if scope = 'update' then TyUpdateProps(reps[n].Bag, props, model, opts)
       else TyRemoveElement(reps[n].Bag, props, model, opts);
@@ -830,7 +830,7 @@ begin
     bag.SetNum('x', 0);
     cfg := TyAnimCfg(100, 0, 'linear');
     cfg.SetToFinal := True;
-    cfg.Aborted := @OnAborted;
+    cfg.Aborted := OnAborted;
     bag.AnimateTo(TyAnimProps([TyAnimProp('x', TyAnimNum(100))]), cfg);
     AssertEquals(100.0, bag.Num('x'));
     AssertEquals(1, bag.AnimatorAt(0).Started);
@@ -895,8 +895,8 @@ begin
     bag.Animation := drv;
     bag.SetNum('x', 0);
     cfg := TyAnimCfg(100, 0, 'linear');
-    cfg.Done := @OnDone;
-    cfg.Aborted := @OnAborted;
+    cfg.Done := OnDone;
+    cfg.Aborted := OnAborted;
     bag.AnimateTo(TyAnimProps([TyAnimProp('x', TyAnimNum(100))]), cfg);
     drv.Update(T0);
     drv.Update(T0 + 10);
@@ -947,13 +947,13 @@ begin
     drv.Start(T0);
     bag.Animation := drv;
     bag.SetNum('style.opacity', 1);
-    TyFadeOutElement(bag, model, 0, True, @OnDone);
+    TyFadeOutElement(bag, model, 0, True, OnDone);
     AssertEquals('leave is not set to final', 1.0, bag.Num('style.opacity'));
     drv.Update(T0);
     drv.Update(T0 + 100);
     AssertEquals((0 - 1) * 0.875 + 1, bag.Num('style.opacity'));
     AssertTrue('a leaving element is removed', bag.IsRemoved);
-    TyFadeOutElement(bag, model, 0, True, @OnDone);
+    TyFadeOutElement(bag, model, 0, True, OnDone);
     AssertEquals('and is not faded twice', 1, bag.AnimatorCount);
     drv.Update(T0 + 200);
     AssertEquals(0.0, bag.Num('style.opacity'));
@@ -988,8 +988,8 @@ begin
     bag.Animation := drv;
     bag.SetNum('shape.height', 0);
     opts := TyAnimCallAt(2);
-    opts.Done := @OnDone;
-    opts.During := @OnDuring;
+    opts.Done := OnDone;
+    opts.During := OnDuring;
     TyInitProps(bag, TyAnimProps([TyAnimProp('shape.height', TyAnimNum(-62))]), model, opts);
     AssertEquals('no clip', 0, drv.ClipCount);
     AssertEquals('no animator', 0, bag.AnimatorCount);
@@ -1155,7 +1155,7 @@ begin
     bag.SetAnimProp('style.text', TyAnimStr('a'));
     bag.SetNum('x', 5);
     cfg := TyAnimCfg(100, 0, 'linear');
-    cfg.Done := @OnDone;
+    cfg.Done := OnDone;
     bag.AnimateTo(TyAnimProps([TyAnimProp('style.text', TyAnimStr('b'))]), cfg);
     AssertEquals('a discrete track jumps at the start', 'b', bag.GetAnimProp('style.text').Str);
     AssertEquals('no clip for it', 0, drv.ClipCount);
@@ -1189,8 +1189,8 @@ begin
     bag.SetNum('x', 0);
     bag.SetNum('shape.width', 0);
     cfg := TyAnimCfg(100, 0, 'linear');
-    cfg.During := @OnDuring;
-    cfg.Done := @OnDone;
+    cfg.During := OnDuring;
+    cfg.Done := OnDone;
     bag.AnimateTo(TyAnimProps([TyAnimProp('x', TyAnimNum(10)),
       TyAnimProp('shape.width', TyAnimNum(20))]), cfg);
     AssertEquals(2, drv.ClipCount);
@@ -1257,7 +1257,7 @@ begin
     bag.SetNum('x', 0);
     bag.SetNum('y', 0);
     cfg := TyAnimCfg(100, 0, 'linear');
-    cfg.Aborted := @OnAborted;
+    cfg.Aborted := OnAborted;
     bag.AnimateTo(TyAnimProps([TyAnimProp('x', TyAnimNum(10))]), cfg);
     bag.AnimateTo(TyAnimProps([TyAnimProp('y', TyAnimNum(10))]), cfg);
     drv.Update(T0);

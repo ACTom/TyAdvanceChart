@@ -1,5 +1,5 @@
 unit test.advchart.morph;
-{$mode objfpc}{$H+}
+{$I tyadvchart.tests.inc}
 { ZRENDER'S PATH MORPHING, held to the real build. [Batch 136, D5 UT1]
 
   tools/advchart-oracle/universal-transition.js cuts zrender's morphing code
@@ -25,7 +25,7 @@ unit test.advchart.morph;
     hilbert    sortPaths' key;
     batches    prepareMorphBatches, its wrap-round overwrite included. }
 interface
-uses Classes, SysUtils, Math, fpcunit, testregistry, fpjson, jsonparser,
+uses Classes, SysUtils, Math, fpcunit, testregistry, test.support.rtl, fpjson, jsonparser,
      tyControls.AdvanceChart.Types, tyControls.AdvanceChart.Shape, tyControls.AdvanceChart.Morph;
 type
   TAdvChartMorphTest = class(TTestCase)
@@ -59,7 +59,7 @@ begin
   begin
     sl := TStringList.Create;
     try
-      sl.LoadFromFile(ExtractFilePath(ParamStr(0)) + 'fixtures' + PathDelim
+      TyTestLoadLines(sl, ExtractFilePath(ParamStr(0)) + 'fixtures' + PathDelim
         + 'advchart-universal-transition.json');
       GFix := GetJSON(sl.Text);
     finally
@@ -70,14 +70,14 @@ begin
 end;
 
 function FromHex(const AHex: string): Double;
-var q: QWord;
+var q: UInt64;
 begin
-  q := StrToQWord('$' + AHex);
+  q := StrToUInt64('$' + AHex);
   Move(q, Result, SizeOf(Result));
 end;
 
 function Hex(A: Double): string;
-var q: QWord;
+var q: UInt64;
 begin
   Move(A, q, SizeOf(q));
   Result := LowerCase(IntToHex(q, 16));
@@ -125,7 +125,7 @@ end;
 procedure TAdvChartMorphTest.Miss(const AWhere: string);
 begin
   Inc(FBad);
-  if FBad <= 25 then FReport := FReport + LineEnding + '  ' + AWhere;
+  if FBad <= 25 then FReport := FReport + sLineBreak + '  ' + AWhere;
 end;
 
 procedure TAdvChartMorphTest.SameNums(const AWhere: string; const AGot: array of Double;

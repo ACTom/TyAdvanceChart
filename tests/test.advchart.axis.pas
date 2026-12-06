@@ -1,5 +1,5 @@
 unit test.advchart.axis;
-{$mode objfpc}{$H+}
+{$I tyadvchart.tests.inc}
 { The two-phase axis build (Tier 0 item 12): estimate -> shrink -> determine.
 
   Every test here runs against a FAKE measurer with fixed per-character metrics,
@@ -735,7 +735,7 @@ begin
   i := 1;
   while i <= Length(AText) do
   begin
-    if Result <> '' then Result := Result + LineEnding;
+    if Result <> '' then Result := Result + sLineBreak;
     Result := Result + Copy(AText, i, perLine);
     Inc(i, perLine);
   end;

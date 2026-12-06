@@ -1,5 +1,5 @@
 unit test.advchart.coredir;
-{$mode objfpc}{$H+}
+{$I tyadvchart.tests.inc}
 
 { TY_CORE_DIR: the TyControls checkout a few checks compare the chart with.
 

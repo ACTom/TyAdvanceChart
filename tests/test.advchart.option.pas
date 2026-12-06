@@ -1,5 +1,5 @@
 unit test.advchart.option;
-{$mode objfpc}{$H+}
+{$I tyadvchart.tests.inc}
 { The option tree -- the chart's API.
 
   The tests that matter are the relaxed-syntax ones and the failure behaviour.
@@ -7,7 +7,7 @@ unit test.advchart.option;
   product is a parser that rejects the configs people actually paste, or one that
   blanks a chart because someone was mid-keystroke. }
 interface
-uses Classes, SysUtils, Math, fpjson, fpcunit, testregistry, tyControls.AdvanceChart.Option,
+uses Classes, SysUtils, Math, fpjson, fpcunit, testregistry, test.support.rtl, tyControls.AdvanceChart.Option,
      tyControls.AdvanceChart.Data;
 type
   TAdvChartOptionTest = class(TTestCase)
@@ -100,7 +100,7 @@ end;
 procedure TAdvChartOptionTest.TestLineAndBlockComments;
 begin
   AssertTrue('line comment', FOpt.SetOptionText(
-    '{ a: 1 // the answer' + LineEnding + '}'));
+    '{ a: 1 // the answer' + sLineBreak + '}'));
   AssertEquals('a', 1, FOpt.GetInt('a', 0));
   AssertTrue('block comment', FOpt.SetOptionText('{ /* hi */ b: 2 }'));
   AssertEquals('b', 2, FOpt.GetInt('b', 0));
@@ -111,10 +111,10 @@ begin
   { Pasted in the shape the documentation writes it. If this fails, the entire
     reason for choosing an option tree over published properties is gone. }
   AssertTrue('parsed', FOpt.SetOptionText(
-    '{' + LineEnding +
-    '  xAxis: { type: ''category'', data: [''Mon'', ''Tue'', ''Wed''] },' + LineEnding +
-    '  yAxis: { type: ''value'' },' + LineEnding +
-    '  series: [{ name: ''Sales'', type: ''bar'', data: [120, 200, 150] }]' + LineEnding +
+    '{' + sLineBreak +
+    '  xAxis: { type: ''category'', data: [''Mon'', ''Tue'', ''Wed''] },' + sLineBreak +
+    '  yAxis: { type: ''value'' },' + sLineBreak +
+    '  series: [{ name: ''Sales'', type: ''bar'', data: [120, 200, 150] }]' + sLineBreak +
     '}'));
   AssertEquals('axis type', 'category', FOpt.GetStr('xAxis.type', ''));
   AssertEquals('category count', 3, FOpt.CountAt('xAxis.data'));
@@ -154,7 +154,7 @@ end;
 
 procedure TAdvChartOptionTest.TestErrorCarriesAPosition;
 begin
-  AssertFalse('rejected', FOpt.SetOptionText('{ a: 1,' + LineEnding + '  b: }'));
+  AssertFalse('rejected', FOpt.SetOptionText('{ a: 1,' + sLineBreak + '  b: }'));
   AssertTrue('a line was extracted, got ' + IntToStr(FOpt.Error.Line),
              FOpt.Error.Line > 0);
 end;
@@ -163,7 +163,7 @@ procedure TAdvChartOptionTest.TestEmptyTextIsNotAnError;
 begin
   AssertTrue('empty is fine', FOpt.SetOptionText(''));
   AssertFalse('and not an error', FOpt.Error.Failed);
-  AssertTrue('whitespace too', FOpt.SetOptionText('   ' + LineEnding));
+  AssertTrue('whitespace too', FOpt.SetOptionText('   ' + sLineBreak));
   AssertFalse('still not an error', FOpt.Error.Failed);
 end;
 
@@ -249,10 +249,10 @@ end;
 
 procedure TAdvChartOptionTest.TestABareComponentIsOneComponent;
 begin
-  { `xAxis: {...}` and `xAxis: [{...}]` are the same option -- ECharts
+  (* `xAxis: {...}` and `xAxis: [{...}]` are the same option -- ECharts
     normalises before anything reads it, and most of its gallery writes the bare
     form. Counting it as zero is not a wrong number, it is a chart that draws
-    nothing and says nothing about why. }
+    nothing and says nothing about why. *)
   AssertTrue(FOpt.SetOptionText('{ xAxis: { type: ''category'' }, series: { type: ''bar'' } }'));
   AssertEquals('one x axis', 1, FOpt.ComponentCount('xAxis'));
   AssertEquals('one series', 1, FOpt.ComponentCount('series'));
@@ -305,7 +305,7 @@ procedure TAdvChartOptionTest.TestRepeatedSetDoesNotGrowTheHeap;
 var
   cfg: string;
   i: Integer;
-  before, after: PtrUInt;
+  before, after: UIntPtr;
 begin
   { Replacing the option is the hot path -- it is what happens every time a chart
     is reconfigured, and in a design-time editor it happens on a timer while
@@ -327,10 +327,10 @@ begin
     string) are not counted as growth. }
   for i := 1 to 20 do
     FOpt.SetOptionText(cfg);
-  before := GetFPCHeapStatus.CurrHeapUsed;
+  before := TyTestHeapUsed;
   for i := 1 to 200 do
     FOpt.SetOptionText(cfg);
-  after := GetFPCHeapStatus.CurrHeapUsed;
+  after := TyTestHeapUsed;
 
   AssertEquals('the option still parsed', 200, FOpt.CountAt('series[0].data'));
   { A leaked tree is several KB; 200 of them is megabytes. A generous bound, so
@@ -434,7 +434,7 @@ begin
     one and left for the scanner that loses bytes between them. [Batch 75] }
   o := TTyChartOption.Create;
   try
-    AssertTrue(o.SetOptionText('{ // don''t' + LineEnding
+    AssertTrue(o.SetOptionText('{ // don''t' + sLineBreak
       + '"title": { "text": "it''s \u4e2d\u6587" } }'));
     AssertEquals('it''s ' + #$E4#$B8#$AD#$E6#$96#$87, o.GetStr('title.text', ''));
     AssertTrue(o.SetOptionText('{ /* say "hi */ "title": { "text": "\u4e2d\u6587" } }'));
@@ -472,7 +472,7 @@ begin
     { brackets in strings and comments are words, not nesting }
     AssertTrue(o.SetOptionText('{"t":"' + StringOfChar('[', 1000) + '", /* '
       + StringOfChar('{', 1000) + ' */ "u": 1 // ' + StringOfChar('[', 1000)
-      + LineEnding + '}'));
+      + sLineBreak + '}'));
     AssertEquals(StringOfChar('[', 1000), o.GetStr('t', ''));
   finally
     o.Free;
@@ -480,7 +480,7 @@ begin
 end;
 
 function HexOfDouble(AValue: Double): string;
-var q: QWord;
+var q: UInt64;
 begin
   Move(AValue, q, SizeOf(q));
   Result := LowerCase(IntToHex(q, 16));
@@ -502,7 +502,7 @@ var
   a: TJSONArray;
   i: Integer;
 begin
-  AssertTrue(TyOptionParseRaw('{k1: ''x 5.5'', /* 7.5 */ "s": "1.25", // 3.75' + LineEnding
+  AssertTrue(TyOptionParseRaw('{k1: ''x 5.5'', /* 7.5 */ "s": "1.25", // 3.75' + sLineBreak
     + '"v": [-162.256456, 0.1, 123.456789012345, 1e-7, 2.5e+3, '
     + '123.456789012345678901, -0.0, 0.30000000000000004, 1e23, 8.589973e9, 7.25], '
     + '"n": 12}', data, err));
@@ -522,7 +522,7 @@ end;
   generator: digit counts 1..20, points anywhere, exponents -30..30, signs. }
 procedure TAdvChartOptionTest.TestTheShortPathAgreesWithNumber;
 var
-  seed: LongWord;
+  seed: Cardinal;
   toks: TStringList;
   text, tok: string;
   i, j, nd, pt: Integer;
@@ -534,7 +534,7 @@ var
   function Next(AN: Integer): Integer;
   begin
     seed := seed * 1103515245 + 12345;
-    Result := Integer((seed shr 8) mod LongWord(AN));
+    Result := Integer((seed shr 8) mod Cardinal(AN));
   end;
 
 begin

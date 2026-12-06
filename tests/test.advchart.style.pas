@@ -1,5 +1,5 @@
 unit test.advchart.style;
-{$mode objfpc}{$H+}
+{$I tyadvchart.tests.inc}
 { The four states, and what a datum's style resolves to in each.
 
   The rule this file exists to disprove is "resolved = the item's value if it

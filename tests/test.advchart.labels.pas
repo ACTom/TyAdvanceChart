@@ -1,5 +1,5 @@
 unit test.advchart.labels;
-{$mode objfpc}{$H+}
+{$I tyadvchart.tests.inc}
 { Words on a mark: where they go, what they say, what colour they come out.
 
   THE POSITION TABLE IS THIRTEEN ROWS AND EVERY ONE IS ASSERTED, because the
@@ -20,7 +20,7 @@ unit test.advchart.labels;
       is the LIGHTEST of the three. }
 interface
 uses tyControls.FontUnits,
-  Classes, SysUtils, Math, fpcunit, testregistry,
+  Classes, SysUtils, Math, fpcunit, testregistry, test.support.rtl,
   tyControls.AdvanceChart.Types, tyControls.AdvanceChart.Option,
   tyControls.AdvanceChart.Data, tyControls.AdvanceChart.Shape,
   tyControls.AdvanceChart.Paint, tyControls.AdvanceChart.Labels,
@@ -86,7 +86,7 @@ const
 procedure TLabelMeasurer.MeasureLine(const AText, AFontName: string;
   AFontSizeLogical, AWeight: Integer; out AW, AH: Double);
 begin
-  AW := Length(AText) * CharW;
+  AW := TyTestUtf8Len(AText) * CharW;
   AH := CharH;
 end;
 
@@ -473,8 +473,8 @@ begin
   AssertEquals('the second {c} is left standing', '42 {c}',
     TyLabelText('{c} {c}', True, tldValue, FStore, 0, 'Cost', 0, 0, False));
 
-  { AND {@dim} IS THE OTHER WAY ROUND, because its pattern upstream IS a global
-    regex. Two rules, and they are upstream's two rules. }
+  (* AND {@dim} IS THE OTHER WAY ROUND, because its pattern upstream IS a global
+    regex. Two rules, and they are upstream's two rules. *)
   AssertEquals('every {@extra}', '7 and 7',
     TyLabelText('{@extra} and {@extra}', True, tldValue, FStore, 0, 'Cost', 0, 0, False));
 
@@ -482,8 +482,8 @@ begin
   AssertEquals('', '', TyLabelText('{@nope}', True, tldValue, FStore, 0, 'Cost', 0,
     0, False));
 
-  { {d} is the percent, and a series that has none leaves it alone rather than
-    printing a zero. }
+  (* {d} is the percent, and a series that has none leaves it alone rather than
+    printing a zero. *)
   AssertEquals('{d} untouched without a percent', '{d}',
     TyLabelText('{d}', True, tldValue, FStore, 0, 'Cost', 0, 0, False));
   AssertEquals('and filled in with one', '25',

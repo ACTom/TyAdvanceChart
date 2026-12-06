@@ -1,5 +1,5 @@
 unit test.advchart.scale.ordinal;
-{$mode objfpc}{$H+}
+{$I tyadvchart.tests.inc}
 { The category scale, and the band geometry that hangs off it.
 
   Three things here are the kind that look like details and are not.
@@ -19,7 +19,7 @@ unit test.advchart.scale.ordinal;
   wrote, which meant every assertion about it was pinning a number with no
   source. The tests below say where the number comes from. }
 interface
-uses Classes, SysUtils, Math, fpcunit, testregistry,
+uses Classes, SysUtils, Math, fpcunit, testregistry, test.support.rtl,
      tyControls.AdvanceChart.Types, tyControls.AdvanceChart.Data,
      tyControls.AdvanceChart.Scale, tyControls.AdvanceChart.Coord;
 type
@@ -478,7 +478,7 @@ end;
 
 procedure TAdvChartOrdinalScaleTest.TestAxesDoNotLeakTheirCategoryLists;
 var
-  before, after: PtrUInt;
+  before, after: UIntPtr;
   i, r: Integer;
   ax: TTyAxis;
 begin
@@ -490,14 +490,14 @@ begin
     ax.SetCategories(['a', 'b', 'c']);
     ax.Free;
   end;
-  before := GetFPCHeapStatus.CurrHeapUsed;
+  before := TyTestHeapUsed;
   for i := 0 to 199 do
   begin
     ax := TTyAxis.Create('x', TTyOrdinalScale.Create, True);
     ax.SetCategories(['a', 'b', 'c', 'd', 'e']);
     ax.Free;
   end;
-  after := GetFPCHeapStatus.CurrHeapUsed;
+  after := TyTestHeapUsed;
   AssertTrue(Format('heap grew from %d to %d over two hundred axes', [before, after]),
     after <= before);
 end;

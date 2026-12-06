@@ -1,5 +1,5 @@
 unit test.advchart.gridbounds;
-{$mode objfpc}{$H+}
+{$I tyadvchart.tests.inc}
 { Where a grid's plot ends up once its labels have been measured -- held to
   upstream's own rects.
 
@@ -28,12 +28,12 @@ unit test.advchart.gridbounds;
      x, y, width, height -- `Right - Left` is not the width it was built
      from (118.16 + 421.84 - 118.16 = 421.84000000000003).] }
 interface
-uses Classes, SysUtils, Math, fpcunit, testregistry, fpjson, jsonparser,
+uses Classes, SysUtils, Math, fpcunit, testregistry, test.support.rtl, fpjson, jsonparser,
      tyControls.FontUnits,
      tyControls.AdvanceChart.Types, tyControls.AdvanceChart.Option,
      tyControls.AdvanceChart.Coord, tyControls.AdvanceChart.Data,
      tyControls.AdvanceChart.Builder, tyControls.AdvanceChart.Series,
-     tyControls.AdvanceChart.Layout;
+     tyControls.AdvanceChart.Layout, tyControls.AdvanceChart.NativeStr;
 type
   { zrender's measureText with no canvas (platform.ts): a table of widths. }
   TZrSsrMeasurer = class(TInterfacedObject, ITyTextMeasurer)
@@ -74,10 +74,10 @@ begin
 end;
 
 function FromHex(const AHex: string): Double;
-var q: QWord;
+var q: UInt64;
 begin
   Result := 0;
-  q := StrToQWord('$' + AHex);
+  q := StrToUInt64('$' + AHex);
   Move(q, Result, SizeOf(Result));
 end;
 
@@ -94,7 +94,7 @@ end;
 
 function Fmt(A: Double): string;
 begin
-  Result := FloatToStrF(A, ffGeneral, 17, 0, DefaultFormatSettings);
+  Result := FloatToStrF(A, ffGeneral, 17, 0, FormatSettings);
 end;
 
 function IsDeferred(ACase: TJSONObject): Boolean;
@@ -119,7 +119,6 @@ procedure TZrSsrMeasurer.MeasureLine(const AText, AFontName: string;
 var
   px, w: Double;
   i, lines, cp, len: Integer;
-  b: Byte;
 begin
   { the size in px -- an author's size arrives encoded as px, the rest as a
     number this measurer has always read as px; the family, weight and style
@@ -132,8 +131,7 @@ begin
   i := 1;
   while i <= Length(AText) do
   begin
-    b := Ord(AText[i]);
-    if b = 10 then
+    if AText[i] = #10 then
     begin
       if w > AW then AW := w;
       w := 0;
@@ -141,22 +139,19 @@ begin
       Inc(i);
       Continue;
     end;
-    { one UTF-8 code point, counted as JavaScript counts it: in UTF-16 units }
-    if b < $80 then begin cp := b; len := 1; end
-    else if b < $E0 then begin cp := b and $1F; len := 2; end
-    else if b < $F0 then begin cp := b and $0F; len := 3; end
-    else begin cp := b and $07; len := 4; end;
+    { one code point, counted as JavaScript counts it: in UTF-16 units }
+    cp := TyCodePointAt(AText, i, len);
     Inc(i, len);
     { a font whose string says 'mono' is a whole size per unit, whatever the
       character (platform.ts) }
-    if (cp >= Low(FRatio)) and (cp <= High(FRatio)) and (len = 1)
+    if (cp >= Low(FRatio)) and (cp <= High(FRatio))
       and (Pos('mono', AFontName) = 0) then
       w := w + FRatio[cp] * px
     else
     begin
       w := w + px;
       { past the basic plane a character is two units, each a whole size }
-      if len = 4 then w := w + px;
+      if cp > $FFFF then w := w + px;
     end;
   end;
   if w > AW then AW := w;
@@ -180,7 +175,7 @@ begin
   AssertTrue('the fixture is where the suite expects it', FileExists(FixturePath));
   sl := TStringList.Create;
   try
-    sl.LoadFromFile(FixturePath);
+    TyTestLoadLines(sl, FixturePath);
     FRoot := GetJSON(sl.Text);
   finally
     sl.Free;
@@ -279,7 +274,7 @@ begin
     if (w <> Num(m, 'width')) or (h <> Num(m, 'height')) then
     begin
       Inc(bad);
-      report := report + LineEnding + Format('  %s @%d: %s x %s upstream, %s x %s here',
+      report := report + sLineBreak + Format('  %s @%d: %s x %s upstream, %s x %s here',
         [m.Strings['text'], m.Integers['px'], m.Strings['widthText'],
          m.Strings['heightText'], Fmt(w), Fmt(h)]);
     end;
@@ -357,7 +352,7 @@ begin
     begin
       Inc(bad);
       if bad <= 20 then
-        report := report + LineEnding + Format('  %s: margin %s,%s,%s,%s / rect %s,%s,%s,%s here',
+        report := report + sLineBreak + Format('  %s: margin %s,%s,%s,%s / rect %s,%s,%s,%s here',
           [cs.Strings['name'], Fmt(m[0]), Fmt(m[1]), Fmt(m[2]), Fmt(m[3]),
            Fmt(r.X), Fmt(r.Y), Fmt(r.W), Fmt(r.H)]);
     end;
@@ -392,7 +387,7 @@ begin
       on E: Exception do
       begin
         Inc(bad);
-        report := report + LineEnding + '  ' + cs.Strings['name'] + ': '
+        report := report + sLineBreak + '  ' + cs.Strings['name'] + ': '
           + E.ClassName + ': ' + E.Message;
         Continue;
       end;
@@ -404,7 +399,7 @@ begin
     if g >= FBuild.GridCount then
     begin
       Inc(bad);
-      report := report + LineEnding + '  ' + cs.Strings['name'] + ': no grid';
+      report := report + sLineBreak + '  ' + cs.Strings['name'] + ': no grid';
       Continue;
     end;
     xywh := FBuild.Grid(g).PlotXYWH;
@@ -413,7 +408,7 @@ begin
     begin
       Inc(bad);
       if bad <= 30 then
-        report := report + LineEnding + Format('  %s: %s,%s,%s,%s upstream, %s,%s,%s,%s here',
+        report := report + sLineBreak + Format('  %s: %s,%s,%s,%s upstream, %s,%s,%s,%s here',
           [cs.Strings['name'], cs.Objects['rectText'].Strings['x'],
            cs.Objects['rectText'].Strings['y'],
            cs.Objects['rectText'].Strings['width'],

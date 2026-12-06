@@ -1,5 +1,5 @@
 unit test.advchart.labelthinning;
-{$mode objfpc}{$H+}
+{$I tyadvchart.tests.inc}
 { Which of an axis' labels are drawn -- held to upstream's own answers.
 
   tools/advchart-oracle/label-thinning.js runs the real ECharts 6.1 build and
@@ -21,7 +21,7 @@ unit test.advchart.labelthinning;
      port, two passes, the grid shrunk -- draws the labels upstream draws, at
      the stride upstream chose, on the rect upstream solved. }
 interface
-uses Classes, SysUtils, Math, fpcunit, testregistry, fpjson, jsonparser,
+uses Classes, SysUtils, StrUtils, Math, fpcunit, testregistry, test.support.rtl, fpjson, jsonparser,
      tyControls.AdvanceChart.Types, tyControls.AdvanceChart.Option,
      tyControls.AdvanceChart.Coord, tyControls.AdvanceChart.Data,
      tyControls.AdvanceChart.Builder, tyControls.AdvanceChart.Series,
@@ -70,10 +70,10 @@ begin
 end;
 
 function FromHex(const AHex: string): Double;
-var q: QWord;
+var q: UInt64;
 begin
   Result := 0;
-  q := StrToQWord('$' + AHex);
+  q := StrToUInt64('$' + AHex);
   Move(q, Result, SizeOf(Result));
 end;
 
@@ -100,7 +100,7 @@ end;
 
 function Fmt(A: Double): string;
 begin
-  Result := FloatToStrF(A, ffGeneral, 17, 0, DefaultFormatSettings);
+  Result := FloatToStrF(A, ffGeneral, 17, 0, FormatSettings);
 end;
 
 function IsDeferred(ACase: TJSONObject): Boolean;
@@ -123,7 +123,7 @@ begin
 end;
 
 function Same(A, B: Double): Boolean;
-var qa, qb: QWord;
+var qa, qb: UInt64;
 begin
   Move(A, qa, SizeOf(qa));
   Move(B, qb, SizeOf(qb));
@@ -155,9 +155,9 @@ begin
   else Result := d.AsFloat;
 end;
 
-{ THE FIXTURE'S stripRich: every `{name|text}` (no brace inside) as its text.
+(* THE FIXTURE'S stripRich: every `{name|text}` (no brace inside) as its text.
   A time axis' label says `{primary|Feb}` since batch 104, as upstream's does;
-  the fixture records the text with the tags taken out. }
+  the fixture records the text with the tags taken out. *)
 function StripRich(const S: string): string;
 var i, k, close: Integer;
 begin
@@ -208,7 +208,7 @@ begin
   AssertTrue('the fixture is where the suite expects it', FileExists(FixturePath));
   sl := TStringList.Create;
   try
-    sl.LoadFromFile(FixturePath);
+    TyTestLoadLines(sl, FixturePath);
     FRoot := GetJSON(sl.Text);
   finally
     sl.Free;
@@ -313,7 +313,7 @@ begin
     begin
       Inc(bad);
       if bad <= 10 then
-        report := report + LineEnding + Format('  %s @%d: %s x %s upstream, %s x %s here',
+        report := report + sLineBreak + Format('  %s @%d: %s x %s upstream, %s x %s here',
           [m.Strings['text'], m.Integers['px'], m.Strings['widthText'],
            m.Strings['heightText'], Fmt(w), Fmt(h)]);
     end;
@@ -390,7 +390,7 @@ begin
         begin
           Inc(bad);
           if bad <= 20 then
-            report := report + LineEnding + Format('  %s / %s%d %s: interval %s (upstream %s), band %s (upstream %s)',
+            report := report + sLineBreak + Format('  %s / %s%d %s: interval %s (upstream %s), band %s (upstream %s)',
               [cs.Strings['name'], ax.Strings['dim'], ax.Integers['index'],
                ps.Strings['kind'], Fmt(got), Fmt(want), Fmt(unitSpan),
                cat.Strings['unitSpanText']]);
@@ -449,16 +449,16 @@ begin
               or (offs[k] <> labels.Objects[k].Booleans['offInterval']) then
             begin
               why := Format('label %d: %d%s, upstream %s%s', [k, values[k],
-                BoolToStr(offs[k], ' off', ''),
+                IfThen(offs[k], ' off', ''),
                 Fmt(FromHex(labels.Objects[k].Strings['tick'])),
-                BoolToStr(labels.Objects[k].Booleans['offInterval'], ' off', '')]);
+                IfThen(labels.Objects[k].Booleans['offInterval'], ' off', '')]);
               Break;
             end;
         if why <> '' then
         begin
           Inc(bad);
           if bad <= 20 then
-            report := report + LineEnding + Format('  %s / %s%d %s: %s',
+            report := report + sLineBreak + Format('  %s / %s%d %s: %s',
               [cs.Strings['name'], ax.Strings['dim'], ax.Integers['index'],
                ps.Strings['kind'], why]);
         end;
@@ -553,8 +553,8 @@ begin
           if cands[k].Ignore = lb.Booleans['shown'] then
           begin
             why := Format('label %d (%s): %s here, %s upstream', [k,
-              lb.Strings['text'], BoolToStr(not cands[k].Ignore, 'shown', 'hidden'),
-              BoolToStr(lb.Booleans['shown'], 'shown', 'hidden')]);
+              lb.Strings['text'], IfThen(not cands[k].Ignore, 'shown', 'hidden'),
+              IfThen(lb.Booleans['shown'], 'shown', 'hidden')]);
             Break;
           end;
         end;
@@ -562,7 +562,7 @@ begin
         begin
           Inc(bad);
           if bad <= 20 then
-            report := report + LineEnding + Format('  %s / %s%d %s: %s',
+            report := report + sLineBreak + Format('  %s / %s%d %s: %s',
               [cs.Strings['name'], ax.Strings['dim'], ax.Integers['index'],
                ps.Strings['kind'], why]);
         end;
@@ -630,7 +630,7 @@ begin
         on E: Exception do
         begin
           Inc(bad);
-          report := report + LineEnding + '  ' + cs.Strings['name'] + ': '
+          report := report + sLineBreak + '  ' + cs.Strings['name'] + ': '
             + E.ClassName + ': ' + E.Message;
           Continue;
         end;
@@ -698,7 +698,7 @@ begin
       begin
         Inc(bad);
         if bad <= 30 then
-          report := report + LineEnding + '  ' + cs.Strings['name'] + ': ' + why;
+          report := report + sLineBreak + '  ' + cs.Strings['name'] + ': ' + why;
       end;
     end;
   finally
@@ -772,7 +772,7 @@ begin
       on E: Exception do
       begin
         Inc(bad);
-        report := report + LineEnding + '  ' + cs.Strings['name'] + ': '
+        report := report + sLineBreak + '  ' + cs.Strings['name'] + ': '
           + E.ClassName + ': ' + E.Message;
         Continue;
       end;
@@ -846,7 +846,7 @@ begin
     begin
       Inc(bad);
       if bad <= 30 then
-        report := report + LineEnding + '  ' + cs.Strings['name'] + ': ' + why;
+        report := report + sLineBreak + '  ' + cs.Strings['name'] + ': ' + why;
     end;
   end;
   AssertTrue(Format('enough axes (%d)', [compared]), compared >= 180);

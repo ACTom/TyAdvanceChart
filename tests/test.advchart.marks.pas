@@ -1,5 +1,5 @@
 unit test.advchart.marks;
-{$mode objfpc}{$H+}
+{$I tyadvchart.tests.inc}
 { Series marks: a bound series plus its store, turned into paint-list elements.
 
   Asserted on the LIST rather than on pixels, because that is where the
@@ -120,7 +120,7 @@ begin
   FStore.AddDimension('y', ddtFloat);
   FStore.UseOrdinalMeta(0, ax.Categories);
   for i := 0 to High(AValues) do
-    FStore.AppendRow([Double(i), AValues[i]]);
+    FStore.AppendRow([TyIntToDouble(i), AValues[i]]);
 
   FBinding := Default(TTySeriesBinding);
   FBinding.SeriesIndex := 0;
@@ -167,7 +167,7 @@ begin
   FStore.UseOrdinalMeta(1, ay.Categories);
   for i := 0 to ACount - 1 do
   begin
-    FStore.AppendRow([Double(i), Double(i)]);
+    FStore.AppendRow([TyIntToDouble(i), TyIntToDouble(i)]);
     it := Default(TTyRawItem);
     it.Shape := rshArray;
     SetLength(it.Cells, 3);
@@ -283,7 +283,7 @@ begin
   FStore.AddDimension('y', ddtOrdinal);
   FStore.UseOrdinalMeta(1, ay.Categories);
   for i := 0 to High(AValues) do
-    FStore.AppendRow([AValues[i], Double(i)]);
+    FStore.AppendRow([AValues[i], TyIntToDouble(i)]);
 
   FBinding := Default(TTySeriesBinding);
   FBinding.SeriesIndex := 0;
@@ -314,7 +314,7 @@ begin
   for i := 0 to 3 do
   begin
     b := TyShapeBounds(FList.Element(i).Shape);
-    cell := FCart.DataToLayout([Double(i), 10.0 * (i + 1)]).Rect;
+    cell := FCart.DataToLayout([TyIntToDouble(i), 10.0 * (i + 1)]).Rect;
     AssertEquals(Format('bar %d sits at its cell top', [i]),
       cell.Top, b.Top, 0.001);
     AssertEquals(Format('bar %d reaches the baseline', [i]),
@@ -934,7 +934,7 @@ begin
   for i := 0 to 1 do
   begin
     b := TyShapeBounds(FList.Element(i).Shape);
-    cell := FCart.DataToLayout([Double(i), FStore.Get(1, i)]).Rect;
+    cell := FCart.DataToLayout([TyIntToDouble(i), FStore.Get(1, i)]).Rect;
     AssertEquals('the cell''s top', cell.Top, b.Top, 1e-9);
     AssertEquals('the cell''s bottom', cell.Bottom, b.Bottom, 1e-9);
   end;
@@ -1096,7 +1096,7 @@ begin
   base := FCart.DataToPoint([0.0, 0.0]).Y;
   for i := 0 to 2 do
     AssertEquals(Format('top %d is the datum', [i]),
-      FCart.DataToPoint([Double(i), 10.0 * (i + 1)]).Y, poly[i].Y, 0.001);
+      FCart.DataToPoint([TyIntToDouble(i), 10.0 * (i + 1)]).Y, poly[i].Y, 0.001);
   AssertEquals('the return leg starts under the LAST point',
     FCart.DataToPoint([2.0, 0.0]).X, poly[3].X, 0.001);
   for i := 3 to 5 do
@@ -1283,11 +1283,11 @@ begin
       instruction. }
     spec := SpecOf('{ series: [{ type: ''line'', areaStyle: {}, data: [1] }] }');
     AssertTrue('an empty areaStyle turns the area on', spec.HasArea);
-    { SEVENTY PER CENT, not opaque. This assertion said 1.0 and was wrong from
+    (* SEVENTY PER CENT, not opaque. This assertion said 1.0 and was wrong from
       the day it was written: LineView puts the area in with
       `defaults(getAreaStyle(), {fill: visualColor, opacity: 0.7})`, and radar
       does the same. An opaque area hides whatever is stacked behind it, which
-      is the visible half of getting it wrong. }
+      is the visible half of getting it wrong. *)
     AssertEquals('a wash at seven tenths, not a solid block',
       0.7, spec.AreaOpacity, 1e-9);
     AssertEquals('and anchored automatically',
@@ -1453,9 +1453,9 @@ begin
     AssertEquals(Format('mark %d is a circle', [i]),
       Ord(cskCircle), Ord(sh.Kind));
     AssertEquals(Format('mark %d sits on its datum', [i]),
-      FCart.DataToPoint([Double(i), 10.0 * (i + 1)]).X, sh.CX, 0.001);
+      FCart.DataToPoint([TyIntToDouble(i), 10.0 * (i + 1)]).X, sh.CX, 0.001);
     AssertEquals(Format('mark %d sits on its datum', [i]),
-      FCart.DataToPoint([Double(i), 10.0 * (i + 1)]).Y, sh.CY, 0.001);
+      FCart.DataToPoint([TyIntToDouble(i), 10.0 * (i + 1)]).Y, sh.CY, 0.001);
     AssertEquals(Format('mark %d answers for its own row', [i]),
       i, FList.Element(i).Datum.DataIndex);
   end;

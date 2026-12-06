@@ -1,5 +1,5 @@
 unit test.advchart.barlayout;
-{$mode objfpc}{$H+}
+{$I tyadvchart.tests.inc}
 { The bar width solver: how wide each bar is and where in its band it sits.
 
   ASSERTED AGAINST THE FORMULA, NOT AGAINST A SCREENSHOT. Every expected number

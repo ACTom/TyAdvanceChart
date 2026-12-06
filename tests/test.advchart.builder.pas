@@ -1,5 +1,5 @@
 unit test.advchart.builder;
-{$mode objfpc}{$H+}
+{$I tyadvchart.tests.inc}
 { Option text in, axes and coordinate systems out.
 
   Every number asserted here was read out of ECharts' source rather than its
@@ -12,7 +12,7 @@ unit test.advchart.builder;
   bare xAxis is a VALUE axis. Category is the commonest axis in the wild because
   `data` is the commonest option, not because of the axis' name. }
 interface
-uses Classes, SysUtils, Math, DateUtils, fpjson, fpcunit, testregistry,
+uses Classes, SysUtils, Math, DateUtils, fpjson, fpcunit, testregistry, test.support.rtl,
      tyControls.AdvanceChart.Types, tyControls.AdvanceChart.Option,
      tyControls.AdvanceChart.Data, tyControls.AdvanceChart.Scale,
      tyControls.AdvanceChart.Coord, tyControls.AdvanceChart.Layout,
@@ -596,7 +596,7 @@ end;
 
 procedure TAdvChartBuilderTest.TestRepeatedBuildsDoNotGrowTheHeap;
 var
-  before, after: PtrUInt;
+  before, after: UIntPtr;
   i: Integer;
   t: TTyChartBuild;
 begin
@@ -608,13 +608,13 @@ begin
     + ' yAxis: [{ gridIndex: 0 }, { gridIndex: 1 }] }'));
   for i := 0 to 4 do
     TyBuildGrids(FOpt, TyRectF(0, 0, 600, 400)).Free;
-  before := GetFPCHeapStatus.CurrHeapUsed;
+  before := TyTestHeapUsed;
   for i := 0 to 99 do
   begin
     t := TyBuildGrids(FOpt, TyRectF(0, 0, 600, 400));
     t.Free;
   end;
-  after := GetFPCHeapStatus.CurrHeapUsed;
+  after := TyTestHeapUsed;
   AssertTrue(Format('heap grew from %d to %d over a hundred builds', [before, after]),
     after <= before);
 end;
@@ -730,10 +730,10 @@ end;
 procedure TAdvChartBuilderTest.TestAnObjectWithNoValueIsNoData;
 var b: TTyChartBuild; st: TTyDataStore; dims: TTySeriesDimArray; i: Integer;
 begin
-  { An object with no `value`, or with a null one, falls back to ITSELF -- and
+  (* An object with no `value`, or with a null one, falls back to ITSELF -- and
     an object is not a number, so the datum is a gap. That fallback is
     deliberate upstream, not an accident: it is what lets `{name: 'x'}` be a
-    labelled hole. }
+    labelled hole. *)
   b := Build('{ xAxis: {}, yAxis: {}, series: [{ type: ''scatter'','
     + ' data: [{ name: ''a'' }, { value: null }, { value: 7 }] }] }',
     TyRectF(0, 0, 600, 400));
@@ -1020,7 +1020,7 @@ begin
   i := 1;
   while i <= Length(AText) do
   begin
-    if Result <> '' then Result := Result + LineEnding;
+    if Result <> '' then Result := Result + sLineBreak;
     Result := Result + Copy(AText, i, perLine);
     Inc(i, perLine);
   end;

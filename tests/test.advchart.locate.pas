@@ -1,5 +1,5 @@
 unit test.advchart.locate;
-{$mode objfpc}{$H+}
+{$I tyadvchart.tests.inc}
 { The forward scanner: where in the text does an option path live?
 
   Most of these are edge cases on purpose. The happy path -- a well-formed
@@ -90,7 +90,7 @@ begin
   { NOT ON LINE ONE. On the first line the line start IS the document start, so
     a column measured from the wrong origin has the same value -- a mutation
     that broke it survived this test until the fixture moved off line 1. }
-  AssertTrue(PathAt('{' + LineEnding + '  "yAxis": 1 }', 'yAxis',
+  AssertTrue(PathAt('{' + sLineBreak + '  "yAxis": 1 }', 'yAxis',
     line, col, len));
   AssertEquals('line', 2, line);
   AssertEquals('column counted from THIS line''s start', 4, col);
@@ -179,9 +179,9 @@ end;
 
 procedure TAdvChartLocateTest.TestAWordWithNoColonIsNotAKey;
 begin
-  { What makes a name a key is the COLON after it. Emitting on the token
+  (* What makes a name a key is the COLON after it. Emitting on the token
     instead gave `a` in `{ a b: 1 }` a path of its own -- a phantom nothing
-    could ever look up, because no issue and no diagnostic can name it. }
+    could ever look up, because no issue and no diagnostic can name it. *)
   AssertEquals('b', Paths('{ a b: 1 }'));
   AssertEquals('and a lone word yields nothing at all', '', Paths('{ xAxis'));
 end;
@@ -210,14 +210,14 @@ var
   all: TTyOptKeyPosArray;
   pos: TTyOptKeyPos;
 begin
-  { TWO PRODUCERS SPELL THE SAME TEXT DIFFERENTLY. `xAxis: { type: ... }` is a
+  (* TWO PRODUCERS SPELL THE SAME TEXT DIFFERENTLY. `xAxis: { type: ... }` is a
     bare object; the builder loops over ComponentCount, which reports 1 for it,
     so its diagnostic says 'xAxis[0].type'. TyOptValidate says 'xAxis.type'.
     The text has neither subscript.
 
     Without the [0] fallback the walk degrades two steps past the key that IS
     in the text and lands on the container -- so the caret misses the very
-    thing the message is about. }
+    thing the message is about. *)
   all := TyOptKeyPositions('{ xAxis: { type: ''categroy'' } }');
   AssertTrue(TyOptFindNearestKey(all, 'xAxis[0].type', pos));
   AssertEquals('xAxis.type', pos.Path);
@@ -231,7 +231,7 @@ end;
 procedure TAdvChartLocateTest.TestCommentsAreSkippedIncludingBracesInside;
 begin
   AssertEquals('a brace in a line comment pushes no frame',
-    'xAxis yAxis', Paths('{ xAxis: 1, // { nope: 2' + LineEnding + ' yAxis: 3 }'));
+    'xAxis yAxis', Paths('{ xAxis: 1, // { nope: 2' + sLineBreak + ' yAxis: 3 }'));
   AssertEquals('nor one in a block comment',
     'xAxis yAxis', Paths('{ xAxis: 1, /* { nope: 2 */ yAxis: 3 }'));
 end;
@@ -241,7 +241,7 @@ begin
   { An apostrophe in a comment used to open a string that never closed, which
     swallowed the rest of the document. }
   AssertEquals('xAxis yAxis',
-    Paths('{ xAxis: 1, // don''t' + LineEnding + ' yAxis: 3 }'));
+    Paths('{ xAxis: 1, // don''t' + sLineBreak + ' yAxis: 3 }'));
 end;
 
 procedure TAdvChartLocateTest.TestCrlfAndLfGiveTheSameLineNumbers;

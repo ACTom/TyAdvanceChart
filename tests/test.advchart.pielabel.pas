@@ -1,5 +1,5 @@
 unit test.advchart.pielabel;
-{$mode objfpc}{$H+}
+{$I tyadvchart.tests.inc}
 { Where a pie slice's label goes.
 
   A DIFFERENT ALGORITHM FROM EVERY OTHER SERIES, which is the first thing to

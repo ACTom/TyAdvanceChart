@@ -1,5 +1,5 @@
 unit test.advchart.series;
-{$mode objfpc}{$H+}
+{$I tyadvchart.tests.inc}
 { Series types, binding, and the axis-to-series index.
 
   THE POINT OF THIS UNIT is the option in TestTheHeadlineCase: a bar and a line

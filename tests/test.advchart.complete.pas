@@ -1,5 +1,5 @@
 unit test.advchart.complete;
-{$mode objfpc}{$H+}
+{$I tyadvchart.tests.inc}
 { Caret-aware completion over the option catalog.
 
   This is the design-time editor's brain, kept out of the editor so it can be
@@ -210,7 +210,7 @@ end;
 procedure TAdvChartCompleteTest.TestCommentsAreSkipped;
 begin
   AssertTrue('offers', TyOptCompletionsAt(
-    '{ /* a note */ grid: { // another' + LineEnding + '  ', FList));
+    '{ /* a note */ grid: { // another' + sLineBreak + '  ', FList));
   AssertTrue('left', Has('left'));
 end;
 
@@ -653,7 +653,7 @@ begin
       { +1 because Depth counts SEPARATORS and MinSteps counts EDGES: the
         one-segment path `textStyle` has no separator and one edge. }
       AssertEquals(FList[i] + ' is not the shortest path to its node',
-        min_[Integer(PtrInt(FList.Objects[i]))], Depth(FList[i]) + 1);
+        min_[Integer(IntPtr(FList.Objects[i]))], Depth(FList[i]) + 1);
   end;
 
   { ECharts has a root-level textStyle, and that is the shallowest of all. }
@@ -684,7 +684,7 @@ begin
       TyOptSearch(cTerms[t], FList) > 0);
     for i := 0 to FList.Count - 1 do
     begin
-      node := Integer(PtrInt(FList.Objects[i]));
+      node := Integer(IntPtr(FList.Objects[i]));
       AssertTrue(FList[i] + ' carries a real node', node > 0);
       AssertEquals(FList[i] + ' resolves to the same node', node,
         TyOptFind(FList[i]).Node);

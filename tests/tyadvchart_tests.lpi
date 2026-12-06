@@ -53,6 +53,7 @@
       <Filename Value="tyadvchart_tests"/>
     </Target>
     <SearchPaths>
+      <IncludeFiles Value="../source"/>
       <OtherUnitFiles Value=".;support;../examples/advchart"/>
       <UnitOutputDirectory Value="lib/$(TargetCPU)-$(TargetOS)"/>
     </SearchPaths>

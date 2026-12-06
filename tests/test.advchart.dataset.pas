@@ -1,5 +1,5 @@
 unit test.advchart.dataset;
-{$mode objfpc}{$H+}
+{$I tyadvchart.tests.inc}
 { `dataset` and `encode` -- the table, and which column feeds which coordinate.
 
   THE FIXTURES ARE ASYMMETRIC ON PURPOSE. Nearly every rule here is about WHICH
@@ -378,9 +378,9 @@ var
   e: TTySeriesEncode;
   c: TTyCoordDimArray;
 begin
-  { The commonest real table has YEARS for column names, so `encode: { y:
+  (* The commonest real table has YEARS for column names, so `encode: { y:
     '2016' }` is a NAME lookup that happens to look like an index -- and the
-    two answers differ, which is why the fixture puts '2016' in column 2. }
+    two answers differ, which is why the fixture puts '2016' in column 2. *)
   sc := Src('{ "dataset": { "source": [["product","2015","2016"],["x",1,2]] }, '
     + '"series": [{"type":"bar","encode":{"y":"2016"}},'
     + '{"type":"bar","encode":{"y":2}}] }');
@@ -405,10 +405,10 @@ var
   e: TTySeriesEncode;
   c: TTyCoordDimArray;
 begin
-  { THE WHOLE POINT OF `Given`. `encode: { x: 0 }` says nothing about y -- and
+  (* THE WHOLE POINT OF `Given`. `encode: { x: 0 }` says nothing about y -- and
     upstream does NOT then run the defaulter for y. The defaulter is all or
     nothing, so a series that named one coordinate opts out of the shared
-    counter for both and leaves the other unclaimed. }
+    counter for both and leaves the other unclaimed. *)
   sc := Src('{ "dataset": { "source": [[1,2,3]] }, '
     + '"series": [{"type":"bar","encode":{"x":0}}] }');
   c := XY;

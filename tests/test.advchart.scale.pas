@@ -1,5 +1,5 @@
 unit test.advchart.scale;
-{$mode objfpc}{$H+}
+{$I tyadvchart.tests.inc}
 { Headless tests for the scale mapper chain and the two-kind extent.
 
   These tests must keep passing UNCHANGED after the break decorator lands in
@@ -8,7 +8,7 @@ unit test.advchart.scale;
   the decorator design has failed. }
 interface
 uses Classes, SysUtils, Math, fpcunit, testregistry,
-     tyControls.AdvanceChart.Types, tyControls.AdvanceChart.Scale;
+     tyControls.AdvanceChart.Types, tyControls.AdvanceChart.Scale, tyControls.AdvanceChart.JsMath;
 type
   TAdvChartMapperTest = class(TTestCase)
   published
@@ -195,7 +195,7 @@ function TAdvChartIntervalScaleTest.StepMantissaIsNice(AStep: Double): Boolean;
 var m: Double;
 begin
   if AStep <= 0 then Exit(False);
-  m := AStep / Power(10, Floor(Log10(AStep)));
+  m := AStep / TyJsPow(10, Floor(Log10(AStep)));
   { [Batch 33: upstream's ladder is 1, 2, 3, 5 -- nice(x, round) -- and never
     2.5. This accepted 2.5 and refused 3, which was the port's own ladder.] }
   Result := (Abs(m - 1) < 1e-9) or (Abs(m - 2) < 1e-9)

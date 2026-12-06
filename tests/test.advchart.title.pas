@@ -1,5 +1,5 @@
 unit test.advchart.title;
-{$mode objfpc}{$H+}
+{$I tyadvchart.tests.inc}
 { The chart's title -- the first component that is neither a coordinate system
   nor a series.
 

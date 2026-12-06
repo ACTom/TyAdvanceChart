@@ -4,10 +4,10 @@ unit test.advchart.corecopy;
   the proof that it changes nothing on Lazarus: scripts/core-copy-check.py makes that proof and is
   what writes CHECKSUMS. A checksum is FNV-1a 64 of a file's bytes after every CRLF became LF, the
   same value the script computes, so a checkout with either line ending passes. }
-{$mode objfpc}{$H+}
+{$I tyadvchart.tests.inc}
 interface
 uses
-  Classes, SysUtils, fpcunit, testregistry;
+  Classes, SysUtils, fpcunit, testregistry, test.support.rtl;
 
 type
   TAdvChartCoreCopyTest = class(TTestCase)
@@ -20,8 +20,8 @@ type
 implementation
 
 const
-  FnvOffset = QWord($CBF29CE484222325);
-  FnvPrime = QWord($100000001B3);
+  FnvOffset = UInt64($CBF29CE484222325);
+  FnvPrime = UInt64($100000001B3);
   // Fewer listed or found files than this means the folder was not found or the list was cut.
   MinCopiedFiles = 20;
   KeepFile = '.gitkeep';
@@ -47,27 +47,17 @@ begin
   Result := StringReplace(ARelative, '/', PathDelim, [rfReplaceAll]);
 end;
 
-function ReadWhole(const AFileName: string): string;
-var
-  fs: TFileStream;
+function ReadWhole(const AFileName: string): RawByteString;
 begin
-  Result := '';
-  fs := TFileStream.Create(AFileName, fmOpenRead or fmShareDenyNone);
-  try
-    SetLength(Result, fs.Size);
-    if fs.Size > 0 then
-      fs.ReadBuffer(Result[1], fs.Size);
-  finally
-    fs.Free;
-  end;
+  Result := TyTestReadBytes(AFileName);
 end;
 
-{$PUSH}{$Q-}{$R-}
+{$I tyControls.AdvanceChart.ChecksOff.inc}
 { FNV-1a 64 of AData as if every CRLF in it were LF. The multiplication wraps by definition. }
-function ChecksumOf(const AData: string): string;
+function ChecksumOf(const AData: RawByteString): string;
 var
-  i, n: SizeInt;
-  value: QWord;
+  i, n: IntPtr;
+  value: UInt64;
 begin
   value := FnvOffset;
   n := Length(AData);
@@ -75,11 +65,11 @@ begin
   begin
     if (AData[i] = #13) and (i < n) and (AData[i + 1] = #10) then
       Continue;
-    value := (value xor QWord(Ord(AData[i]))) * FnvPrime;
+    value := (value xor UInt64(Ord(AData[i]))) * FnvPrime;
   end;
   Result := LowerCase(IntToHex(value, 16));
 end;
-{$POP}
+{$I tyControls.AdvanceChart.ChecksBack.inc}
 
 { The lines of CHECKSUMS, split into the paths and their values at the same indexes. TStringList
   takes LF and CRLF alike, so the list file may have either line ending. }
@@ -90,7 +80,7 @@ var
 begin
   lines := TStringList.Create;
   try
-    lines.LoadFromFile(CoreDir + 'CHECKSUMS');
+    TyTestLoadLines(lines, CoreDir + 'CHECKSUMS');
     for i := 0 to lines.Count - 1 do
     begin
       if (Length(lines[i]) < 18) or (lines[i][17] <> ' ') then

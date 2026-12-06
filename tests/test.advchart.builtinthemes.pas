@@ -1,5 +1,5 @@
 unit test.advchart.builtinthemes;
-{$mode objfpc}{$H+}
+{$I tyadvchart.tests.inc}
 
 { The chart's axis domain in every theme TyControls compiles in, both modes.
 
@@ -13,7 +13,7 @@ interface
 uses
   Classes, SysUtils, fpcunit, testregistry,
   tyControls.Types, tyControls.StyleModel, tyControls.BuiltinThemes,
-  tyControls.AdvanceChart.Theme;
+  tyControls.AdvanceChart.Theme, tyControls.AdvanceChart.Types;
 
 type
   TAdvChartBuiltinThemesTest = class(TTestCase)
@@ -93,7 +93,7 @@ procedure TAdvChartBuiltinThemesTest.TestEveryBuiltinDrawsAVisibleAxis;
       tpBorderColor in m.ResolveStyle('TyAdvChartMinorSplitLine', '', []).Present);
   end;
 
-var n: TStringArray; i: Integer; m: TTyStyleModel;
+var n: TTyStringArray; i: Integer; m: TTyStyleModel;
 begin
   n := TyBuiltinThemeNames;
   AssertTrue('there are themes to check', Length(n) > 0);

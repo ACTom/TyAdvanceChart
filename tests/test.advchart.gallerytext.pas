@@ -1,5 +1,5 @@
 unit test.advchart.gallerytext;
-{$mode objfpc}{$H+}
+{$I tyadvchart.tests.inc}
 { [R2-J2] THE GALLERY AS THE ORACLES BEFORE R2-J2 READ IT.
 
   Since R2-J2 the harvest writes every function of a page as a name

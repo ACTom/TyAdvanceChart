@@ -1,5 +1,5 @@
 unit test.advchart.axisnames;
-{$mode objfpc}{$H+}
+{$I tyadvchart.tests.inc}
 { Where a cartesian axis' NAME goes -- held to upstream's own layout.
 
   tools/advchart-oracle/axis-names.js runs the real ECharts 6.1 build and
@@ -22,7 +22,7 @@ unit test.advchart.axisnames;
      its label boxes its own way round, and a name moved by one inherits
      its rounding. }
 interface
-uses Classes, SysUtils, Math, fpcunit, testregistry, fpjson, jsonparser,
+uses Classes, SysUtils, Math, fpcunit, testregistry, test.support.rtl, fpjson, jsonparser,
      tyControls.AdvanceChart.Types, tyControls.AdvanceChart.Option,
      tyControls.AdvanceChart.Coord, tyControls.AdvanceChart.Data,
      tyControls.AdvanceChart.Builder, tyControls.AdvanceChart.Series,
@@ -79,10 +79,10 @@ function AxisFor(ABuild: TTyChartBuild; AGrid: Integer; const ADim: string;
 function TestTextStyle: TTyAxisTextStyle; forward;
 
 function FromHex(const AHex: string): Double;
-var q: QWord;
+var q: UInt64;
 begin
   Result := 0;
-  q := StrToQWord('$' + AHex);
+  q := StrToUInt64('$' + AHex);
   Move(q, Result, SizeOf(Result));
 end;
 
@@ -110,7 +110,7 @@ end;
 
 function Fmt(A: Double): string;
 begin
-  Result := FloatToStrF(A, ffGeneral, 17, 0, DefaultFormatSettings);
+  Result := FloatToStrF(A, ffGeneral, 17, 0, FormatSettings);
 end;
 
 { A case the generator deferred because the port had no oriented-box move
@@ -139,7 +139,7 @@ end;
 { Bit for bit: NaN matches NaN, and nought matches nought of either sign
   only if the bits do. }
 function Same(A, B: Double): Boolean;
-var qa, qb: QWord;
+var qa, qb: UInt64;
 begin
   Move(A, qa, SizeOf(qa));
   Move(B, qb, SizeOf(qb));
@@ -189,7 +189,7 @@ begin
   AssertTrue('the fixture is where the suite expects it', FileExists(FixturePath));
   sl := TStringList.Create;
   try
-    sl.LoadFromFile(FixturePath);
+    TyTestLoadLines(sl, FixturePath);
     FRoot := GetJSON(sl.Text);
   finally
     sl.Free;
@@ -409,7 +409,7 @@ begin
     if (w <> Num(m, 'width')) or (h <> Num(m, 'height')) then
     begin
       Inc(bad);
-      report := report + LineEnding + Format('  %s @%d: %s x %s upstream, %s x %s here',
+      report := report + sLineBreak + Format('  %s @%d: %s x %s upstream, %s x %s here',
         [m.Strings['text'], m.Integers['px'], m.Strings['widthText'],
          m.Strings['heightText'], Fmt(w), Fmt(h)]);
     end;
@@ -579,7 +579,7 @@ begin
         begin
           Inc(bad);
           if bad <= 30 then
-            report := report + LineEnding + Format('  %s / %s%d %s: %s',
+            report := report + sLineBreak + Format('  %s / %s%d %s: %s',
               [cs.Strings['name'], ax.Strings['dim'], ax.Integers['index'],
                cPasses[p], why]);
         end;
@@ -654,7 +654,7 @@ begin
       on E: Exception do
       begin
         Inc(bad);
-        report := report + LineEnding + '  ' + cs.Strings['name'] + ': '
+        report := report + sLineBreak + '  ' + cs.Strings['name'] + ': '
           + E.ClassName + ': ' + E.Message;
         Continue;
       end;
@@ -676,7 +676,7 @@ begin
       if axis = nil then
       begin
         Inc(bad);
-        report := report + LineEnding + Format('  %s / %s%d: no such axis',
+        report := report + sLineBreak + Format('  %s / %s%d: no such axis',
           [cs.Strings['name'], ax.Strings['dim'], ax.Integers['index']]);
         Continue;
       end;
@@ -738,7 +738,7 @@ begin
       begin
         Inc(bad);
         if bad <= 30 then
-          report := report + LineEnding + Format('  %s / %s%d: %s',
+          report := report + sLineBreak + Format('  %s / %s%d: %s',
             [cs.Strings['name'], ax.Strings['dim'], ax.Integers['index'], why]);
       end;
     end;
@@ -774,7 +774,7 @@ begin
       on E: Exception do
       begin
         Inc(bad);
-        report := report + LineEnding + '  ' + cs.Strings['name'] + ': '
+        report := report + sLineBreak + '  ' + cs.Strings['name'] + ': '
           + E.ClassName + ': ' + E.Message;
         Continue;
       end;
@@ -790,7 +790,7 @@ begin
     begin
       Inc(bad);
       if bad <= 30 then
-        report := report + LineEnding + Format('  %s: %s,%s,%s,%s upstream, %s,%s,%s,%s here',
+        report := report + sLineBreak + Format('  %s: %s,%s,%s,%s upstream, %s,%s,%s,%s here',
           [cs.Strings['name'], cs.Objects['rectText'].Strings['x'],
            cs.Objects['rectText'].Strings['y'],
            cs.Objects['rectText'].Strings['width'],

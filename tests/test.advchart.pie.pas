@@ -1,5 +1,5 @@
 unit test.advchart.pie;
-{$mode objfpc}{$H+}
+{$I tyadvchart.tests.inc}
 { The pie: the first series with no coordinate system under it.
 
   ASSERTED AGAINST src/chart/pie/pieLayout.ts AND src/util/layout.ts, not
@@ -337,14 +337,14 @@ begin
   AssertEquals('equal angles', 180.0, Deg(Sweep(0)), EpsPx);
   AssertEquals('equal angles', 180.0, Deg(Sweep(1)), EpsPx);
   { linearMap over [0, max] onto [r0, r]: 1/3 of 200 and all of it. }
-  AssertEquals('but the radius carries the value', Double(200) / 3,
+  AssertEquals('but the radius carries the value', Double(200.0) / 3,
     FLay.Sectors[0].R1, EpsPx);
   AssertEquals('the biggest reaches the rim', 200.0, FLay.Sectors[1].R1, EpsPx);
 
   Run('{ "series": [ { "type": "pie", "roseType": "radius", "radius": "100%",'
     + ' "data": [1, 3] } ] }', 400, 400);
   AssertEquals('radius mode keeps the shares', 90.0, Deg(Sweep(0)), EpsPx);
-  AssertEquals('and still scales the radius', Double(200) / 3,
+  AssertEquals('and still scales the radius', Double(200.0) / 3,
     FLay.Sectors[0].R1, EpsPx);
 end;
 
