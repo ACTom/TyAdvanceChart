@@ -1,0 +1,20 @@
+TAdvChartBarLayoutTest.TestTheDerivedBandHandlesTheDegenerateCases	failure	defect: untyped float constant computed in single precision, fixed by task 3
+TAdvChartJsMathTest.TestTheRunTimeLibraryIsNot	failure	test: pins what FPC's own run-time library gives (its ArcTan2, Sin and Tan miss V8's bits); Delphi's library is another one (design section 11 item 3)
+TAdvChartNativeStrTest.TestCodePointAt	failure	test: asserts the lengths and positions of NativeStr's FPC branch (UTF-8 bytes); the Delphi branch counts UTF-16 units (delphi/tests/tyadvchart_values.dpr checks it)
+TAdvChartNativeStrTest.TestCharStartAt	failure	test: asserts the lengths and positions of NativeStr's FPC branch (UTF-8 bytes); the Delphi branch counts UTF-16 units (delphi/tests/tyadvchart_values.dpr checks it)
+TAdvChartNumberTextTest.TestStrFloatIsFpcStr	ignored	FPC only: compares NumberText with FPC's own run-time library, whose twin it is only on FPC for Win64, and ignores itself elsewhere (design section 11 item 4)
+TAdvChartNumberTextTest.TestValFloatIsFpcVal	ignored	FPC only: compares NumberText with FPC's own run-time library, whose twin it is only on FPC for Win64, and ignores itself elsewhere (design section 11 item 4)
+TAdvChartNumberTextTest.TestTextToFloatIsFpcTryStrToFloat	ignored	FPC only: compares NumberText with FPC's own run-time library, whose twin it is only on FPC for Win64, and ignores itself elsewhere (design section 11 item 4)
+TAdvChartNumberTextTest.TestThousandSeparatorOnlyChangesWhatACommaLeaves	ignored	FPC only: compares NumberText with FPC's own run-time library, whose twin it is only on FPC for Win64, and ignores itself elsewhere (design section 11 item 4)
+TAdvChartNumberTextTest.TestFloatToStrIsFpcFloatToStr	ignored	FPC only: compares NumberText with FPC's own run-time library, whose twin it is only on FPC for Win64, and ignores itself elsewhere (design section 11 item 4)
+TAdvChartNumberTextTest.TestFloatToStrGIsFpcFloatToStrF	ignored	FPC only: compares NumberText with FPC's own run-time library, whose twin it is only on FPC for Win64, and ignores itself elsewhere (design section 11 item 4)
+TAdvChartNumberTextTest.TestFormatGIsFloatToStrG	ignored	FPC only: compares NumberText with FPC's own run-time library, whose twin it is only on FPC for Win64, and ignores itself elsewhere (design section 11 item 4)
+TAdvChartNumberTextTest.TestFloatToStrF17SitesKeepTheirText	ignored	FPC only: compares NumberText with FPC's own run-time library, whose twin it is only on FPC for Win64, and ignores itself elsewhere (design section 11 item 4)
+TAdvChartNumberTextTest.TestValIntsAreFpcVal	ignored	FPC only: compares NumberText with FPC's own run-time library, whose twin it is only on FPC for Win64, and ignores itself elsewhere (design section 11 item 4)
+TAdvChartNumberTextTest.TestTextToIntsAreFpcTryStrTo	ignored	FPC only: compares NumberText with FPC's own run-time library, whose twin it is only on FPC for Win64, and ignores itself elsewhere (design section 11 item 4)
+TAdvChartNumberTextTest.TestStrToIntsRaiseAsFpc	ignored	FPC only: compares NumberText with FPC's own run-time library, whose twin it is only on FPC for Win64, and ignores itself elsewhere (design section 11 item 4)
+TAdvChartNumberTextTest.TestStrToIntDefIsFpc	ignored	FPC only: compares NumberText with FPC's own run-time library, whose twin it is only on FPC for Win64, and ignores itself elsewhere (design section 11 item 4)
+TAdvChartNumberTextTest.TestTextToBoolIsFpcTryStrToBool	ignored	FPC only: compares NumberText with FPC's own run-time library, whose twin it is only on FPC for Win64, and ignores itself elsewhere (design section 11 item 4)
+TAdvChartDataTest.TestRepeatedRefillDoesNotGrowTheHeap	failure	test: Delphi keeps the measured loop's temporary strings until the test returns, so the heap is one string's blocks larger once, not per refill
+TAdvChartStyleTest.TestBlurIsComputedNotLookedUp	failure	defect: untyped float constant computed in single precision, fixed by task 3
+TAdvChartStyleTest.TestBlurDimsAnElementWithNoOpacity	failure	defect: untyped float constant computed in single precision, fixed by task 3

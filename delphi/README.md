@@ -104,9 +104,9 @@ what it affects and what pins it.
   functions (`TyJs*`) in their digests of 120,000 inputs each (one of the 30 sampled results shows it).
   Its `Extended` is the 80-bit type, so NumberText's ffGeneral precision clamp is 17 there, as FPC's
   is on i386 (the item on `Extended` below): `TyFloatToStrG(x, 17, 0)` and `%g` give 17 digits where
-  Lazarus for Win64 gives 15. The neutral units compile there (`--all`), and so far only the probe's
-  programs (the transcripts and the values program) have run under it. Pinned: the 17 `single` and
-  `jsmath` lines and the 52 `g17` and `g%` lines of `expected/num.dcc32.txt`.
+  Lazarus for Win64 gives 15. The neutral units compile there (`--all`), and the probe's programs and
+  the neutral test set run under it (The tests, below). Pinned: the 17 `single` and `jsmath` lines and
+  the 52 `g17` and `g%` lines of `expected/num.dcc32.txt`.
 - The square root of an expression FPC types as Single, stored in a Double: FPC takes it in single
   precision, dcc64 in double, so the results differ (the transcript's `d:=Sqrt(a*a)`, 200,000 inputs).
   No unit of `source/` or of the core copy takes such a square root (counted in FPC's assembler and in
@@ -207,6 +207,51 @@ what it affects and what pins it.
   it, `TyJsonTokenNumber`, on every target, which fpjson does not). x86_64 Linux was not measured.
   Nothing pins this.
 
+### The tests
+
+What differs when the neutral test set (the section tests/ below says what it is) runs under Delphi,
+and what its runs give.
+
+- The stand-in of fpcunit (`delphi/tests/fpcunit/`) has FPC 3.2.2's overloads, so a call takes the
+  overload it takes under FPC, but where the compiler decides otherwise (counted when the set was
+  made). An `AssertEquals` of two Doubles without a delta takes the `Currency` overload under both
+  compilers (83 calls), so those compare to four decimals on both sides alike; the stand-in keeps that
+  overload on purpose. A `UInt64` argument takes the `Int64` overload under dcc64 where FPC takes the
+  `QWord` one (51 calls): equal or not alike, but a failure message prints a value above `High(Int64)`
+  as a negative number. `Length` gives an `Integer` under Delphi and a `SizeInt` under FPC (Int64 on
+  x86_64), so about 16 calls take the `Integer` overload instead of the `Int64` one, which changes
+  nothing. The failure messages and the report are FPC's (the self-test compares them line by line);
+  a Double in a message is FPC's `FloatToStr`, through `tyControls.NumberText`.
+- Delphi's `TStrings.LoadFromFile` and `LoadFromStream` decode the ANSI code page unless they are
+  given an encoding, where FPC's string takes the file's bytes: a UTF-8 fixture loses its characters.
+  The set reads files through `tests/support/test.support.rtl.pas` (`TyTestLoadLines`, `TyTestReadText`,
+  `TyTestReadBytes`), and `TAdvChartDelphiSyntaxTest` keeps the two calls out of the rest of the set. A
+  file's bytes go into a `RawByteString`, never a `string` (a UTF-16 string would hold them two to a
+  character); a test double that counts characters walks the text with NativeStr's helpers
+  (`TyCodePointAt`), and UTF-8 bytes are counted with `TyTestUtf8Len`; a path given to
+  `ExtractFilePath` uses `PathDelim`, since Delphi's does not split at `/`.
+- Malformed UTF-8 exists only in FPC's string: four tests feed it to FPC only (NativeStr's
+  `TestFirstCharLen`, `TestCodePointAt` and `TestCharStartAt`, RawValue's `TestJsTrimByCodePoint`).
+- Delphi keeps a routine's temporary strings until the routine returns:
+  `TAdvChartDataTest.TestRepeatedRefillDoesNotGrowTheHeap` sees the heap grow once by the last strings
+  of its measured loop. `TyTestHeapUsed` sums FastMM's allocated blocks under Delphi and is FPC's
+  `GetFPCHeapStatus.CurrHeapUsed` under FPC.
+- Thirteen tests are about FPC's own run-time library and ignore themselves under Delphi, saying why:
+  NumberText's comparisons with FPC's conversions.
+- dcc64, as Delphi starts a program and with `TY_FP_MASK_FPC=1` alike: 923 tests run, 13 ignored, and
+  seven fail. Three are a defect, `TAdvChartBarLayoutTest.TestTheDerivedBandHandlesTheDegenerateCases`
+  and two of `TAdvChartStyleTest`'s: under `{$EXCESSPRECISION OFF}` dcc64 computes with an untyped
+  constant declared with a short float literal (`const C = 0.1`) in single precision. Four pin FPC's
+  behaviour: NativeStr's `TestCodePointAt` and `TestCharStartAt` assert the lengths of its UTF-8
+  branch, JsMath's `TestTheRunTimeLibraryIsNot` pins FPC's run-time library, and the heap test above.
+- dcc32: 31 tests fail on the x87, whose 80-bit intermediate results miss bit-exact oracles in the last
+  bits: AnimEngine 5, AxisNames 4, BoxMerge 1, GridBounds 3, IntervalScale 1, JsMath 8, LabelThinning
+  3, Morph 5 and Stack 1; the four of dcc64 that pin FPC's behaviour fail too; and `TAdvChartPieTest`
+  does not end (Pie's seat loop stops on
+  `currentSum + 1 = currentSum`, which the x87 compares in 80 bits, so past 2^53 it runs on), a defect
+  to be fixed; the other 25 tests of that suite do not run. Pinned: `expected/tests.dcc32.txt` and
+  `expected/tests.dcc64.txt`, each line with its reason.
+
 ## tests/
 
 - `compile-only/`: two placeholders, `Graphics` and `tyControls.Painter`, that stand for the LCL's
@@ -248,6 +293,29 @@ what it affects and what pins it.
   against TyControls as it is and with the copy laid over it (`scripts/core-copy-check.py run` does both,
   requires the same output, and writes `expected/core.txt`), dcc32 and dcc64 build it with `--core`, and
   the lines they print differently are pinned in `expected/core.dcc32.txt` and `core.dcc64.txt`.
+- The neutral test set: the units of `tests/` and `tests/support/` that include
+  `tests/tyadvchart.tests.inc` (54: 53 units of tests and `test.support.rtl`; 923 tests in 53 suites).
+  They keep `source/`'s syntax (`CONTRIBUTING.md`), run under Lazarus as before and under Delphi here.
+  To add a unit to the set, write it in that syntax and start it with `{$I tyadvchart.tests.inc}`
+  (`{$I ../tyadvchart.tests.inc}` under `tests/support/`), add it to `tests/tyadvchart_tests.lpr` and to
+  the uses clause of `tyadvchart_dtests.dpr` in the same order (the syntax test checks), then run
+  `--tests --write-expected` and give a reason for every new pinned line.
+- `fpcunit/`: a stand-in of FPC 3.2.2's fpcunit for Delphi, so that the set compiles as it is:
+  `fpcunit`, `testregistry` and `testutils` under FPC's names, and `tyconsolerunner`, the console
+  runner, with the Lazarus runner's options (`--list`, `--suite=NAME`, `--all`, `--format=plain`) and
+  FPC's plain report. Each file's header says which FPC file it follows and what it leaves out. Only
+  `--tests` puts the folder on dcc's paths; Lazarus never sees it.
+- `tyadvchart_dtests.dpr`: the runner of the set under Delphi, its uses clause the set's units.
+  `TY_FP_MASK_FPC=1` unmasks invalid operation, division by zero and overflow as an FPC program starts;
+  `TY_RUNNER_TRACE=1` names each test on standard error before it runs.
+- `test.fpcunit.selftest.pas` and `tyadvchart_fpcunit.dpr`: the stand-in's self-test, one suite whose
+  tests pass, fail, raise and are ignored in every way the set can. Built with FPC it uses FPC's own
+  fpcunit and runner, built with dcc the stand-in; `--tests` requires the same output from all three
+  for `--list` and `--all --format=plain`, line by line, but for the times and code addresses.
+- `expected/tests.txt`: the set's tests as FPC lists them, `Suite.Test` in its order; the Delphi
+  runner's `--list` must give the same lines. `expected/tests.dcc64.txt` and `tests.dcc32.txt`: every
+  test that does not pass under that compiler, with its outcome (`failure`, `error`, `ignored`, or
+  `hang` for a suite, written `Suite.*`) and the reason, tab-separated.
 
 ## Running
 
@@ -258,6 +326,7 @@ python -B scripts/delphi-probe.py --fcl      # the transcript with FPC, dcc32 an
 python -B scripts/delphi-probe.py --num      # the number transcript with FPC, dcc32 and dcc64
 python -B scripts/delphi-probe.py --values   # the units that need only the RTL, then the values program
 python -B scripts/delphi-probe.py --core     # the core transcript with dcc32 and dcc64
+python -B scripts/delphi-probe.py --tests    # the neutral test set and the fpcunit self-test
 python -B scripts/delphi-probe.py --all      # every neutral unit of source/ and the core copy
 python -B scripts/delphi-probe.py            # the units that need only the RTL
 ```
@@ -268,7 +337,12 @@ compilers and writes `expected/fcl.txt` and the two pinned files, or nothing whe
 dcc32 or dcc64 differs from FPC's), then review the diff before committing it; `--num --write-expected`
 does the same for the number transcript (`expected/num.txt` and its two pinned files). For the core
 transcript, `core.txt` comes from `scripts/core-copy-check.py run --write`, and `--core --write-expected`
-writes only the two pinned files.
+writes only the two pinned files. `--tests --write-expected` writes `expected/tests.txt` from the Lazarus
+runner's `--list` (build `tests/tyadvchart_tests.lpi` first) and the two pinned files from the run: a
+line pinned before with the same outcome keeps its reason, a new one gets `TODO`, and `--tests` fails
+until every `TODO` is replaced by a reason. `--tests` runs each suite in a process of its own (`--jobs`,
+default 8) and counts a suite that runs longer than `--suite-timeout` seconds (default 300) as hung;
+the runner programs are copied into `tests/` while they run, as the tests find their files from there.
 
 ## Still missing
 

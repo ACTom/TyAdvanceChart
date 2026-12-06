@@ -7,9 +7,12 @@
     python scripts/delphi-probe.py --fcl [--write-expected] [--fpc PATH] [--bin <Delphi bin directory>]
     python scripts/delphi-probe.py --num [--write-expected] [--fpc PATH] [--bin <Delphi bin directory>]
     python scripts/delphi-probe.py --core [--write-expected] [--bin <Delphi bin directory>]
+    python scripts/delphi-probe.py --tests [--write-expected] [--jobs N] [--suite-timeout S] [--fpc PATH]
+                                   [--bin <Delphi bin directory>]
 
 Windows only: it runs dcc32.exe and dcc64.exe from a Delphi installation. Nothing is written
-into the repository; the compiled units go to a temporary directory that is removed at the end.
+into the repository (but by --write-expected, and --tests' two programs, below); the compiled units go
+to a temporary directory that is removed at the end.
 
 For every unit in UNITS and for both compilers it prints the number of errors and warnings of
 that compiler call, then per compiler the warnings and the hints summed up by code, then per
@@ -55,23 +58,58 @@ looks for an include next to the source file before it looks on the include path
                  transcript, which scripts/core-copy-check.py run writes and checks. The rules are those of
                  --fcl: as many lines, every line that does not start with '~ ' equal, and the '~ ' lines that
                  differ exactly the ones pinned in core.dcc32.txt and core.dcc64.txt.
+--tests          the neutral test set (the units of tests/ and tests/support/ that include
+                 tests/tyadvchart.tests.inc) under Delphi. Builds delphi/tests/tyadvchart_dtests.dpr, the
+                 program that runs them, with dcc32 and dcc64 (unit path: that of --all, then TESTS_UNITS:
+                 tests/, tests/support/ and delphi/tests/fpcunit/, the stand-in of FPC's fpcunit). Its
+                 --list must give the tests of delphi/tests/expected/tests.txt line by line (Suite.Test, in
+                 the order FPC lists them). Then it runs every suite in a process of its own, --jobs at a
+                 time (default 8), and kills a suite that runs longer than --suite-timeout seconds (default
+                 300): the suite has hung. dcc64 runs twice, as a Delphi program starts and with
+                 TY_FP_MASK_FPC=1 (the runner unmasks the floating-point exceptions an FPC program starts
+                 with unmasked), dcc32 once. The tests that did not pass must be exactly the lines of
+                 delphi/tests/expected/tests.dcc64.txt (both runs) or tests.dcc32.txt: the test as
+                 Suite.Test (a hung suite as Suite.*), its outcome (failure, error, ignored or hang) and
+                 why, separated by tabs, in the order of tests.txt; a why that is empty or TODO fails.
+                 Prints per compiler and run a line 'tests <compiler>: run N, ignored I, failures F,
+                 errors E, hangs H'. It also builds delphi/tests/tyadvchart_fpcunit.dpr, the stand-in's
+                 self-test, with FPC (FPC's own fpcunit and runner, no debug information: --fpc) and with
+                 dcc32 and dcc64 (the stand-in), runs each with --list and with --all --format=plain, and
+                 requires of dcc the exit codes and the output FPC gives, line by line, once the times and
+                 the code addresses are replaced by fixed text.
+                 The two runner programs are copied into tests/, as tyadvchart_dtests_dcc32.exe and
+                 tyadvchart_dtests_dcc64.exe, while they run, and removed at the end: the tests find their
+                 files from the program's folder as they do under Lazarus, whose runner is
+                 tests/tyadvchart_tests.exe (tests/fixtures/ beside it; ../source/ and ../tests/ for
+                 TAdvChartDelphiSyntaxTest). Git ignores *.exe, and the suites run there under Lazarus too.
 --write-expected with --fcl: builds and runs the program with all three compilers; when every compared
                  line of dcc32 and dcc64 equals FPC's, writes FPC's output to delphi/tests/expected/fcl.txt
                  and each dcc's differing informational lines to fcl.dcc32.txt and fcl.dcc64.txt; else
                  prints the differences and writes nothing. With --num: the same for num.txt,
                  num.dcc32.txt and num.dcc64.txt. With --core: the same for core.dcc32.txt and
-                 core.dcc64.txt; core.txt itself is not written here.
---fpc PATH       FPC's command-line compiler for --fcl and --num (default: DEFAULT_FPC, FPC 3.2.2 of the
-                 Lazarus installation).
-Every dcc call and every run of the values program has a timeout (TIMEOUT seconds); a timeout is an error.
+                 core.dcc64.txt; core.txt itself is not written here. With --tests: writes
+                 delphi/tests/expected/tests.txt from the Lazarus runner's --list
+                 (tests/tyadvchart_tests.exe, which must be built), keeping the suites that the units of
+                 the set register (RegisterTest in their code), and tests.dcc32.txt and tests.dcc64.txt
+                 from this run: a line pinned before with the same outcome keeps its why, any other gets
+                 TODO, so that the next --tests fails until it is filled in. It writes nothing when a
+                 program does not build, the self-test or a list differs, a suite gives no report or
+                 dcc64's two runs differ.
+--jobs N         with --tests: suites run at the same time (default 8).
+--suite-timeout S  with --tests: seconds a suite may run before it is killed as hung (default 300).
+--fpc PATH       FPC's command-line compiler for --fcl, --num and --tests (default: DEFAULT_FPC, FPC 3.2.2 of
+                 the Lazarus installation).
+Every dcc call and every run of the values program has a timeout (TIMEOUT seconds; TESTS_BUILD_TIMEOUT for
+the test runner); a timeout is an error.
 
 Exit code: 0 no errors, 1 at least one error or no unit compiled with a compiler, 2 the compilers
-(or, for --fcl and --num, FPC) were not found.
+(or, for --fcl, --num and --tests, FPC) were not found.
 The list of default units grows with the later plans (every unit added reaches only units already
 listed or the RTL).
 """
 import argparse
 import collections
+import concurrent.futures
 import os
 import re
 import shutil
@@ -127,6 +165,18 @@ CORE_PINNED = os.path.join(ROOT, 'delphi', 'tests', 'expected', 'core.%s.txt')  
 CORE_END = 'CORE TRANSCRIPT END'
 DEFAULT_FPC = r'C:\lazarus\fpc\3.2.2\bin\x86_64-win64\fpc.exe'
 TIMEOUT = 120
+TESTS_DIR = os.path.join(ROOT, 'tests')
+# the Lazarus test runner, whose --list --tests --write-expected reads
+LAZARUS_RUNNER = os.path.join(TESTS_DIR, 'tyadvchart_tests.exe')
+DTESTS_DPR = os.path.join(ROOT, 'delphi', 'tests', 'tyadvchart_dtests.dpr')
+FPCUNIT_DIR = os.path.join(ROOT, 'delphi', 'tests', 'fpcunit')
+FPCUNIT_DPR = os.path.join(ROOT, 'delphi', 'tests', 'tyadvchart_fpcunit.dpr')
+# dcc's unit and include paths for the test runner, after those of --all
+TESTS_UNITS = [TESTS_DIR, os.path.join(TESTS_DIR, 'support'), FPCUNIT_DIR]
+TESTS_LIST = os.path.join(ROOT, 'delphi', 'tests', 'expected', 'tests.txt')
+TESTS_PINNED = os.path.join(ROOT, 'delphi', 'tests', 'expected', 'tests.%s.txt')  # % the dcc compiler
+TESTS_OUTCOMES = ('failure', 'error', 'ignored', 'hang')
+TESTS_BUILD_TIMEOUT = 900
 
 MSG_RE = re.compile(r'\b([EWFH])(\d{4})\b')
 
@@ -461,6 +511,447 @@ def main_core(args, exes, tmp):
     return errors
 
 
+# ---- --tests: the neutral test set under Delphi, and the self-test of the fpcunit stand-in ----
+
+def pascal_directives_and_code(text):
+    """(the directives of a Pascal text, the text with every comment, directive and string blanked) by the
+    lexical rules the neutral units follow: { } and (* *) do not nest, // runs to the end of the line, ''
+    is a quote inside a string. The blanks keep the line ends."""
+    out = []
+    directives = []
+    i, n = 0, len(text)
+
+    def blank(s):
+        return ''.join(c if c in '\r\n' else ' ' for c in s)
+    while i < n:
+        c = text[i]
+        if c == '{':
+            j = text.find('}', i)
+            j = n if j < 0 else j + 1
+            if text.startswith('{$', i):
+                directives.append(text[i:j])
+            out.append(blank(text[i:j]))
+            i = j
+        elif text.startswith('(*', i):
+            j = text.find('*)', i + 2)
+            j = n if j < 0 else j + 2
+            out.append(blank(text[i:j]))
+            i = j
+        elif text.startswith('//', i):
+            j = text.find('\n', i)
+            j = n if j < 0 else j
+            out.append(blank(text[i:j]))
+            i = j
+        elif c == "'":
+            j = i + 1
+            while j < n and text[j] not in '\r\n':
+                if text[j] == "'":
+                    if j + 1 < n and text[j + 1] == "'":
+                        j += 2
+                        continue
+                    j += 1
+                    break
+                j += 1
+            out.append("'" + ' ' * (j - i - 2) + "'" if j - i >= 2 else blank(text[i:j]))
+            i = j
+        else:
+            out.append(c)
+            i += 1
+    return directives, ''.join(out)
+
+
+def neutral_test_set():
+    """The neutral test set: the units of tests/ and tests/support/ that include tests/tyadvchart.tests.inc
+    (an {$I} or {$INCLUDE} directive naming it), as (unit name, the text without comments, directives and
+    strings), tests/ first, each folder sorted by name (TAdvChartDelphiSyntaxTest's NeutralTestSet)."""
+    found = []
+    for folder in (TESTS_DIR, os.path.join(TESTS_DIR, 'support')):
+        for name in sorted(os.listdir(folder)):
+            if not name.lower().endswith('.pas'):
+                continue
+            with open(os.path.join(folder, name), encoding='utf-8', errors='replace') as f:
+                text = f.read()
+            if 'tyadvchart.tests.inc' not in text.lower():
+                continue
+            directives, code = pascal_directives_and_code(text)
+            for d in directives:
+                m = re.match(r'(?is)\{\$(i|include)\s+(.*?)\s*\}$', d)
+                if m and re.split(r'[\\/]', m.group(2).strip("'"))[-1].lower() == 'tyadvchart.tests.inc':
+                    found.append((name[:-4], code))
+                    break
+    return found
+
+
+def registered_suites(units):
+    """The suites the units register (RegisterTest(TClass) in their code), lower case."""
+    suites = set()
+    for _name, code in units:
+        for m in re.finditer(r'(?i)\bRegisterTest\s*\(([^()]*)\)', code):
+            suites.add(m.group(1).split(',')[-1].strip().lower())
+    return suites
+
+
+def list_lines(output_lines):
+    """The tests of a runner's --list (FPC's XML) as 'Suite.Test' lines, in order."""
+    stack = []
+    tests = []
+    for line in output_lines:
+        m = re.match(r'\s*<Suite Name="([^"]*)">\s*$', line)
+        if m:
+            stack.append(m.group(1))
+            continue
+        if re.match(r'\s*</Suite>\s*$', line):
+            if stack:
+                stack.pop()
+            continue
+        m = re.match(r'\s*<Test name="([^"]*)"/>\s*$', line)
+        if m:
+            tests.append('.'.join(stack + [m.group(1)]))
+    return tests
+
+
+def run_capture(cmd, cwd, timeout, env=None):
+    """Runs a program with no input; returns (exit code, output lines without their carriage returns), the
+    exit code None when it was killed after TIMEOUT seconds, or (None, [why]) when it could not start."""
+    try:
+        p = subprocess.run(cmd, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                           timeout=timeout, env=env)
+    except subprocess.TimeoutExpired:
+        return None, ['timeout after %d seconds' % timeout]
+    except OSError as e:
+        return None, ['cannot run %s: %s' % (cmd[0], e)]
+    lines = [l.rstrip('\r') for l in p.stdout.decode('utf-8', 'replace').split('\n')]
+    if lines and lines[-1] == '':
+        lines = lines[:-1]
+    return p.returncode, lines
+
+
+def build_dcc_program(exe, tmp, dpr, extra_units):
+    """Builds DPR with a dcc compiler into TMP, EXTRA_UNITS after the probe's unit path; returns (the
+    program's path, errors)."""
+    extra = DCC_PATH + extra_units
+    cmd = [exe, '-Q', '-NSSystem;Winapi;System.Win', '--codepage:65001',
+           '-U' + ';'.join([SRC, tmp] + extra), '-I' + ';'.join([SRC] + extra), '-NU' + tmp, '-E' + tmp, '-B', dpr]
+    try:
+        p = subprocess.run(cmd, cwd=os.path.dirname(dpr), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                           timeout=TESTS_BUILD_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        return None, ['%s does not compile: timeout after %d seconds' % (os.path.basename(dpr), TESTS_BUILD_TIMEOUT)]
+    out = p.stdout.decode('utf-8', 'replace').splitlines()
+    if p.returncode != 0:
+        errs = [l.strip() for l in out if MSG_RE.search(l) and MSG_RE.search(l).group(1) in 'EF']
+        return None, ['%s does not compile: %s' % (os.path.basename(dpr), errs[0] if errs else ' | '.join(out[-3:]))]
+    return os.path.join(tmp, os.path.splitext(os.path.basename(dpr))[0] + '.exe'), []
+
+
+def selftest_normalised(lines):
+    """A self-test program's output with the times and the code addresses replaced by fixed text."""
+    out = []
+    for line in lines:
+        line = re.sub(r'^( +)\d\d(?::\d\d){0,2}\.\d\d\d(  )', r'\1TIME\2', line)
+        line = re.sub(r' Time:\d\d(?::\d\d){0,2}\.\d\d\d N:', ' Time:TIME N:', line)
+        line = re.sub(r'(\bat +)\$[0-9A-Fa-f]+$', r'\1$ADDRESS', line)
+        out.append(line)
+    return out
+
+
+def selftest(exes, tmp):
+    """Builds the fpcunit stand-in's self-test with FPC (its own fpcunit) and with dcc32 and dcc64 (the
+    stand-in), runs each with --list and with --all --format=plain, and compares; returns the number of
+    errors."""
+    env = dict(os.environ)
+    for v in ('TY_FP_MASK_FPC', 'TY_RUNNER_TRACE'):
+        env.pop(v, None)
+    errors = 0
+    got = {}
+    for c in ['fpc'] + COMPILERS:
+        d = os.path.join(tmp, 'fpcunit-' + c)
+        os.mkdir(d)
+        if c == 'fpc':
+            cmd = [exes['fpc'], '-B', '-Fu' + SRC, '-Fi' + SRC, '-FU' + d, '-FE' + d, FPCUNIT_DPR]
+            rc, out = run_dcc(cmd, os.path.dirname(FPCUNIT_DPR))
+            prog = os.path.join(d, 'tyadvchart_fpcunit.exe')
+            errs = []
+            if rc != 0:
+                bad = [l.strip() for l in out if re.search(r'\b(Error|Fatal):', l)]
+                errs = ['tyadvchart_fpcunit.dpr does not compile: ' + (bad[0] if bad else ' | '.join(out[-3:]))]
+        else:
+            prog, errs = build_dcc_program(exes[c], d, FPCUNIT_DPR, [FPCUNIT_DIR])
+        if errs:
+            errors += 1
+            print('%-9s %-6s %s' % ('fpcunit', c, errs[0]))
+            continue
+        runs = []
+        for args in (['--list'], ['--all', '--format=plain']):
+            rc, lines = run_capture([prog] + args, d, TIMEOUT, env)
+            runs.append((' '.join(args), rc, selftest_normalised(lines)))
+        got[c] = runs
+    if 'fpc' not in got:
+        return errors + 1
+    for c in COMPILERS:
+        if c not in got:
+            continue
+        diffs = []
+        for (args, rc_fpc, want), (_, rc, lines) in zip(got['fpc'], got[c]):
+            if rc != rc_fpc:
+                diffs.append('%s: exit code %s, FPC %s' % (args, rc, rc_fpc))
+            if len(lines) != len(want):
+                diffs.append('%s: %d lines, FPC %d' % (args, len(lines), len(want)))
+            for i in range(min(len(lines), len(want))):
+                if lines[i] != want[i]:
+                    diffs.append('%s, line %d: FPC [%s], %s [%s]' % (args, i + 1, want[i], c, lines[i]))
+        if diffs:
+            errors += 1
+            print('%-9s %-6s SELFTEST DIFFERS FROM FPC (%d differences)' % ('fpcunit', c, len(diffs)))
+            for dline in diffs[:10]:
+                print('    ' + dline[:400])
+        else:
+            print('%-9s %-6s SELFTEST OK (%s lines as FPC prints them)' % (
+                'fpcunit', c, ' and '.join('%d' % len(r[2]) for r in got[c])))
+    return errors
+
+
+def suite_results(suite, tests, rc, lines):
+    """The outcome of each test of SUITE (TESTS, its 'Suite.Test' names in order) in a runner's plain report:
+    {name: (outcome, the first line of its message)} for the tests that did not pass, the number of run
+    tests, and the problems found (empty when the report is whole and consistent)."""
+    if rc is None:
+        return {suite + '.*': ('hang', lines[0] if lines else '')}, 0, []
+    numbers = {}
+    for line in lines:
+        m = re.match(r'Number of (run tests|errors|failures):\s*(\d+)$', line)
+        if m and m.group(1) not in numbers:
+            numbers[m.group(1)] = int(m.group(2))
+    if 'run tests' not in numbers:
+        return {}, 0, ['%s: no report (exit code %s); last lines: %s' % (suite, rc, ' | '.join(lines[-3:]))]
+    results = {}
+    problems = []
+    at = 0
+    for name in tests:
+        test = name[len(suite) + 1:]
+        pat = re.compile(r'^ +[0-9:.]+  ' + re.escape(test) + r'(?:  (Failed|Error|Ignored test): ?(.*))?$')
+        k = at
+        while k < len(lines) and not pat.match(lines[k]):
+            k += 1
+        if k == len(lines):
+            problems.append('%s: not in the report' % name)
+            continue
+        m = pat.match(lines[k])
+        at = k + 1
+        if m.group(1):
+            results[name] = ({'Failed': 'failure', 'Error': 'error', 'Ignored test': 'ignored'}[m.group(1)],
+                             m.group(2))
+    counted = {o: sum(1 for v in results.values() if v[0] == o) for o in ('failure', 'error')}
+    if (numbers.get('run tests'), numbers.get('errors'), numbers.get('failures')) != (
+            len(tests) - sum(1 for p in problems if p.endswith('not in the report')), counted['error'],
+            counted['failure']):
+        problems.append('%s: the report says run %s, errors %s, failures %s; its lines say otherwise' % (
+            suite, numbers.get('run tests'), numbers.get('errors'), numbers.get('failures')))
+    return results, numbers['run tests'], problems
+
+
+def run_suites(prog, suites, tests_of, jobs, timeout, env):
+    """Runs every suite of SUITES in a process of its own, JOBS at a time; returns ({name: (outcome, message)}
+    for every test that did not pass and every hung suite, run tests, problems)."""
+    def one(suite):
+        rc, lines = run_capture([prog, '--suite=' + suite, '--format=plain'], TESTS_DIR, timeout, env)
+        return suite_results(suite, tests_of[suite], rc, lines)
+    results, run, problems = {}, 0, []
+    with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as pool:
+        for r, n, p in pool.map(one, suites):
+            results.update(r)
+            run += n
+            problems += p
+    return results, run, problems
+
+
+def read_pinned(path):
+    """{name: (outcome, why)} and the names in the order of the file, from a pinned file; (None, why) when it
+    cannot be read."""
+    pinned = {}
+    order = []
+    for n, line in enumerate(read_lines(path), 1):
+        parts = line.split('\t')
+        if len(parts) != 3:
+            return None, '%s, line %d: not three tab-separated fields' % (os.path.relpath(path, ROOT), n)
+        pinned[parts[0]] = (parts[1], parts[2])
+        order.append(parts[0])
+    return (pinned, order), ''
+
+
+def pinned_order_key(order):
+    """The sort key of a pinned line: its place in tests.txt (a hung suite where its first test is)."""
+    index = {}
+    for i, name in enumerate(order):
+        index.setdefault(name, i)
+        index.setdefault(name.split('.', 1)[0] + '.*', i)
+    return lambda name: index.get(name, len(index))
+
+
+def compare_pinned_tests(results, pinned):
+    """The differences between what did not pass (RESULTS) and the pinned lines (PINNED)."""
+    diffs = []
+    for name in sorted(set(results) | set(pinned)):
+        if name not in pinned:
+            diffs.append('%s: %s and not pinned (%s)' % (name, results[name][0], results[name][1][:200]))
+        elif name not in results:
+            diffs.append('%s: pinned as %s, but it passed' % (name, pinned[name][0]))
+        elif results[name][0] != pinned[name][0]:
+            diffs.append('%s: pinned as %s, but %s (%s)' % (name, pinned[name][0], results[name][0],
+                                                             results[name][1][:200]))
+    for name, (outcome, why) in sorted(pinned.items()):
+        if outcome not in TESTS_OUTCOMES:
+            diffs.append('%s: outcome %s is none of %s' % (name, outcome, ', '.join(TESTS_OUTCOMES)))
+        if why.strip() in ('', 'TODO'):
+            diffs.append('%s: no reason given (%s)' % (name, why or 'empty'))
+    return diffs
+
+
+def main_tests(args, exes, tmp):
+    """--tests; returns the number of errors."""
+    errors = 0
+    if args.write_expected:
+        if not os.path.isfile(LAZARUS_RUNNER):
+            print('the Lazarus test runner %s is not there: build tests/tyadvchart_tests.lpi first'
+                  % os.path.relpath(LAZARUS_RUNNER, ROOT))
+            return 1
+        rc, lines = run_capture([LAZARUS_RUNNER, '--list'], TESTS_DIR, TIMEOUT)
+        suites = registered_suites(neutral_test_set())
+        expected = [t for t in list_lines(lines) if t.split('.', 1)[0].lower() in suites]
+        if rc != 0 or not expected:
+            print('the Lazarus test runner --list: exit code %s, %d tests of the set' % (rc, len(expected)))
+            return 1
+        found = {t.split('.', 1)[0].lower() for t in expected}
+        if found != suites:
+            print('suites registered by the set but not in the Lazarus runner\'s list: '
+                  + ', '.join(sorted(suites - found)))
+            return 1
+        print('%-9s %-6s %d tests in %d suites (the Lazarus runner\'s --list)' % ('tests', 'fpc', len(expected),
+                                                                                  len(found)))
+        old = {}
+        for c in COMPILERS:
+            if os.path.isfile(TESTS_PINNED % c):
+                p, why = read_pinned(TESTS_PINNED % c)
+                old[c] = p[0] if p else {}
+    else:
+        for path in [TESTS_LIST] + [TESTS_PINNED % c for c in COMPILERS]:
+            if not os.path.isfile(path):
+                print('no expected file: ' + path + ' (write it with --tests --write-expected)')
+                return 1
+        expected = read_lines(TESTS_LIST)
+    pinned = {}
+    if not args.write_expected:
+        for c in COMPILERS:
+            p, why = read_pinned(TESTS_PINNED % c)
+            if p is None:
+                print(why)
+                return 1
+            pinned[c] = p[0]
+            key = pinned_order_key(expected)
+            if p[1] != sorted(p[1], key=key):
+                errors += 1
+                print('%s: the lines are not in the order of tests.txt' % os.path.relpath(TESTS_PINNED % c, ROOT))
+    suites = []
+    tests_of = {}
+    for t in expected:
+        s = t.split('.', 1)[0]
+        if s not in tests_of:
+            suites.append(s)
+            tests_of[s] = []
+        tests_of[s].append(t)
+    errors += selftest(exes, tmp)
+    env = dict(os.environ)
+    for v in ('TY_FP_MASK_FPC', 'TY_RUNNER_TRACE'):
+        env.pop(v, None)
+    runs = {}
+    placed = []
+    try:
+        for c in COMPILERS:
+            d = os.path.join(tmp, 'tests-' + c)
+            os.mkdir(d)
+            prog, errs = build_dcc_program(exes[c], d, DTESTS_DPR, TESTS_UNITS)
+            if errs:
+                errors += 1
+                print('%-9s %-6s %s' % ('tests', c, errs[0]))
+                continue
+            placed_prog = os.path.join(TESTS_DIR, 'tyadvchart_dtests_%s.exe' % c)
+            shutil.copyfile(prog, placed_prog)
+            placed.append(placed_prog)
+            rc, lines = run_capture([placed_prog, '--list'], TESTS_DIR, TIMEOUT, env)
+            listed = list_lines(lines)
+            if rc != 0 or listed != expected:
+                errors += 1
+                print('%-9s %-6s --list DIFFERS from %s (exit code %s, %d tests, expected %d)' % (
+                    'tests', c, os.path.relpath(TESTS_LIST, ROOT), rc, len(listed), len(expected)))
+                for i in range(max(len(listed), len(expected))):
+                    a = listed[i] if i < len(listed) else '(none)'
+                    b = expected[i] if i < len(expected) else '(none)'
+                    if a != b:
+                        print('    line %d: expected %s, got %s' % (i + 1, b, a))
+                        break
+                continue
+            for label, extra in ((c, {}), (c + ' (TY_FP_MASK_FPC=1)', {'TY_FP_MASK_FPC': '1'})):
+                if c == 'dcc32' and extra:
+                    continue
+                e = dict(env)
+                e.update(extra)
+                results, run, problems = run_suites(placed_prog, suites, tests_of, args.jobs, args.suite_timeout, e)
+                runs[label] = results
+                count = lambda o: sum(1 for v in results.values() if v[0] == o)
+                print('tests %s: run %d, ignored %d, failures %d, errors %d, hangs %d' % (
+                    label, run, count('ignored'), count('failure'), count('error'), count('hang')))
+                if problems:
+                    errors += 1
+                    for p in problems[:10]:
+                        print('    ' + p)
+                    continue
+                if args.write_expected:
+                    continue
+                diffs = compare_pinned_tests(results, pinned[c])
+                if diffs:
+                    errors += 1
+                    print('%-9s %-6s RESULTS DIFFER FROM %s (%d differences)' % (
+                        'tests', label, os.path.relpath(TESTS_PINNED % c, ROOT), len(diffs)))
+                    for dline in diffs[:20]:
+                        print('    ' + dline)
+                else:
+                    print('%-9s %-6s RESULTS AS PINNED (%d lines)' % ('tests', label, len(pinned[c])))
+    finally:
+        for p in placed:
+            try:
+                os.remove(p)
+            except OSError:
+                pass
+    if args.write_expected:
+        outcomes = {k: {name: v[0] for name, v in r.items()} for k, r in runs.items()}
+        if 'dcc64' in runs and 'dcc64 (TY_FP_MASK_FPC=1)' in runs and \
+                outcomes['dcc64'] != outcomes['dcc64 (TY_FP_MASK_FPC=1)']:
+            errors += 1
+            print('dcc64 gives other outcomes with TY_FP_MASK_FPC=1:')
+            a, b = outcomes['dcc64'], outcomes['dcc64 (TY_FP_MASK_FPC=1)']
+            for name in sorted(set(a) | set(b)):
+                if a.get(name) != b.get(name):
+                    print('    %s: %s / %s' % (name, a.get(name, 'passed'), b.get(name, 'passed')))
+        if errors or any(c not in runs for c in COMPILERS):
+            print('nothing written')
+            return errors or 1
+        write_lines(TESTS_LIST, expected)
+        print('%-9s %-6s wrote %s (%d lines)' % ('tests', 'fpc', os.path.relpath(TESTS_LIST, ROOT), len(expected)))
+        key = pinned_order_key(expected)
+        for c in COMPILERS:
+            lines = []
+            for name in sorted(runs[c], key=key):
+                outcome = runs[c][name][0]
+                prev = old.get(c, {}).get(name)
+                why = prev[1] if prev and prev[0] == outcome else 'TODO'
+                lines.append('%s\t%s\t%s' % (name, outcome, why))
+            write_lines(TESTS_PINNED % c, lines)
+            print('%-9s %-6s wrote %s (%d lines, %d of them TODO)' % (
+                'tests', c, os.path.relpath(TESTS_PINNED % c, ROOT), len(lines),
+                sum(1 for l in lines if l.endswith('\tTODO'))))
+    return errors
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--bin', default=DEFAULT_BIN, help='Delphi bin directory (default: %(default)s)')
@@ -477,20 +968,31 @@ def main():
     ap.add_argument('--core', action='store_true',
                     help='build and run delphi/tests/tyadvchart_core.dpr with dcc32 and dcc64; '
                          'compare with delphi/tests/expected/core.txt')
+    ap.add_argument('--tests', action='store_true',
+                    help='build delphi/tests/tyadvchart_dtests.dpr with dcc32 and dcc64, run every suite of the '
+                         'neutral test set, compare with delphi/tests/expected/tests*.txt; and the fpcunit '
+                         "stand-in's self-test")
+    ap.add_argument('--jobs', type=int, default=8, help='with --tests: suites run at the same time (default 8)')
+    ap.add_argument('--suite-timeout', type=int, default=300,
+                    help='with --tests: seconds before a suite counts as hung (default 300)')
     ap.add_argument('--write-expected', action='store_true',
                     help="with --fcl: write FPC's output to delphi/tests/expected/fcl.txt and the informational "
                          "lines dcc32 and dcc64 print differently to fcl.dcc32.txt and fcl.dcc64.txt; with --num: "
                          "the same for num.txt, num.dcc32.txt and num.dcc64.txt; with --core: "
-                         "write those lines to core.dcc32.txt and core.dcc64.txt")
+                         "write those lines to core.dcc32.txt and core.dcc64.txt; with --tests: tests.txt from "
+                         "the Lazarus runner's --list and the tests that did not pass to tests.dcc32.txt and "
+                         "tests.dcc64.txt")
     ap.add_argument('--fpc', default=DEFAULT_FPC, help="FPC's command-line compiler (default: %(default)s)")
     args = ap.parse_args()
-    modes = [m for m in ('fcl', 'num', 'core') if getattr(args, m)]
+    modes = [m for m in ('fcl', 'num', 'core', 'tests') if getattr(args, m)]
     if args.write_expected and not modes:
-        ap.error('--write-expected needs --fcl, --num or --core')
+        ap.error('--write-expected needs --fcl, --num, --core or --tests')
+    if args.jobs < 1 or args.suite_timeout < 1:
+        ap.error('--jobs and --suite-timeout must be at least 1')
     if len(modes) > 1:
         ap.error('--%s does not go with %s' % (modes[0], ' or '.join('--' + m for m in modes[1:])))
     if modes and (args.all or args.values or args.standins):
-        ap.error('--fcl, --num and --core do not go with --all, --values or --standins')
+        ap.error('--fcl, --num, --core and --tests do not go with --all, --values or --standins')
     if args.standins and not os.path.isdir(args.standins):
         ap.error('--standins: no such folder: ' + args.standins)
     standins = os.path.abspath(args.standins) if args.standins else None
@@ -503,7 +1005,7 @@ def main():
         print('Delphi compilers not found: ' + ', '.join(missing))
         print('Give the bin directory of a Delphi installation with --bin.')
         return 2
-    if (args.fcl or args.num) and not os.path.isfile(args.fpc):
+    if (args.fcl or args.num or args.tests) and not os.path.isfile(args.fpc):
         print('FPC not found: ' + args.fpc)
         print('Give its command-line compiler with --fpc.')
         return 2
@@ -511,7 +1013,12 @@ def main():
         exes['fpc'] = args.fpc
         tmp = tempfile.mkdtemp(prefix='delphi-probe-')
         try:
-            errors = main_core(args, exes, tmp) if args.core else main_transcript(args, exes, tmp, modes[0])
+            if args.core:
+                errors = main_core(args, exes, tmp)
+            elif args.tests:
+                errors = main_tests(args, exes, tmp)
+            else:
+                errors = main_transcript(args, exes, tmp, modes[0])
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
         if errors:

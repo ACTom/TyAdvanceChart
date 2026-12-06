@@ -68,6 +68,7 @@ type
     procedure TestRtlNumberText;
     procedure TestNeutralTestsReadFilesAsUtf8;
     procedure TestTheNeutralTestSetIsComplete;
+    procedure TestTheDelphiRunnerListsTheSet;
   end;
 
 implementation
@@ -1277,9 +1278,9 @@ end;
   whole sequence becomes U+FFFD; FPC takes the bytes as they are, so nothing on Lazarus notices.
   Measured with dcc32 and dcc64 (the same): #13#$E2#$96#$B6 gives $000D $25B6, #$E2#$96 one $FFFD,
   #$80#$80 and #13#$E2 two units ($FFFD $FFFD, $000D $FFFD), #$E2#13#$96#$B6 $FFFD $000D $FFFD $FFFD.
-  When a run fails, each of its escapes of 128..255 counts, unless the run is in the first branch of
-  an $IFDEF FPC, which only FPC reads (the neutral tests feed FPC's string, bytes, malformed UTF-8
-  so). }
+  When a run fails, each of its escapes of 128..255 counts, unless the run is in a unit of the neutral
+  test set and in the first branch of an $IFDEF FPC there, which only FPC reads (those tests feed FPC's
+  string, bytes, malformed UTF-8 so). source/ has no such exception. }
 procedure TAdvChartDelphiSyntaxTest.TestHighByteEscapesComeInRuns;
 var
   finds: TFinds;
@@ -1293,7 +1294,8 @@ var
   var
     k: Integer;
   begin
-    if not RunIsWholeUtf8(runValues, runCount) and not InFpcBranch(f, runStart) then
+    if not RunIsWholeUtf8(runValues, runCount) and
+       not ((f.Where <> '') and InFpcBranch(f, runStart)) then
       for k := 0 to runCount - 1 do
         if (runValues[k] >= 128) and (runValues[k] <= 255) then
           finds.Add(f, runLines[k]);
@@ -1337,7 +1339,7 @@ begin
     finds.Check('character escapes #$80..#$FF that are not part of a whole UTF-8 sequence in a run ' +
       'of escapes (Delphi reads each such byte as an invalid character, U+FFFD; write the character ' +
       'itself, or its UTF-8 bytes as one contiguous run like #$E5#$9B#$BD, never joined by +; malformed ' +
-      'bytes that only FPC''s string can hold, in the first branch of an {$IFDEF FPC})',
+      'bytes that only FPC''s string can hold, in a neutral test, in the first branch of an {$IFDEF FPC})',
       ExpLoneHighByteEscapes);
   finally
     finds.Free;
@@ -1754,6 +1756,100 @@ begin
   AssertTrue(Format('found %d units in the neutral test set (the units of tests/ and tests/support/ ' +
     'that include tyadvchart.tests.inc), expected at least %d', [NeutralTestSet.Count,
     MinNeutralTestUnits]), NeutralTestSet.Count >= MinNeutralTestUnits);
+end;
+
+{ The names of the first uses clause of the Pascal text AText, lower case, in order: what lies in its
+  code between the word uses and the next ';', split at the commas, white space removed. }
+function UsesClause(const AText: string): TStringList;
+var
+  c, item: string;
+  i, p, q: Integer;
+begin
+  Result := TStringList.Create;
+  c := Lower(TyPasCodeOnly(AText));
+  p := 0;
+  i := 1;
+  while (p = 0) and (i + 3 <= Length(c)) do
+  begin
+    if (Copy(c, i, 4) = 'uses') and ((i = 1) or not IsIdentChar(c[i - 1])) and
+       ((i + 4 > Length(c)) or not IsIdentChar(c[i + 4])) then
+      p := i + 4;
+    Inc(i);
+  end;
+  if p = 0 then
+    Exit;
+  q := p;
+  while (q <= Length(c)) and (c[q] <> ';') do
+    Inc(q);
+  item := '';
+  for i := p to q do
+    if (i = q) or (c[i] = ',') then
+    begin
+      Result.Add(item);
+      item := '';
+    end
+    else if not (c[i] in [' ', #9, #10, #13]) then
+      item := item + c[i];
+end;
+
+{ delphi/tests/tyadvchart_dtests.dpr is the program that runs the neutral test set under Delphi:
+  the units its uses clause lists after tyconsolerunner are exactly the set, those that
+  tests/tyadvchart_tests.lpr's uses clause lists in its order, so that each suite registers in the
+  order FPC registers it (scripts/delphi-probe.py --tests compares the two lists of tests line by
+  line), then those it does not list (the Lazarus runner reaches them through other units) in the
+  set's order. }
+procedure TAdvChartDelphiSyntaxTest.TestTheDelphiRunnerListsTheSet;
+var
+  root, dprName, name: string;
+  dpr, lpr, members, wanted, got: TStringList;
+  i, k: Integer;
+begin
+  root := ExpandFileName(ExtractFilePath(ParamStr(0)) + '..') + PathDelim;
+  dprName := root + 'delphi' + PathDelim + 'tests' + PathDelim + 'tyadvchart_dtests.dpr';
+  AssertTrue('the Delphi test runner delphi/tests/tyadvchart_dtests.dpr exists (' + dprName + ')',
+    FileExists(dprName));
+  members := TStringList.Create;
+  wanted := TStringList.Create;
+  got := TStringList.Create;
+  dpr := nil;
+  lpr := nil;
+  try
+    for i := 0 to NeutralTestSet.Count - 1 do
+    begin
+      name := Lower(TSourceFile(NeutralTestSet[i]).Name);
+      members.Add(Copy(name, 1, Length(name) - Length('.pas')));
+    end;
+    lpr := UsesClause(ReadWhole(root + 'tests' + PathDelim + 'tyadvchart_tests.lpr'));
+    for i := 0 to lpr.Count - 1 do
+      if members.IndexOf(lpr[i]) >= 0 then
+        wanted.Add(lpr[i]);
+    for i := 0 to members.Count - 1 do
+      if lpr.IndexOf(members[i]) < 0 then
+        wanted.Add(members[i]);
+    dpr := UsesClause(ReadWhole(dprName));
+    k := dpr.IndexOf('tyconsolerunner');
+    AssertTrue('delphi/tests/tyadvchart_dtests.dpr''s uses names tyconsolerunner', k >= 0);
+    for i := k + 1 to dpr.Count - 1 do
+      got.Add(dpr[i]);
+    for i := 0 to wanted.Count - 1 do
+      if (i >= got.Count) or (got[i] <> wanted[i]) then
+        if i >= got.Count then
+          Fail(Format('delphi/tests/tyadvchart_dtests.dpr lists %d units after tyconsolerunner, the neutral ' +
+            'test set has %d; the first one missing is %s (number %d in the order wanted)',
+            [got.Count, wanted.Count, wanted[i], i + 1]))
+        else
+          Fail(Format('delphi/tests/tyadvchart_dtests.dpr, unit %d after tyconsolerunner: expected %s (the ' +
+            'neutral test set in tests/tyadvchart_tests.lpr''s order, then the rest of it in its own), found %s',
+            [i + 1, wanted[i], got[i]]));
+    AssertEquals('units after tyconsolerunner in delphi/tests/tyadvchart_dtests.dpr (the neutral test set ' +
+      'has ' + IntToStr(wanted.Count) + ')', wanted.Count, got.Count);
+  finally
+    dpr.Free;
+    lpr.Free;
+    got.Free;
+    wanted.Free;
+    members.Free;
+  end;
 end;
 
 initialization
