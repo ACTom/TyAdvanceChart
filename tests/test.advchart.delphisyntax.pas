@@ -1352,9 +1352,11 @@ end;
   with some short float literals (const C = 0.1: 0.1, 0.05 and 0.8 do, 0.123456 does not) only
   single precision, so that x * C multiplies x by 0.100000001490116. dcc32 keeps an untyped float
   constant Extended, a literal or not (C = 0.1, C = Pi / 180, C = Pi * 2), and the x87 computes and
-  compares with its 64-bit mantissa: a Double 2 * Pi is less than an Extended one. Double(0.1),
-  Double(Pi / 180) and a typed constant stay Double under both, and FPC, whose MINFPCONSTPREC 64
-  makes them all Double, compiles the same code for each. Which literals dcc64 shortens follows no
+  compares with its 64-bit mantissa: a Double 2 * Pi is less than an Extended one. FPC does the same
+  where its best real type is the 80-bit Extended (i386, measured): MINFPCONSTPREC 64 raises a
+  constant to Double and no further, so only on Win64 does FPC make all of them Double. Double(0.1),
+  Double(Pi / 180) and a typed constant are Double under every compiler and on every target (on
+  Win64 FPC compiles the same code for each spelling). Which literals dcc64 shortens follows no
   rule one could keep, so every untyped constant whose value has a float literal, a '/' or Pi
   (IsFloatValue) is Double( ... ) as a whole (delphi/tests/tyadvchart_num.const.inc shows both
   effects on a literal). A failure lists every place, with the constant's name. }

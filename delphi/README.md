@@ -116,25 +116,35 @@ what it affects and what pins it.
   0.123456 or 1e-4) only single precision, so that `x * C` multiplies a Double by 0.100000001490116.
   dcc32 keeps every untyped float constant `Extended`, a literal or an expression (`C = 0.1`,
   `C = Pi / 180`, `C = Pi * 2`): the x87 computes and compares with its 64-bit mantissa, so a product
-  rounds once at the store, for some inputs a unit in the last place off FPC's, and a Double 2 * Pi is
-  less than the constant (Pie's layout took its second pass for every whole turn, and an all-zero pie
-  and a rose 'area' pie came out wrong: `TAdvChartPieTest`'s `TestAllZeroesStillShowOrDoNot` and
-  `TestRoseTypeAreaEqualisesTheAnglesAndRadiusDoesNot` under dcc32). A constant written
-  `Double(0.1)` or `Double(Pi / 180)`, or a typed one, is a Double under both, and FPC
-  (`{$MINFPCONSTPREC 64}`) compiles all these spellings alike. Which literals dcc64 shortens follows no
+  rounds once at the store, for some inputs a unit in the last place off the Double one, and a Double
+  2 * Pi is less than the constant (Pie's layout took its second pass for every whole turn, and an
+  all-zero pie and a rose 'area' pie came out wrong: `TAdvChartPieTest`'s
+  `TestAllZeroesStillShowOrDoNot` and `TestRoseTypeAreaEqualisesTheAnglesAndRadiusDoesNot` under dcc32).
+  FPC does the same where its best real type is the x87's 80-bit `Extended`: `{$MINFPCONSTPREC 64}`
+  raises a constant to Double and no further, so a literal no Double holds exactly, or an expression of
+  `Pi`, stays `Extended`. Measured with FPC 3.2.2 for i386-win32: an untyped `C = 0.1` is 10 bytes and
+  gives dcc32's bits, and before the rewrite below the same 44 constants of `source/` as under dcc32
+  were `Extended`, with dcc32's products. x86_64-linux and x86_64-darwin: FPC's assembler shows the same
+  10-byte constants used through the x87 (not run). Only where FPC's best real type is Double (Win64)
+  does it make all of these Doubles. A constant written `Double(0.1)` or `Double(Pi / 180)`, or a typed
+  one, is a Double under every compiler and on every target. Which literals dcc64 shortens follows no
   rule, so every untyped constant of `source/` and of the neutral test set whose value has a float
   literal, a `/` or `Pi` is written `Double(...)` as a whole (113 of them, 82 in `source/`;
   `TAdvChartDelphiSyntaxTest.TestUntypedFloatConstants` keeps it so). Before that, measured on the
-  constants of `source/` by FPC, dcc32 and dcc64 (the core copy has no untyped float constant), 12 were
-  Single under dcc64, which failed three tests, and 44 were `Extended` under dcc32 (32 with a float
-  literal and the 12 `Pi / 180`, `2 * Pi` and `Pi * 2`). The rule does not reach a constant that only
-  names another (`C = cOther * 3`, `Extended` under dcc32 even when `cOther` is `Double(...)`; there is
-  none) nor a float expression written inline (`Pi` is written 346 times in the code of `source/`): dcc32
-  evaluates those in `Extended` too. Pinned: the `const` section of the number transcript, whose
-  compared lines multiply four Doubles by `Double(0.1)` and by a typed 0.1, and whose informational
-  `cShort` lines multiply them by an untyped 0.1: lines 1316, 1320, 1324 and 1328 of
+  constants of `source/` by FPC for Win64, dcc32 and dcc64 (the core copy has no untyped float
+  constant), 12 were Single under dcc64, which failed three tests, and 44 were `Extended` under dcc32
+  (32 with a float literal and the 12 `Pi / 180`, `2 * Pi` and `Pi * 2`). On Lazarus for Win64 the
+  rewrite changed no code (FPC's assembler, unit by unit). On FPC's 80-bit targets it changes results:
+  those 44 constants are Doubles there now, as on Win64, whose results the tests' oracles pin; Pie no
+  longer takes its second pass for a whole turn there (an all-zero pie and a rose 'area' pie, measured
+  with FPC for i386 on a copy of that path). The rule does not reach a constant that only names another
+  (`C = cOther * 3`, `Extended` under dcc32 even when `cOther` is `Double(...)`; there is none) nor a
+  float expression written inline (`Pi` is written 346 times in the code of `source/`): dcc32, and FPC
+  on its 80-bit targets, evaluate those in `Extended` too. Pinned: the `const` section of the number
+  transcript, whose compared lines multiply four Doubles by `Double(0.1)` and by a typed 0.1, and whose
+  informational `cShort` lines multiply them by an untyped 0.1: lines 1316, 1320, 1324 and 1328 of
   `expected/num.dcc64.txt` (single precision) and lines 1316 and 1324 of `expected/num.dcc32.txt`
-  (`Extended`).
+  (`Extended`; the number transcript is built with FPC for Win64 only).
 - Floating-point exceptions. FPC starts a program with invalid operation, division by zero and
   overflow unmasked; Delphi 13 masks all six. The chart leaves the process's mask to the application
   and relies on no exception being raised: where JavaScript gives Inf or NaN, it masks all six around
