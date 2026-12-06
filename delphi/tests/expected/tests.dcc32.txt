@@ -14,11 +14,9 @@ TAdvChartJsMathTest.TestAtanIsV8sToTheBit	failure	x87: dcc32 keeps intermediate 
 TAdvChartJsMathTest.TestAtan2IsV8sToTheBit	failure	x87: dcc32 keeps intermediate results in 80 bits, so this bit-exact oracle differs in the last bits (design section 11: Win32 is not required to agree)
 TAdvChartJsMathTest.TestAcosIsV8sToTheBit	failure	x87: dcc32 keeps intermediate results in 80 bits, so this bit-exact oracle differs in the last bits (design section 11: Win32 is not required to agree)
 TAdvChartJsMathTest.TestAsinIsV8sToTheBit	failure	x87: dcc32 keeps intermediate results in 80 bits, so this bit-exact oracle differs in the last bits (design section 11: Win32 is not required to agree)
-TAdvChartJsMathTest.TestTheRunTimeLibraryIsNot	failure	test: pins what FPC's own run-time library gives (its ArcTan2, Sin and Tan miss V8's bits); Delphi's library is another one (design section 11 item 3)
+TAdvChartJsMathTest.TestTheRunTimeLibraryIsNot	ignored	FPC only: pins what FPC's own run-time library gives (its ArcTan2, Sin and Tan miss V8's bits); Delphi's library is another one (design section 11 item 3)
 TAdvChartJsMathTest.TestPowAndLogAreV8sToTheBit	failure	x87: dcc32 keeps intermediate results in 80 bits, so this bit-exact oracle differs in the last bits (design section 11: Win32 is not required to agree)
 TAdvChartJsMathTest.TestPowFollowsV8NotTheTextbook	failure	x87: dcc32 keeps intermediate results in 80 bits, so this bit-exact oracle differs in the last bits (design section 11: Win32 is not required to agree)
-TAdvChartNativeStrTest.TestCodePointAt	failure	test: asserts the lengths and positions of NativeStr's FPC branch (UTF-8 bytes); the Delphi branch counts UTF-16 units (delphi/tests/tyadvchart_values.dpr checks it)
-TAdvChartNativeStrTest.TestCharStartAt	failure	test: asserts the lengths and positions of NativeStr's FPC branch (UTF-8 bytes); the Delphi branch counts UTF-16 units (delphi/tests/tyadvchart_values.dpr checks it)
 TAdvChartNumberTextTest.TestStrFloatIsFpcStr	ignored	FPC only: compares NumberText with FPC's own run-time library, whose twin it is only on FPC for Win64, and ignores itself elsewhere (design section 11 item 4)
 TAdvChartNumberTextTest.TestValFloatIsFpcVal	ignored	FPC only: compares NumberText with FPC's own run-time library, whose twin it is only on FPC for Win64, and ignores itself elsewhere (design section 11 item 4)
 TAdvChartNumberTextTest.TestTextToFloatIsFpcTryStrToFloat	ignored	FPC only: compares NumberText with FPC's own run-time library, whose twin it is only on FPC for Win64, and ignores itself elsewhere (design section 11 item 4)
@@ -46,4 +44,3 @@ TAdvChartMorphTest.TestAlignmentAndRotationAsUpstream	failure	x87: dcc32 keeps i
 TAdvChartMorphTest.TestTransformAsUpstream	failure	x87: dcc32 keeps intermediate results in 80 bits, so this bit-exact oracle differs in the last bits (design section 11: Win32 is not required to agree)
 TAdvChartMorphTest.TestMorphFramesAsUpstream	failure	x87: dcc32 keeps intermediate results in 80 bits, so this bit-exact oracle differs in the last bits (design section 11: Win32 is not required to agree)
 TAdvChartMorphTest.TestSplitAsUpstream	failure	x87: dcc32 keeps intermediate results in 80 bits, so this bit-exact oracle differs in the last bits (design section 11: Win32 is not required to agree)
-TAdvChartDataTest.TestRepeatedRefillDoesNotGrowTheHeap	failure	test: Delphi keeps the measured loop's temporary strings until the test returns, so the heap is one string's blocks larger once, not per refill

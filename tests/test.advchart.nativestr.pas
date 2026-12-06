@@ -1,8 +1,10 @@
 unit test.advchart.nativestr;
 {$I tyadvchart.tests.inc}
-{ Tests for tyControls.AdvanceChart.NativeStr on FPC, where the native string
-  is UTF-8 bytes. The same values are checked under Delphi, in UTF-16, by
-  delphi/tests/tyadvchart_values.dpr. Non-ASCII text is written as its bytes. }
+{ Tests for tyControls.AdvanceChart.NativeStr. Non-ASCII text is written as its
+  UTF-8 bytes: FPC's native string holds them as they are, Delphi reads each run
+  as one character (UTF-16). Where a length or a position is asserted, each
+  compiler has its own expectations: bytes under FPC, UTF-16 units under Delphi,
+  the values delphi/tests/tyadvchart_values.dpr checks too. }
 interface
 uses Classes, SysUtils, fpcunit, testregistry, tyControls.AdvanceChart.NativeStr;
 type
@@ -69,11 +71,12 @@ begin
   AssertEquals('one astral character', Length(cGrin), TyFirstCharLen(cGrin));
   AssertEquals('ASCII then BMP', 1, TyFirstCharLen('a' + cGuo));
   { Malformed input: a continuation byte is no lead, so it is one byte long,
-    whatever follows it. Only FPC's string holds bytes (Delphi reads these
-    escapes as U+FFFD). }
-  {$IFDEF FPC}
+    whatever follows it; under Delphi an unpaired surrogate is one unit long. }
+  {$IFDEF FPC} // malformed UTF-8: these bytes do not exist in a UTF-16 string
   AssertEquals('two continuation bytes', 1, TyFirstCharLen(#$80#$80));
   AssertEquals('ASCII then a continuation byte', 1, TyFirstCharLen('a'#$80));
+  {$ELSE}
+  AssertEquals('a lone high surrogate, then ASCII', 1, TyFirstCharLen(#$D83D + 'a'));
   {$ENDIF}
 end;
 
@@ -102,6 +105,7 @@ const
 var n: Integer;
 begin
   AssertEquals('A', $41, TyCodePointAt('A', 1, n)); AssertEquals('A len', 1, n);
+  {$IFDEF FPC} // UTF-8: a length and a position count bytes
   AssertEquals('U+00E9', $E9, TyCodePointAt(cEAcute, 1, n)); AssertEquals('U+00E9 len', 2, n);
   AssertEquals('U+56FD', $56FD, TyCodePointAt(cGuo, 1, n)); AssertEquals('U+56FD len', 3, n);
   AssertEquals('U+1F600', $1F600, TyCodePointAt(cGrin, 1, n)); AssertEquals('U+1F600 len', 4, n);
@@ -109,10 +113,23 @@ begin
   AssertEquals('U+56FD inside len', 3, n);
   AssertEquals('b after U+56FD', $62, TyCodePointAt('a' + cGuo + 'b', 5, n));
   AssertEquals('b after U+56FD len', 1, n);
+  {$ELSE} // UTF-16: a length and a position count units, a surrogate pair two
+  AssertEquals('U+00E9', $E9, TyCodePointAt(cEAcute, 1, n)); AssertEquals('U+00E9 len', 1, n);
+  AssertEquals('U+56FD', $56FD, TyCodePointAt(cGuo, 1, n)); AssertEquals('U+56FD len', 1, n);
+  AssertEquals('U+1F600', $1F600, TyCodePointAt(cGrin, 1, n)); AssertEquals('U+1F600 len', 2, n);
+  AssertEquals('U+56FD inside', $56FD, TyCodePointAt('a' + cGuo + 'b', 2, n));
+  AssertEquals('U+56FD inside len', 1, n);
+  AssertEquals('b after U+56FD', $62, TyCodePointAt('a' + cGuo + 'b', 3, n));
+  AssertEquals('b after U+56FD len', 1, n);
+  AssertEquals('U+1F600 inside', $1F600, TyCodePointAt('a' + cGrin + 'b', 2, n));
+  AssertEquals('U+1F600 inside len', 2, n);
+  AssertEquals('b after U+1F600', $62, TyCodePointAt('a' + cGrin + 'b', 4, n));
+  AssertEquals('b after U+1F600 len', 1, n);
+  {$ENDIF}
   { Cut short or malformed: these pin what Data's CodePointAt returned
-    before it moved here -- the lead byte itself, one byte long. Only FPC's
-    string holds bytes (Delphi reads these escapes as U+FFFD). }
-  {$IFDEF FPC}
+    before it moved here -- the lead byte itself, one byte long; under
+    Delphi an unpaired surrogate is itself, one unit long. }
+  {$IFDEF FPC} // malformed UTF-8: these bytes do not exist in a UTF-16 string
   AssertEquals('U+56FD cut short', $E5, TyCodePointAt(#$E5#$9B, 1, n));
   AssertEquals('U+56FD cut short len', 1, n);
   AssertEquals('U+1F600 cut short', $F0, TyCodePointAt(#$F0#$9F, 1, n));
@@ -125,12 +142,22 @@ begin
   AssertEquals('a lead byte, then ASCII len', cLeadThenAsciiLen, n);
   AssertEquals('$FF', cFF, TyCodePointAt(#$FF, 1, n));
   AssertEquals('$FF len', cFFLen, n);
+  {$ELSE}
+  AssertEquals('a lone high surrogate at the end', $D83D, TyCodePointAt('a' + #$D83D, 2, n));
+  AssertEquals('a lone high surrogate at the end len', 1, n);
+  AssertEquals('a high surrogate, then ASCII', $D83D, TyCodePointAt(#$D83D + 'a', 1, n));
+  AssertEquals('a high surrogate, then ASCII len', 1, n);
+  AssertEquals('a lone low surrogate', $DE00, TyCodePointAt(#$DE00, 1, n));
+  AssertEquals('a lone low surrogate len', 1, n);
+  AssertEquals('the low surrogate of U+1F600', $DE00, TyCodePointAt(cGrin, 2, n));
+  AssertEquals('the low surrogate of U+1F600 len', 1, n);
   {$ENDIF}
 end;
 
 procedure TAdvChartNativeStrTest.TestCharStartAt;
 begin
   AssertEquals('ASCII', 3, TyCharStartAt('abc', 3, 1));
+  {$IFDEF FPC} // UTF-8: a position counts bytes
   AssertEquals('last byte of U+56FD', 2, TyCharStartAt('a' + cGuo, 4, 1));
   AssertEquals('middle byte of U+56FD', 2, TyCharStartAt('a' + cGuo, 3, 1));
   AssertEquals('first byte of U+56FD', 2, TyCharStartAt('a' + cGuo, 2, 1));
@@ -138,10 +165,22 @@ begin
   AssertEquals('U+56FD alone', 1, TyCharStartAt(cGuo, 3, 1));
   { The floor holds. }
   AssertEquals('floor inside U+56FD', 2, TyCharStartAt(cGuo, 3, 2));
-  { Only FPC's string holds bytes (Delphi reads these escapes as U+FFFD). }
-  {$IFDEF FPC}
+  {$ELSE} // UTF-16: a position counts units, a surrogate pair two
+  AssertEquals('U+56FD', 2, TyCharStartAt('a' + cGuo, 2, 1));
+  AssertEquals('low surrogate of U+1F600', 2, TyCharStartAt('a' + cGrin, 3, 1));
+  AssertEquals('high surrogate of U+1F600', 2, TyCharStartAt('a' + cGrin, 2, 1));
+  AssertEquals('U+1F600 alone', 1, TyCharStartAt(cGrin, 2, 1));
+  AssertEquals('U+1F600 alone, floor 0', 1, TyCharStartAt(cGrin, 2, 0));
+  { The floor holds. }
+  AssertEquals('floor inside U+1F600', 2, TyCharStartAt(cGrin, 2, 2));
+  {$ENDIF}
+  { Malformed input: continuation bytes, under Delphi an unpaired surrogate. }
+  {$IFDEF FPC} // malformed UTF-8: these bytes do not exist in a UTF-16 string
   AssertEquals('continuation bytes down to the floor', 1, TyCharStartAt(#$80#$80, 2, 1));
   AssertEquals('at the floor', 2, TyCharStartAt(#$80#$80, 2, 2));
+  {$ELSE}
+  AssertEquals('a lone low surrogate', 1, TyCharStartAt(#$DE00, 1, 0));
+  AssertEquals('ASCII then a lone low surrogate', 2, TyCharStartAt('a' + #$DE00, 2, 1));
   {$ENDIF}
 end;
 

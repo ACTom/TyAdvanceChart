@@ -270,6 +270,11 @@ end;
 procedure TAdvChartJsMathTest.TestTheRunTimeLibraryIsNot;
 var y, x, a: Double;
 begin
+  {$IFNDEF FPC}
+  Ignore('pins what FPC''s own run-time library gives (its ArcTan2, Sin and Tan miss V8''s bits ' +
+    'here); Delphi''s library is another one. TyJs* itself is checked to the bit under both ' +
+    'compilers by the tests above');
+  {$ENDIF}
   { THE REASON FOR THE UNIT. A y axis' move direction is (-1, -6.1e-17):
     V8 turns that into minus pi, the run-time library into plus pi. And the
     sine of 2 is one unit in the last place apart. If this goes red the

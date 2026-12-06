@@ -1240,7 +1240,22 @@ end;
 procedure TAdvChartDataTest.TestRepeatedRefillDoesNotGrowTheHeap;
 var
   before, after: UIntPtr;
-  i, r: Integer;
+  r: Integer;
+
+  { One refill, in a routine of its own: Delphi keeps a routine's temporary
+    strings (the texts built for AppendRow) until the routine returns, so the
+    refills written out in the loops below would each keep their last ones,
+    and the second loop's would count as growth. }
+  procedure Refill;
+  var
+    i: Integer;
+  begin
+    FS.Clear;
+    for i := 0 to 200 do
+      FS.AppendRow([TyDataText('cat' + IntToStr(i mod 7)), TyDataNum(i)]);
+    FS.SetOverride(0, TyOverrideKey('symbolSize'), TyDataNum(12));
+  end;
+
 begin
   { Nothing else in this suite watches memory, and a store is refilled on every
     setOption. The columns are reused; the category map and the override pool
@@ -1248,20 +1263,10 @@ begin
   FS.AddDimension('c', ddtOrdinal);
   FS.AddDimension('v', ddtFloat);
   for r := 0 to 4 do
-  begin
-    FS.Clear;
-    for i := 0 to 200 do
-      FS.AppendRow([TyDataText('cat' + IntToStr(i mod 7)), TyDataNum(i)]);
-    FS.SetOverride(0, TyOverrideKey('symbolSize'), TyDataNum(12));
-  end;
+    Refill;
   before := TyTestHeapUsed;
   for r := 0 to 19 do
-  begin
-    FS.Clear;
-    for i := 0 to 200 do
-      FS.AppendRow([TyDataText('cat' + IntToStr(i mod 7)), TyDataNum(i)]);
-    FS.SetOverride(0, TyOverrideKey('symbolSize'), TyDataNum(12));
-  end;
+    Refill;
   after := TyTestHeapUsed;
   AssertTrue(Format('heap grew from %d to %d over twenty refills', [before, after]),
     after <= before);

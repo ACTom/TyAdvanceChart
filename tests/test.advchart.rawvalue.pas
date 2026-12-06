@@ -237,12 +237,16 @@ begin
   AssertEquals('one U+1F600 before U+3000', cGrin, TyJsTrim(cGrin + IDSP));
   AssertEquals('white space only', '', TyJsTrim(NBSP + IDSP + BOM + LSEP + ' '));
   AssertEquals('empty', '', TyJsTrim(''));
-  { Malformed UTF-8: these pin what the code returned before the decoder
-    moved to the native-string unit -- a lone 10xxxxxx byte is no space. Only
-    FPC's string holds bytes (Delphi reads these escapes as U+FFFD). }
-  {$IFDEF FPC}
+  { Malformed input: these pin what the code returned before the decoder
+    moved to the native-string unit -- a lone 10xxxxxx byte is no space;
+    under Delphi neither is an unpaired surrogate (NativeStr keeps it as it
+    is, delphi/tests/tyadvchart_values.dpr). }
+  {$IFDEF FPC} // malformed UTF-8: these bytes do not exist in a UTF-16 string
   AssertEquals('a lone continuation byte last', 'a'#$80, TyJsTrim('a'#$80));
   AssertEquals('a lone continuation byte first', #$80'a', TyJsTrim(#$80'a'));
+  {$ELSE}
+  AssertEquals('a lone low surrogate last', 'a' + #$DE00, TyJsTrim('a' + #$DE00));
+  AssertEquals('a lone low surrogate first', #$DE00 + 'a', TyJsTrim(#$DE00 + 'a'));
   {$ENDIF}
 end;
 

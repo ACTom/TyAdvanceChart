@@ -230,24 +230,24 @@ and what its runs give.
   character); a test double that counts characters walks the text with NativeStr's helpers
   (`TyCodePointAt`), and UTF-8 bytes are counted with `TyTestUtf8Len`; a path given to
   `ExtractFilePath` uses `PathDelim`, since Delphi's does not split at `/`.
-- Malformed UTF-8 exists only in FPC's string: four tests feed it to FPC only (NativeStr's
-  `TestFirstCharLen`, `TestCodePointAt` and `TestCharStartAt`, RawValue's `TestJsTrimByCodePoint`).
-- Delphi keeps a routine's temporary strings until the routine returns:
-  `TAdvChartDataTest.TestRepeatedRefillDoesNotGrowTheHeap` sees the heap grow once by the last strings
-  of its measured loop. `TyTestHeapUsed` sums FastMM's allocated blocks under Delphi and is FPC's
-  `GetFPCHeapStatus.CurrHeapUsed` under FPC.
-- Thirteen tests are about FPC's own run-time library and ignore themselves under Delphi, saying why:
-  NumberText's comparisons with FPC's conversions.
-- dcc64, as Delphi starts a program and with `TY_FP_MASK_FPC=1` alike: 923 tests run, 13 ignored, and
-  seven fail. Three are a defect, `TAdvChartBarLayoutTest.TestTheDerivedBandHandlesTheDegenerateCases`
-  and two of `TAdvChartStyleTest`'s: under `{$EXCESSPRECISION OFF}` dcc64 computes with an untyped
-  constant declared with a short float literal (`const C = 0.1`) in single precision. Four pin FPC's
-  behaviour: NativeStr's `TestCodePointAt` and `TestCharStartAt` assert the lengths of its UTF-8
-  branch, JsMath's `TestTheRunTimeLibraryIsNot` pins FPC's run-time library, and the heap test above.
+- Malformed UTF-8 exists only in FPC's string. Four tests feed it to FPC's branch of NativeStr and give
+  Delphi's branch unpaired surrogates instead, with each compiler's own expectations: NativeStr's
+  `TestFirstCharLen`, `TestCodePointAt` and `TestCharStartAt` (lengths and positions count bytes under
+  FPC and UTF-16 units under Delphi, the values `tyadvchart_values.dpr` checks) and RawValue's
+  `TestJsTrimByCodePoint`.
+- Delphi keeps a routine's temporary strings until the routine returns. A test that measures the heap
+  around code that builds strings puts that code in a routine of its own
+  (`TAdvChartDataTest.TestRepeatedRefillDoesNotGrowTheHeap`); `TyTestHeapUsed` sums FastMM's allocated
+  blocks under Delphi and is FPC's `GetFPCHeapStatus.CurrHeapUsed` under FPC.
+- Fourteen tests are about FPC's own run-time library and ignore themselves under Delphi, saying why:
+  NumberText's 13 comparisons with FPC's conversions, and JsMath's `TestTheRunTimeLibraryIsNot`.
+- dcc64, as Delphi starts a program and with `TY_FP_MASK_FPC=1` alike: 923 tests run, 14 ignored, and
+  three fail, `TAdvChartBarLayoutTest.TestTheDerivedBandHandlesTheDegenerateCases` and two of
+  `TAdvChartStyleTest`'s: under `{$EXCESSPRECISION OFF}` dcc64 computes with an untyped constant
+  declared with a short float literal (`const C = 0.1`) in single precision. A defect, to be fixed.
 - dcc32: 31 tests fail on the x87, whose 80-bit intermediate results miss bit-exact oracles in the last
   bits: AnimEngine 5, AxisNames 4, BoxMerge 1, GridBounds 3, IntervalScale 1, JsMath 8, LabelThinning
-  3, Morph 5 and Stack 1; the four of dcc64 that pin FPC's behaviour fail too; and `TAdvChartPieTest`
-  does not end (Pie's seat loop stops on
+  3, Morph 5 and Stack 1; and `TAdvChartPieTest` does not end (Pie's seat loop stops on
   `currentSum + 1 = currentSum`, which the x87 compares in 80 bits, so past 2^53 it runs on), a defect
   to be fixed; the other 25 tests of that suite do not run. Pinned: `expected/tests.dcc32.txt` and
   `expected/tests.dcc64.txt`, each line with its reason.
