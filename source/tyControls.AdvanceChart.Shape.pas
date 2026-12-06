@@ -805,7 +805,7 @@ end;
   a chance to move a sign. }
 
 const
-  cSectorEps = 1e-4;               { roundSector.ts:14 }
+  cSectorEps = Double(1e-4);               { roundSector.ts:14 }
 
 { Where two segments cross, or nothing when they are near-parallel. }
 function SegmentsCross(AX0, AY0, AX1, AY1, AX2, AY2, AX3, AY3: Double;

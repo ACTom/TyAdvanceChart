@@ -60,7 +60,7 @@ type
 
 implementation
 
-const Eps = 1e-9;
+const Eps = Double(1e-9);
 
 procedure TAdvChartStackTest.SetUp;
 begin

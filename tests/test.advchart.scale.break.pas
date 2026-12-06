@@ -39,7 +39,7 @@ type
 implementation
 
 const
-  Eps = 1e-9;
+  Eps = Double(1e-9);
 
 function TAdvChartBreakTest.MkBrk(AMin, AMax: Double; AKind: TTyBreakGapKind;
   AVal: Double): TTyAxisBreak;

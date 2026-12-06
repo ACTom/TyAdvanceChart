@@ -60,7 +60,7 @@ const
   TyParallelSeriesTypeName = 'parallel';
   TyParallelDimPrefix = 'dim';
   { ParallelView's DEFAULT_SMOOTH, what `smooth: true` means }
-  TyParallelDefaultSmooth = 0.3;
+  TyParallelDefaultSmooth = Double(0.3);
   { the polyline's z2 (ParallelView.addEl) }
   TyParallelLineZ2 = 10;
   { a parallelAxis' z (component/parallel/install.ts defaultAxisOption) }

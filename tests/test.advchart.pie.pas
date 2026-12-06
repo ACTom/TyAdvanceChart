@@ -75,10 +75,10 @@ type
 implementation
 
 const
-  Eps = 1e-9;
+  Eps = Double(1e-9);
   { Loose enough for a chain of trig, tight enough that a wrong quadrant or a
     wrong base is never inside it. }
-  EpsPx = 1e-6;
+  EpsPx = Double(1e-6);
 
 procedure TAdvChartPieTest.SetUp;
 begin

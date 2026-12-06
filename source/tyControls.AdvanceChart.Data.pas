@@ -679,9 +679,9 @@ uses
   tyControls.NumberText;
 
 const
-  MsPerDay = 86400000.0;
+  MsPerDay = Double(86400000.0);
   { 1970-01-01 as a TDateTime. }
-  UnixEpochDT = 25569.0;
+  UnixEpochDT = Double(25569.0);
 
 var
   GOverrideKeys: TTyStringArray = nil;
@@ -1129,7 +1129,7 @@ begin
 end;
 
 function TyToInt32(AValue: Double): Double;
-const cTwo32 = 4294967296.0;
+const cTwo32 = Double(4294967296.0);
 var mask: TFPUExceptionMask;
 begin
   if IsNan(AValue) or IsInfinite(AValue) then Exit(0);
@@ -1393,7 +1393,7 @@ begin
 end;
 
 function TyLocalToUtcMs(ALocalMs: Double): Double;
-const cWindow = 6 * 3600000.0;
+const cWindow = Double(6 * 3600000.0);
 var g, oB, oA, uB, uA: Double;
 begin
   if IsNan(ALocalMs) or IsInfinite(ALocalMs) then Exit(ALocalMs);

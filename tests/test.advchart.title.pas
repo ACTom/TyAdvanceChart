@@ -58,9 +58,9 @@ type
 implementation
 
 const
-  CharW = 10.0;
-  CharH = 12.0;
-  Eps = 1e-9;
+  CharW = Double(10.0);
+  CharH = Double(12.0);
+  Eps = Double(1e-9);
 
 procedure TTitleMeasurer.MeasureLine(const AText, AFontName: string;
   AFontSizeLogical, AWeight: Integer; out AW, AH: Double);

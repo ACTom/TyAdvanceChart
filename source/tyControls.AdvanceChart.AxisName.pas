@@ -69,7 +69,7 @@ function TyLayoutGridNames(const AAxes: TTyAxisLayoutSpecArray;
 implementation
 
 const
-  cRadianEpsilon = 1e-4;
+  cRadianEpsilon = Double(1e-4);
   { AxisBuilder's DEFAULT_*_NAME_MARGIN_LEVELS, [top, right, bottom, left] }
   cCenterMargins: array[0..2, 0..3] of Double =
     ((1, 2, 1, 2), (5, 3, 5, 3), (8, 3, 8, 3));

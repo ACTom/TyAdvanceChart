@@ -209,7 +209,7 @@ uses tyControls.AdvanceChart.Scale, tyControls.AdvanceChart.Handlers,
 
 const
   cRadian = Pi / 180;
-  cRibbonRatio = 0.7;
+  cRibbonRatio = Double(0.7);
   cPI2 = Pi * 2;
   cE8: Double = 1e8;
 

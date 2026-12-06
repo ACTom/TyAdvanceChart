@@ -294,7 +294,7 @@ const
   cTyCanvasPhaseLeftFlag = 1024;
   cTyCanvasTextFillLeft = 2048;
   cTyCanvasTextStrokeLeft = 4096;
-  cTyCanvasPhaseLeft = -1.0e305;
+  cTyCanvasPhaseLeft = Double(-1.0e305);
   { [R7-Y] and more: a shadowOffsetX / Y the canvas refuses (a string that
     is no finite number: dpr times it is not one -- written as
     cTyCanvasPhaseLeft, the offset it had), a blend (globalCompositeOperation)

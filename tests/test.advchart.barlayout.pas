@@ -72,7 +72,7 @@ type
 implementation
 
 const
-  Eps = 1e-6;
+  Eps = Double(1e-6);
 
 procedure TAdvChartBarLayoutTest.SetUp;
 begin

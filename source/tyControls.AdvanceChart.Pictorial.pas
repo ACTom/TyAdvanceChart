@@ -184,7 +184,7 @@ uses tyControls.AdvanceChart.Handlers, tyControls.AdvanceChart.JsMath,
 
 function TyPictorialValueLineWidth(ABorderWidth, AScaleX, AScaleY,
   ARotationRad, AValueScale: Double): Double;
-const cAroundZero = 5e-5;
+const cAroundZero = Double(5e-5);
 var m0, m1, m2, m3, aa, ab, ac, ad, st, ct, ls: Double;
 begin
   Result := 0;

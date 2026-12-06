@@ -257,9 +257,9 @@ end;
 
 const
   { title's defaultOption, install.ts:106-138. `top` is tokens.size.m. }
-  cDefaultTop = 15.0;
-  cDefaultPadding = 5.0;
-  cDefaultItemGap = 10.0;
+  cDefaultTop = Double(15.0);
+  cDefaultPadding = Double(5.0);
+  cDefaultItemGap = Double(10.0);
 
 function ObjOf(AData: TJSONData): TJSONObject;
 begin

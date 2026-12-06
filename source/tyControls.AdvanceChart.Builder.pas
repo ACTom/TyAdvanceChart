@@ -767,10 +767,10 @@ uses
 const
   { GridModel's defaultOption. Percentages are of the FULL container extent, not
     of what is left after the other side. }
-  GridDefaultLeft   = 15.0;   // per cent
-  GridDefaultRight  = 10.0;   // per cent
-  GridDefaultTop    = 65.0;   // px
-  GridDefaultBottom = 80.0;   // px
+  GridDefaultLeft   = Double(15.0);   // per cent
+  GridDefaultRight  = Double(10.0);   // per cent
+  GridDefaultTop    = Double(65.0);   // px
+  GridDefaultBottom = Double(80.0);   // px
 
 { GridModel.defaultOption's box, raw: left '15%', top 65, right '10%',
   bottom 80; no width, no height }

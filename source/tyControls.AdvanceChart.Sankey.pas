@@ -184,7 +184,7 @@ uses tyControls.AdvanceChart.Scale, tyControls.AdvanceChart.Handlers, tyControls
   tyControls.AdvanceChart.LabelGuide;
 
 const
-  cEps = 5e-5;
+  cEps = Double(5e-5);
   cAlphaDecay: Double = 0.99;
 
 { ==================== small readers ==================== }

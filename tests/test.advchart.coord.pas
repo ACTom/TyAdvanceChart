@@ -31,7 +31,7 @@ type
 implementation
 
 const
-  Eps = 1e-6;
+  Eps = Double(1e-6);
 
 { A cartesian whose x axis is a real CATEGORY axis of ACount categories.
 

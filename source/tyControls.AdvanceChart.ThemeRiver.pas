@@ -47,7 +47,7 @@ const
   TyThemeRiverTimeDim = 'time';
   TyThemeRiverValueDim = 'value';
   { ECPolygon's smooth and stackedOnSmooth }
-  TyThemeRiverSmooth = 0.4;
+  TyThemeRiverSmooth = Double(0.4);
 
 type
   { One layer: its name and its view rows, sorted by time. }

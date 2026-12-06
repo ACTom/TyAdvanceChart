@@ -76,7 +76,7 @@ const
     the band's width, the border's, the opacity; the colours are the skin's }
   TyParallelSelectWidth = 20;
   TyParallelSelectBorderWidth = 1;
-  TyParallelSelectOpacity = 0.3;
+  TyParallelSelectOpacity = Double(0.3);
   { the skin key of the areaSelectStyle colours' defaults }
   TyParallelSelectSkin = 'TyAdvChartParallelSelect';
 
@@ -1753,7 +1753,7 @@ end;
 
 { isNotAroundZero }
 function NotAroundZero(A: Double): Boolean;
-const cEps = 5e-5;
+const cEps = Double(5e-5);
 begin
   Result := (A > cEps) or (A < -cEps);
 end;
@@ -2850,7 +2850,7 @@ begin
 end;
 
 function TyBrushPolygonContain(const APoints: TTyBrushRange; AX, AY: Double): Boolean;
-const cEps = 1e-8;
+const cEps = Double(1e-8);
 var
   w: Double;
   i: Integer;

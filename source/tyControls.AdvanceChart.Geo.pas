@@ -102,7 +102,7 @@ uses
 const
   TyGeoCoordSysName = 'geo';
   { GEO_DEFAULT_PARAMS.geoJSON.aspectScale }
-  TyGeoDefaultAspectScale = 0.75;
+  TyGeoDefaultAspectScale = Double(0.75);
   { MapDraw's CompoundPath segmentIgnoreThreshold, in device pixels }
   TyGeoSegmentIgnore = 1;
   { Path.prototype.strokeContainThreshold }

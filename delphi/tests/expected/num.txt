@@ -1310,4 +1310,20 @@ int ttb,. int 2 [7] = True 1
 int ttb,. int 3 [12] = True 1
 == int 141
 ~ int ttb NaN 69: EInvalidOp [Invalid floating point operation] 90 x69
+== const 1
+const 0.8 * cShortD 3FB47AE147AE147C
+const 0.8 * cShortT 3FB47AE147AE147C
+~ const 0.8 * cShort 3FB47AE147AE147C
+== const 2
+const 1 * cShortD 3FB999999999999A
+const 1 * cShortT 3FB999999999999A
+~ const 1 * cShort 3FB999999999999A
+== const 3
+const 3 * cShortD 3FD3333333333334
+const 3 * cShortT 3FD3333333333334
+~ const 3 * cShort 3FD3333333333334
+== const 4
+const 12.34 * cShortD 3FF3BE76C8B43958
+const 12.34 * cShortT 3FF3BE76C8B43958
+~ const 12.34 * cShort 3FF3BE76C8B43958
 NUM TRANSCRIPT END

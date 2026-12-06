@@ -957,7 +957,7 @@ const
     a Double reaches, and everything downstream squares distances. Past this a
     node is treated as gone, and its edges with it, where upstream would have
     drawn them running off the canvas. }
-  cTyGraphFarPx = 1e6;
+  cTyGraphFarPx = Double(1e6);
 
 type
   { One graph series, solved: everything the builder and the ink need. The

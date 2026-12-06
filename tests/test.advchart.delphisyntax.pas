@@ -29,6 +29,7 @@ const
   ExpRtlMathCalls = 0;
   ExpRtlNumberText = 0;
   ExpNeutralTestLoadCalls = 0;
+  ExpUntypedFloatConstants = 0;
   // Load fails when it finds fewer units than this under source/ (114 when the census was written,
   // 115 since tyControls.AdvanceChart.NativeStr was added, 116 since tyControls.AdvanceChart.HashList,
   // 117 since tyControls.NumberText).
@@ -60,6 +61,7 @@ type
     procedure TestConditionalSymbols;
     procedure TestFpcOnlyNames;
     procedure TestFloatCastOperands;
+    procedure TestUntypedFloatConstants;
     procedure TestFinalizationHasInitialization;
     procedure TestOptionLinksLazUtf8;
     procedure TestHighByteEscapesComeInRuns;
@@ -452,6 +454,8 @@ type
   TFinds = class
     Count: Integer;
     First: TStringList;
+    // how many places First keeps (5 unless a test says otherwise)
+    Limit: Integer;
     constructor Create;
     destructor Destroy; override;
     // AWhy, if given, follows the place in the failure message, for a test that checks several rules
@@ -463,6 +467,7 @@ constructor TFinds.Create;
 begin
   inherited Create;
   First := TStringList.Create;
+  Limit := 5;
 end;
 
 destructor TFinds.Destroy;
@@ -474,7 +479,7 @@ end;
 procedure TFinds.Add(AFile: TSourceFile; ALine: Integer; const AWhy: string);
 begin
   Inc(Count);
-  if First.Count < 5 then
+  if First.Count < Limit then
     if AWhy = '' then
       First.Add(AFile.Where + AFile.Name + ':' + IntToStr(ALine))
     else
@@ -1000,22 +1005,295 @@ begin
   Result := i > n;
 end;
 
+{ ---- the tokens of the code, and its untyped constants ---- }
+
+type
+  TCodeTokenKind = (ctkWord, ctkInteger, ctkFloat, ctkString, ctkSymbol);
+  TCodeToken = record
+    Kind: TCodeTokenKind;
+    Start: Integer;   // in the code-only text
+    Text: string;     // lower case
+  end;
+  TCodeTokens = array of TCodeToken;
+
+{ The tokens of a code-only text (TyPasCodeOnly): words (identifiers and keywords); integer literals
+  (decimal, and the $hex, #character, %binary and &octal ones); float literals (digits, then a '.'
+  and digits, an exponent or both: 1.5, 1e8, 2.5E-3; in 1..9 the '..' is a symbol between two
+  integers); strings; and symbols, one character each but ':=', '..', '<=', '>=' and '<>'. }
+function CodeTokens(const ACode: string): TCodeTokens;
+var
+  n, i, j, k, cnt: Integer;
+  kind: TCodeTokenKind;
+  two: string;
+
+  procedure SkipDigits;
+  begin
+    while (j <= n) and (ACode[j] in ['0'..'9']) do
+      Inc(j);
+  end;
+
+begin
+  Result := nil;
+  cnt := 0;
+  n := Length(ACode);
+  i := 1;
+  while i <= n do
+  begin
+    if ACode[i] in [' ', #9, #10, #13] then
+    begin
+      Inc(i);
+      Continue;
+    end;
+    j := i + 1;
+    if ACode[i] in ['A'..'Z', 'a'..'z', '_'] then
+    begin
+      while (j <= n) and IsIdentChar(ACode[j]) do
+        Inc(j);
+      kind := ctkWord;
+    end
+    else if ACode[i] in ['0'..'9'] then
+    begin
+      kind := ctkInteger;
+      SkipDigits;
+      if (j < n) and (ACode[j] = '.') and (ACode[j + 1] in ['0'..'9']) then
+      begin
+        Inc(j);
+        SkipDigits;
+        kind := ctkFloat;
+      end;
+      if (j <= n) and (ACode[j] in ['e', 'E']) then
+      begin
+        k := j + 1;
+        if (k <= n) and (ACode[k] in ['+', '-']) then
+          Inc(k);
+        if (k <= n) and (ACode[k] in ['0'..'9']) then
+        begin
+          j := k;
+          SkipDigits;
+          kind := ctkFloat;
+        end;
+      end;
+    end
+    else if (ACode[i] = '$') or (ACode[i] = '#') then
+    begin
+      if (ACode[i] = '#') and (j <= n) and (ACode[j] = '$') then
+        Inc(j);
+      while (j <= n) and (ACode[j] in ['0'..'9', 'A'..'F', 'a'..'f']) do
+        Inc(j);
+      kind := ctkInteger;
+    end
+    else if (ACode[i] in ['%', '&']) and (j <= n) and (ACode[j] in ['0'..'9']) then
+    begin
+      SkipDigits;
+      kind := ctkInteger;
+    end
+    else if ACode[i] = '''' then
+    begin
+      // the code-only text keeps a string's quotes and writes S for what is between them
+      while (j <= n) and not (ACode[j] in ['''', #10, #13]) do
+        Inc(j);
+      if (j <= n) and (ACode[j] = '''') then
+        Inc(j);
+      kind := ctkString;
+    end
+    else
+    begin
+      two := Copy(ACode, i, 2);
+      if (two = ':=') or (two = '..') or (two = '<=') or (two = '>=') or (two = '<>') then
+        j := i + 2;
+      kind := ctkSymbol;
+    end;
+    if cnt = Length(Result) then
+      SetLength(Result, cnt * 2 + 256);
+    Result[cnt].Kind := kind;
+    Result[cnt].Start := i;
+    Result[cnt].Text := Lower(Copy(ACode, i, j - i));
+    Inc(cnt);
+    i := j;
+  end;
+  SetLength(Result, cnt);
+end;
+
+type
+  { An untyped constant of a const section, Name = Value;: the index of its name's token and those of
+    the first and the last token of its value (the ';' follows the last). }
+  TUntypedConst = record
+    NameTok, ValueFirst, ValueLast: Integer;
+  end;
+  TUntypedConsts = array of TUntypedConst;
+
+{ The untyped constants of the const sections of ATokens (CodeTokens). A const section starts at the
+  word const outside brackets (inside them it is a parameter's) and goes on while a name is followed
+  by '=' (an untyped constant) or ':' (a typed one). A declaration ends at the ';' outside brackets
+  and, in a typed constant's type, outside record .. end. }
+function UntypedConsts(const ATokens: TCodeTokens): TUntypedConsts;
+var
+  n, i, j, k, depth, d, nesting, cnt: Integer;
+  t: string;
+begin
+  Result := nil;
+  cnt := 0;
+  n := Length(ATokens);
+  depth := 0;
+  i := 0;
+  while i < n do
+  begin
+    t := ATokens[i].Text;
+    if (t = '(') or (t = '[') then
+      Inc(depth)
+    else if (t = ')') or (t = ']') then
+      Dec(depth)
+    else if (t = 'const') and (depth = 0) then
+    begin
+      j := i + 1;
+      while (j + 1 < n) and (ATokens[j].Kind = ctkWord) and
+        ((ATokens[j + 1].Text = '=') or (ATokens[j + 1].Text = ':')) do
+      begin
+        k := j + 2;
+        d := 0;
+        nesting := 0;
+        while (k < n) and ((ATokens[k].Text <> ';') or (d > 0) or (nesting > 0)) do
+        begin
+          t := ATokens[k].Text;
+          if (t = '(') or (t = '[') then
+            Inc(d)
+          else if (t = ')') or (t = ']') then
+            Dec(d)
+          else if t = 'record' then
+            Inc(nesting)
+          else if (t = 'end') and (nesting > 0) then
+            Dec(nesting);
+          Inc(k);
+        end;
+        if ATokens[j + 1].Text = '=' then
+        begin
+          if cnt = Length(Result) then
+            SetLength(Result, cnt * 2 + 16);
+          Result[cnt].NameTok := j;
+          Result[cnt].ValueFirst := j + 2;
+          Result[cnt].ValueLast := k - 1;
+          Inc(cnt);
+        end;
+        j := k + 1;
+      end;
+      i := j;
+      Continue;
+    end;
+    Inc(i);
+  end;
+  SetLength(Result, cnt);
+end;
+
+{ The index of the token that closes the bracket ATokens[AOpen] opens, or -1. }
+function ClosingToken(const ATokens: TCodeTokens; AOpen: Integer): Integer;
+var
+  d, k: Integer;
+begin
+  d := 0;
+  for k := AOpen to High(ATokens) do
+    if (ATokens[k].Text = '(') or (ATokens[k].Text = '[') then
+      Inc(d)
+    else if (ATokens[k].Text = ')') or (ATokens[k].Text = ']') then
+    begin
+      Dec(d);
+      if d = 0 then
+        Exit(k);
+    end;
+  Result := -1;
+end;
+
+{ True when the value of AConst is Double( ... ) as a whole: the word Double, a '(' and, as its last
+  token, the ')' that closes it. }
+function IsWholeDoubleCast(const ATokens: TCodeTokens; const AConst: TUntypedConst): Boolean;
+begin
+  Result := (AConst.ValueLast > AConst.ValueFirst + 1) and (ATokens[AConst.ValueFirst].Text = 'double') and
+    (ATokens[AConst.ValueFirst + 1].Text = '(') and
+    (ClosingToken(ATokens, AConst.ValueFirst + 1) = AConst.ValueLast);
+end;
+
+{ True when one of the tokens AFirst..ALast of ATokens is a float literal. }
+function HasFloatLiteral(const ATokens: TCodeTokens; AFirst, ALast: Integer): Boolean;
+var
+  k: Integer;
+begin
+  Result := False;
+  for k := AFirst to ALast do
+    if ATokens[k].Kind = ctkFloat then
+      Exit(True);
+end;
+
+{ True when the tokens AFirst..ALast of ATokens are a float expression that no compiler reads as an
+  integer: a float literal among integer and float literals and names, joined by + - * / and
+  parentheses, and no call (no name followed by '('). FPC converts such an operand of Double( ... )
+  by its value. }
+function IsFloatConstantOperand(const ATokens: TCodeTokens; AFirst, ALast: Integer): Boolean;
+var
+  k: Integer;
+  t: string;
+begin
+  Result := False;
+  if not HasFloatLiteral(ATokens, AFirst, ALast) then
+    Exit;
+  for k := AFirst to ALast do
+  begin
+    t := ATokens[k].Text;
+    case ATokens[k].Kind of
+      ctkWord:
+        if (k < ALast) and (ATokens[k + 1].Text = '(') then
+          Exit;
+      ctkInteger, ctkFloat:
+        ;
+      ctkSymbol:
+        if (t <> '+') and (t <> '-') and (t <> '*') and (t <> '/') and (t <> '(') and (t <> ')') then
+          Exit;
+    else
+      Exit;
+    end;
+  end;
+  Result := True;
+end;
+
 type
   { Double, Single, Extended, Real, Currency, Comp or TDateTime, then ( ... ) up to the matching
     parenthesis, white space allowed before the '('. Counted unless the operand is a float
-    literal: in FPC's Delphi mode a cast of an integer reinterprets its bits, without an error. }
+    literal: in FPC's Delphi mode a cast of an integer reinterprets its bits, without an error.
+    Nor is the Double( ... ) that is the whole value of an untyped constant counted when its
+    operand is a float expression (IsFloatConstantOperand: C = Double(60.0 * cOneSecond)), as
+    TestUntypedFloatConstants asks for. }
   TFloatCastCounter = class(TWordWalker)
+    Current: TSourceFile;
+    // where, in Current's code-only text, such a whole value starts
+    Accepted: array of Integer;
     procedure OnWord(AFile: TSourceFile; const AWord: string; AStart, AEnd: Integer); override;
   end;
 
 procedure TFloatCastCounter.OnWord(AFile: TSourceFile; const AWord: string; AStart, AEnd: Integer);
 var
   c: string;
-  j, n, open, depth: Integer;
+  j, n, open, depth, k: Integer;
+  toks: TCodeTokens;
+  consts: TUntypedConsts;
 begin
   if (AWord <> 'double') and (AWord <> 'single') and (AWord <> 'extended') and (AWord <> 'real') and
      (AWord <> 'currency') and (AWord <> 'comp') and (AWord <> 'tdatetime') then
     Exit;
+  if AFile <> Current then
+  begin
+    Current := AFile;
+    Accepted := nil;
+    toks := CodeTokens(AFile.Code);
+    consts := UntypedConsts(toks);
+    for k := 0 to High(consts) do
+      if IsWholeDoubleCast(toks, consts[k]) and
+         IsFloatConstantOperand(toks, consts[k].ValueFirst + 2, consts[k].ValueLast - 1) then
+      begin
+        SetLength(Accepted, Length(Accepted) + 1);
+        Accepted[High(Accepted)] := toks[consts[k].ValueFirst].Start;
+      end;
+  end;
+  for k := 0 to High(Accepted) do
+    if Accepted[k] = AStart then
+      Exit;
   c := AFile.Code;
   n := Length(c);
   j := AEnd;
@@ -1054,6 +1332,47 @@ begin
       'expression, and no cast for a value that already is a Double)', ExpFloatCastsOfNonLiterals);
   finally
     w.Free;
+  end;
+end;
+
+{ dcc64, under the $EXCESSPRECISION OFF of the chart's include, gives an untyped constant declared
+  with some short float literals (const C = 0.1: 0.1, 0.05 and 0.8 do, 0.123456 does not) only
+  single precision, so that x * C multiplies x by 0.100000001490116; dcc32 keeps such a constant
+  Extended, and the x87 multiplies by its 64-bit mantissa before the result is rounded. Double(0.1)
+  and a typed constant stay Double under both, and FPC, whose MINFPCONSTPREC 64 makes them all
+  Double, compiles the same code for each. Which literals dcc64 shortens follows no rule one could
+  keep, so every untyped constant whose value has a float literal is Double( ... ) as a whole
+  (delphi/tests/tyadvchart_num.const.inc shows both effects). A failure lists every place, with
+  the constant's name. }
+procedure TAdvChartDelphiSyntaxTest.TestUntypedFloatConstants;
+var
+  finds: TFinds;
+  scanned: TList;
+  f: TSourceFile;
+  toks: TCodeTokens;
+  consts: TUntypedConsts;
+  i, k: Integer;
+begin
+  scanned := SourceAndTests;
+  finds := TFinds.Create;
+  try
+    finds.Limit := MaxInt;
+    for i := 0 to scanned.Count - 1 do
+    begin
+      f := TSourceFile(scanned[i]);
+      toks := CodeTokens(f.Code);
+      consts := UntypedConsts(toks);
+      for k := 0 to High(consts) do
+        if HasFloatLiteral(toks, consts[k].ValueFirst, consts[k].ValueLast) and
+           not IsWholeDoubleCast(toks, consts[k]) then
+          finds.Add(f, LineOf(f, toks[consts[k].NameTok].Start),
+            Copy(f.Code, toks[consts[k].NameTok].Start, Length(toks[consts[k].NameTok].Text)));
+    end;
+    finds.Check('untyped constants whose value has a float literal but is not Double( ... ) as a whole ' +
+      '(dcc64 computes with an untyped constant such as C = 0.1 in single precision under the chart''s ' +
+      '$EXCESSPRECISION OFF: write C = Double(0.1))', ExpUntypedFloatConstants);
+  finally
+    finds.Free;
   end;
 end;
 

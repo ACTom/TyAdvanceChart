@@ -333,7 +333,7 @@ const
   { The fixed nudge along the slice's own normal, applied to inside AND outer
     labels alike before anything else moves them. Upstream writes the literal 3
     twice and explains it nowhere; it is here because it is there. }
-  cNormalNudge = 3.0;
+  cNormalNudge = Double(3.0);
 
 function TyPieLabelSpecDefault: TTyPieLabelSpec;
 begin

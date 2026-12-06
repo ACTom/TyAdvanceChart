@@ -50,7 +50,7 @@ const
   TyThumbZ = 10;
   TyThumbBorderWidth = 2;
   TyThumbWindowBorderWidth = 1;
-  TyThumbWindowOpacity = 0.3;
+  TyThumbWindowOpacity = Double(0.3);
 
 type
   { a colour the option wrote, or none (the skin's token stands in) }

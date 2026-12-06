@@ -566,7 +566,7 @@ end;
 function TySectorPathRect(ACX, ACY, AR0, AR, AStart, AEnd: Double;
   AClockwise: Boolean): TTyXYWH;
 const
-  e = 1e-4;
+  e = Double(1e-4);
 var
   path: TTyZrPath;
   radius, inner, tmp, arc, md, xrs, yrs, xire, yire: Double;
@@ -853,7 +853,7 @@ end;
 procedure TyHideOverlapLabels(var AItems: TTyLabelLayoutItemArray;
   const AIdx: array of Integer);
 const
-  cTouch = 0.05;
+  cTouch = Double(0.05);
 var
   order, shown: array of Integer;
   i, j, k, n, ns: Integer;

@@ -237,7 +237,7 @@ uses
   tyControls.AdvanceChart.Color, tyControls.AdvanceChart.NativeStr;
 
 const
-  cTransEps = 5e-5;
+  cTransEps = Double(5e-5);
   cJsPiOne: Double = 3.141592653589793;
   cJsPiTwo: Double = 6.283185307179586;
 

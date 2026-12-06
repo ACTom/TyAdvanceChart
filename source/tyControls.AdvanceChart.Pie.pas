@@ -269,7 +269,7 @@ uses tyControls.AdvanceChart.Scale, tyControls.AdvanceChart.ZrPath,
 function TyPieSectorPathBox(ACX, ACY, AR0, AR, AStart, AEnd: Double;
   AClockwise: Boolean): TTyXYWH;
 const
-  cE = 1e-4;
+  cE = Double(1e-4);
 var
   p: TTyZrPath;
   radius, inner, t, arc, m: Double;

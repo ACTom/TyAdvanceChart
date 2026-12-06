@@ -143,7 +143,7 @@ const
     ordinary size (an empty one makes axes of no length, whose ticks are
     not numbers) -- upstream's not-a-number rect draws nothing, and neither
     does this [Batch 151] }
-  TyBoxNowhere = -1e6;
+  TyBoxNowhere = Double(-1e6);
   TyBoxNowhereSize = 100;
 
 { The one solver. Every component's rect comes from here. }
@@ -2375,7 +2375,7 @@ begin
 end;
 
 function TyNeedLocal(AX, AY, ARotation: Double): Boolean;
-const cEps = 5e-5;
+const cEps = Double(5e-5);
 begin
   Result := (ARotation > cEps) or (ARotation < -cEps)
     or (AX > cEps) or (AX < -cEps) or (AY > cEps) or (AY < -cEps);
@@ -2908,7 +2908,7 @@ procedure AnchorsFor(const ASpec: TTyAxisLayoutSpec;
   out AH: TTyTextAnchorH; out AV: TTyTextAnchorV);
 const
   { Upstream's RADIAN_EPSILON. }
-  cRadEps = 1e-4;
+  cRadEps = Double(1e-4);
 var
   axisRot, diff: Double;
   dir: Integer;

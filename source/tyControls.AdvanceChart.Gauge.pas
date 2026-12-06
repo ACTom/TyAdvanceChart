@@ -498,7 +498,7 @@ const
     radial spoke for a zero sweep rather than nothing, so the guard belongs
     here -- and it is a tolerance, not an equality, because an arc a
     ten-millionth of a radian wide is the same invisible spoke. }
-  cSweepEps = 1e-9;
+  cSweepEps = Double(1e-9);
 
 { ==================== reading the option ==================== }
 

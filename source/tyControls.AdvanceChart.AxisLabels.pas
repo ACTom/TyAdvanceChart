@@ -507,7 +507,7 @@ procedure TyFixMinMaxLabelShow(var ACands: TTyLabelCandidateArray;
   AKind: TTyLabelAxisKind; AShowAll: Boolean; AShowMin, AShowMax: TTyAxisEndLabel;
   AHideOverlap: Boolean; ACustomValues: Boolean);
 const
-  cTouch = 0.1;
+  cTouch = Double(0.1);
 
   procedure Deal(AOpt: TTyAxisEndLabel; AOut, AIn: Integer);
   var hit: Boolean;
@@ -562,7 +562,7 @@ end;
 
 procedure TyHideOverlap(var ACands: TTyLabelCandidateArray);
 const
-  cTouch = 0.05;
+  cTouch = Double(0.05);
 var
   order, kept: array of Integer;
   i, j, k, n, nk: Integer;

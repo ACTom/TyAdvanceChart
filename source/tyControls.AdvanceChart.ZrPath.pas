@@ -717,7 +717,7 @@ end;
 { ==================== bounding rects ==================== }
 
 const
-  EPS = 1e-8;
+  EPS = Double(1e-8);
 
 function IsAroundZero(V: Double): Boolean;
 begin
@@ -1241,9 +1241,9 @@ end;
 { ==================== contain/path.ts [F6b] ==================== }
 
 const
-  cCurveEps = 1e-8;
-  cCurveNumeric = 1e-4;
-  cWindEps = 1e-4;
+  cCurveEps = Double(1e-8);
+  cCurveNumeric = Double(1e-4);
+  cWindEps = Double(1e-4);
 
 var
   { the module-wide scratch arrays of contain/path.ts: a slot a call does not
@@ -1882,7 +1882,7 @@ end;
 
 { Ellipse.buildPath }
 procedure ZrEllipse(var APath: TTyZrPath; X, Y, A, B: Double);
-const k = 0.5522848;
+const k = Double(0.5522848);
 var ox, oy: Double;
 begin
   ox := A * k;

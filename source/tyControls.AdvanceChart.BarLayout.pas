@@ -120,27 +120,27 @@ uses
 const
   { barGrid.ts FALLBACK_BAND_WIDTH_RATIO, used when every value is the same and
     there is therefore no gap to measure. }
-  cFallbackBandWidthRatio = 0.8;
+  cFallbackBandWidthRatio = Double(0.8);
   { barGrid.ts calls calcBandWidth with `min: 1`, so no solve ever sees a zero
     or NaN band. Without it a value axis with one datum divides by nothing and
     every bar comes out invisible -- and still hit-testable, which is worse
     than invisible. }
-  cMinBandWidth = 1.0;
+  cMinBandWidth = Double(1.0);
   { BaseBarSeries.defaultOption.defaultBarGap. NOT the '20%' that the option
     reference and this repo's generated catalog both state: the catalog is
     transcribed from the documentation, and the documentation is stale. }
-  cDefaultBarGap = 0.10;
+  cDefaultBarGap = Double(0.10);
   { barMinWidth's default in large mode [Batch 117] }
-  cLargeBarMinWidth = 0.5;
+  cLargeBarMinWidth = Double(0.5);
   { barMinWidth's own default, which is never unset upstream: barGrid.ts passes
     `get('barMinWidth') || 1`, so every auto column is floored at 1px even when
     that makes columns overlap. On a value axis that is the point. }
-  cDefaultBarMinWidth = 1.0;
+  cDefaultBarMinWidth = Double(1.0);
   { PictorialBarSeries.defaultOption.barGap, and it is '-100%' rather than the
     bar's 10%: pictorial series are meant to OVERLAP, because the usual reason
     to write two of them is a foreground icon over a background one. Resolved
     against 1 like every other barGap, so -1 is the whole width. }
-  cDefaultPictorialBarGap = -1.0;
+  cDefaultPictorialBarGap = Double(-1.0);
 
 type
   { An option value in ECharts' three spellings plus "absent", which has to be

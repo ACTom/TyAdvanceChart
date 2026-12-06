@@ -111,6 +111,22 @@ what it affects and what pins it.
   precision, dcc64 in double, so the results differ (the transcript's `d:=Sqrt(a*a)`, 200,000 inputs).
   No unit of `source/` or of the core copy takes such a square root (counted in FPC's assembler and in
   the sources); new code must not either. Pinned: line 34 of `expected/num.dcc64.txt`.
+- Untyped float constants. Under the `{$EXCESSPRECISION OFF}` of the chart's include, dcc64 gives an
+  untyped constant declared with some short float literals (`const C = 0.1`; 0.05, 0.3 and 0.8 too, not
+  0.123456 or 1e-4) only single precision, so that `x * C` multiplies a Double by 0.100000001490116.
+  dcc32 keeps such a constant `Extended`: the x87 multiplies by its 64-bit mantissa and the store rounds
+  the product once, which for some inputs is a unit in the last place off FPC's. A constant written
+  `Double(0.1)`, or a typed one, is a Double under both, and FPC (`{$MINFPCONSTPREC 64}`) compiles all
+  three spellings alike. Which literals dcc64 shortens follows no rule, so every untyped constant of
+  `source/` and of the neutral test set whose value has a float literal is written `Double(...)` as a
+  whole (101 of them, 70 in `source/`; `TAdvChartDelphiSyntaxTest.TestUntypedFloatConstants` keeps it
+  so). Before that, dcc64 shortened 12 constants of `source/` and three tests failed. Untyped constants
+  whose value is a float expression without a literal (12 in `source/`, all `Pi / 180`, `2 * Pi` or
+  `Pi * 2`; the core copy has no untyped float constant) were measured: Double under dcc64. Pinned: the
+  `const` section of the number transcript, whose compared lines multiply four Doubles by `Double(0.1)`
+  and by a typed 0.1, and whose informational `cShort` lines multiply them by an untyped 0.1: lines
+  1316, 1320, 1324 and 1328 of `expected/num.dcc64.txt` (single precision) and lines 1316 and 1324 of
+  `expected/num.dcc32.txt` (`Extended`).
 - Floating-point exceptions. FPC starts a program with invalid operation, division by zero and
   overflow unmasked; Delphi 13 masks all six. The chart leaves the process's mask to the application
   and relies on no exception being raised: where JavaScript gives Inf or NaN, it masks all six around
@@ -241,23 +257,26 @@ and what its runs give.
   blocks under Delphi and is FPC's `GetFPCHeapStatus.CurrHeapUsed` under FPC.
 - Fourteen tests are about FPC's own run-time library and ignore themselves under Delphi, saying why:
   NumberText's 13 comparisons with FPC's conversions, and JsMath's `TestTheRunTimeLibraryIsNot`.
-- dcc64, as Delphi starts a program and with `TY_FP_MASK_FPC=1` alike: 923 tests run, 14 ignored, and
-  three fail, `TAdvChartBarLayoutTest.TestTheDerivedBandHandlesTheDegenerateCases` and two of
-  `TAdvChartStyleTest`'s: under `{$EXCESSPRECISION OFF}` dcc64 computes with an untyped constant
-  declared with a short float literal (`const C = 0.1`) in single precision. A defect, to be fixed.
-- dcc32: 31 tests fail on the x87, whose 80-bit intermediate results miss bit-exact oracles in the last
-  bits: AnimEngine 5, AxisNames 4, BoxMerge 1, GridBounds 3, IntervalScale 1, JsMath 8, LabelThinning
-  3, Morph 5 and Stack 1; and `TAdvChartPieTest` does not end (Pie's seat loop stops on
-  `currentSum + 1 = currentSum`, which the x87 compares in 80 bits, so past 2^53 it runs on), a defect
-  to be fixed; the other 25 tests of that suite do not run. Pinned: `expected/tests.dcc32.txt` and
+- dcc64, as Delphi starts a program and with `TY_FP_MASK_FPC=1` alike: 924 tests run, 14 ignored, none
+  fails. (Three failed while the chart's untyped float constants were not yet written `Double(...)`:
+  `TAdvChartBarLayoutTest.TestTheDerivedBandHandlesTheDegenerateCases` and two of
+  `TAdvChartStyleTest`'s; the item on untyped float constants under Numbers.)
+- dcc32: 899 tests run, 14 ignored, 31 fail on the x87, whose 80-bit intermediate results miss
+  bit-exact oracles in the last bits: AnimEngine 5, AxisNames 4, BoxMerge 1, GridBounds 3,
+  IntervalScale 1, JsMath 8, LabelThinning 3, Morph 5 and Stack 1; and `TAdvChartPieTest` does not end
+  (Pie's seat loop stops on `currentSum + 1 = currentSum`, which the x87 compares in 80 bits, so past
+  2^53 it runs on), a defect to be fixed; its 25 tests do not run. Pinned: `expected/tests.dcc32.txt` and
   `expected/tests.dcc64.txt`, each line with its reason.
 
 ## tests/
 
 - `compile-only/`: two placeholders, `Graphics` and `tyControls.Painter`, that stand for the LCL's
   `Graphics` and TyControls' painter so that the chart's measuring unit compiles. They are on dcc's paths
-  in every mode of `scripts/delphi-probe.py` (its `DCC_PATH`), but only `--all` compiles units that use
-  them: they compile, but are wrong at run time.
+  in every mode of `scripts/delphi-probe.py` (its `DCC_PATH`). `--all` compiles the units that use them,
+  and `--tests` links them into `tyadvchart_dtests` (the set's `test.advchart.parsevalue` uses
+  `tyControls.AdvanceChart.Funnel`, which uses `tyControls.AdvanceChart.Measure`), though no test reaches
+  them: only the control creates the measurer that draws through them. They compile, but are wrong at
+  run time.
 
 - `tyadvchart_fcl.dpr` and its `.inc` files: the transcript. It prints one line per result for a fixed
   set of JSON and XML inputs, and is built with FPC (FPC's own units) and with dcc32 and dcc64 (the
@@ -288,13 +307,15 @@ and what its runs give.
   lines, pinned). The `int` section runs the same unit's readers of integers and Booleans (FPC's `Val`
   for integers, its `StrToInt` family and `TryStrToBool`) on the same texts; dcc32 and dcc64 print
   every line as FPC does but one, pinned for both: the texts `TyTextToBool` reads as a NaN, which raise
-  `EInvalidOp` under FPC and give True under Delphi.
+  `EInvalidOp` under FPC and give True under Delphi. The `const` section multiplies four Doubles by 0.1
+  as an untyped constant, as `Double(0.1)` and as a typed constant; the untyped one's lines are
+  informational, and dcc64 prints all four of them differently, dcc32 two (Known differences, Numbers).
 - `tyadvchart_core.dpr` with `core-fixtures/`: the transcript of the core copy, the same way: FPC builds it
   against TyControls as it is and with the copy laid over it (`scripts/core-copy-check.py run` does both,
   requires the same output, and writes `expected/core.txt`), dcc32 and dcc64 build it with `--core`, and
   the lines they print differently are pinned in `expected/core.dcc32.txt` and `core.dcc64.txt`.
 - The neutral test set: the units of `tests/` and `tests/support/` that include
-  `tests/tyadvchart.tests.inc` (54: 53 units of tests and `test.support.rtl`; 923 tests in 53 suites).
+  `tests/tyadvchart.tests.inc` (54: 53 units of tests and `test.support.rtl`; 924 tests in 53 suites).
   They keep `source/`'s syntax (`CONTRIBUTING.md`), run under Lazarus as before and under Delphi here.
   To add a unit to the set, write it in that syntax and start it with `{$I tyadvchart.tests.inc}`
   (`{$I ../tyadvchart.tests.inc}` under `tests/support/`), add it to `tests/tyadvchart_tests.lpr` and to

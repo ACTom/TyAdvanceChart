@@ -342,7 +342,7 @@ uses tyControls.AdvanceChart.Scale, tyControls.AdvanceChart.JsMath,
   tyControls.AdvanceChart.RichStyle;
 
 const
-  cEps = 5e-5;
+  cEps = Double(5e-5);
 
 { ==================== small readers ==================== }
 

@@ -103,9 +103,9 @@ type
 implementation
 
 const
-  CharW = 10.0;
-  CharH = 12.0;
-  Eps = 1e-9;
+  CharW = Double(10.0);
+  CharH = Double(12.0);
+  Eps = Double(1e-9);
   Red = TTyChartColor($FFFF0000);
   Blue = TTyChartColor($FF0000FF);
   Grey = TTyChartColor($FF808080);

@@ -352,8 +352,8 @@ const
   { The two answers upstream's liPosMinGap gives besides a gap: nothing to
     measure at all, and exactly one distinct value. Both negative, so no
     caller can mistake either for a gap. }
-  cTyMinGapNone = -1.0;
-  cTyMinGapSingle = -2.0;
+  cTyMinGapNone = Double(-1.0);
+  cTyMinGapSingle = Double(-2.0);
 
 { UPSTREAM'S liPosMinGap over a plain list: the smallest strictly positive
   difference between two of the values once sorted. Not-a-number and the

@@ -79,12 +79,12 @@ type
 implementation
 
 const
-  Eps = 1e-9;
-  CX = 200.0;
-  CY = 150.0;
-  R0 = 60.0;
-  R1 = 100.0;
-  Nudge = 3.0;
+  Eps = Double(1e-9);
+  CX = Double(200.0);
+  CY = Double(150.0);
+  R0 = Double(60.0);
+  R1 = Double(100.0);
+  Nudge = Double(3.0);
 
 procedure TAdvChartPieLabelTest.SetUp;
 begin

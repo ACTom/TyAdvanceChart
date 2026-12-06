@@ -1,4 +1,3 @@
-TAdvChartBarLayoutTest.TestTheDerivedBandHandlesTheDegenerateCases	failure	defect: untyped float constant computed in single precision, fixed by task 3
 TAdvChartJsMathTest.TestTheRunTimeLibraryIsNot	ignored	FPC only: pins what FPC's own run-time library gives (its ArcTan2, Sin and Tan miss V8's bits); Delphi's library is another one (design section 11 item 3)
 TAdvChartNumberTextTest.TestStrFloatIsFpcStr	ignored	FPC only: compares NumberText with FPC's own run-time library, whose twin it is only on FPC for Win64, and ignores itself elsewhere (design section 11 item 4)
 TAdvChartNumberTextTest.TestValFloatIsFpcVal	ignored	FPC only: compares NumberText with FPC's own run-time library, whose twin it is only on FPC for Win64, and ignores itself elsewhere (design section 11 item 4)
@@ -13,5 +12,3 @@ TAdvChartNumberTextTest.TestTextToIntsAreFpcTryStrTo	ignored	FPC only: compares 
 TAdvChartNumberTextTest.TestStrToIntsRaiseAsFpc	ignored	FPC only: compares NumberText with FPC's own run-time library, whose twin it is only on FPC for Win64, and ignores itself elsewhere (design section 11 item 4)
 TAdvChartNumberTextTest.TestStrToIntDefIsFpc	ignored	FPC only: compares NumberText with FPC's own run-time library, whose twin it is only on FPC for Win64, and ignores itself elsewhere (design section 11 item 4)
 TAdvChartNumberTextTest.TestTextToBoolIsFpcTryStrToBool	ignored	FPC only: compares NumberText with FPC's own run-time library, whose twin it is only on FPC for Win64, and ignores itself elsewhere (design section 11 item 4)
-TAdvChartStyleTest.TestBlurIsComputedNotLookedUp	failure	defect: untyped float constant computed in single precision, fixed by task 3
-TAdvChartStyleTest.TestBlurDimsAnElementWithNoOpacity	failure	defect: untyped float constant computed in single precision, fixed by task 3

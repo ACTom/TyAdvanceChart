@@ -1,2 +1,6 @@
 34	~ single d:=Sqrt(a*a) 200000 FB431CA8F08136B4
 1312	~ int ttb NaN 69: True 1 x69
+1316	~ const 0.8 * cShort 3FB47AE14CCCCCCD
+1320	~ const 1 * cShort 3FB99999A0000000
+1324	~ const 3 * cShort 3FD3333338000000
+1328	~ const 12.34 * cShort 3FF3BE76CDA3D70A

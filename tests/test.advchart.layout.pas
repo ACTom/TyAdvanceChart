@@ -27,7 +27,7 @@ type
 implementation
 
 const
-  Eps = 1e-9;
+  Eps = Double(1e-9);
 
 function TAdvChartLayoutTest.MakeCartesian: TTyCartesian2D;
 var

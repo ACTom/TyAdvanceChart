@@ -180,7 +180,7 @@ const
   TyChartSelectZ2Lift = 9;
   { A blurred element's opacity is its normal one scaled by this, NOT a value
     looked up anywhere. With no normal opacity the normal one is 1. }
-  TyChartBlurOpacityFactor = 0.1;
+  TyChartBlurOpacityFactor = Double(0.1);
 
 type
   { WHAT `series.emphasis` SAID. Not the resolved appearance -- that is

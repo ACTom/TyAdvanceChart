@@ -851,18 +851,18 @@ const
   { LegendModel.defaultOption, LegendModel.ts:450-539. `bottom` is
     tokens.size.m. `itemGap` is 8 and the JSDoc two lines above it says 10 --
     upstream disagrees with itself and the source wins. }
-  cDefaultBottom = 15.0;
-  cDefaultPadding = 5.0;
-  cDefaultItemGap = 8.0;
-  cDefaultItemWidth = 25.0;
-  cDefaultItemHeight = 14.0;
+  cDefaultBottom = Double(15.0);
+  cDefaultPadding = Double(5.0);
+  cDefaultItemGap = Double(8.0);
+  cDefaultItemWidth = Double(25.0);
+  cDefaultItemHeight = Double(14.0);
   cDefaultZ = 4;
   { [Batch 98] LegendModel.defaultOption's selector gaps and
     ScrollableLegendModel.defaultOption's pager }
-  cSelectorItemGap = 7.0;
-  cSelectorButtonGap = 10.0;
-  cPageButtonItemGap = 5.0;
-  cPageIconSize = 15.0;
+  cSelectorItemGap = Double(7.0);
+  cSelectorButtonGap = Double(10.0);
+  cPageButtonItemGap = Double(5.0);
+  cPageIconSize = Double(15.0);
   cPageFormatter = '{current}/{total}';
   { the placeholder the page text is laid out with, whatever it then says
     (ScrollableLegendView.renderInner: 'xx/xx', with a FIXME about it) }
@@ -871,11 +871,11 @@ const
   cPageIconsV: array[0..1] of string = ('M0,0L20,0L10,-20z', 'M0,0L20,0L10,20z');
   { The gap between an icon and its words. A HARD 5 in LegendView.ts:455, and
     not itemGap -- itemGap separates whole entries. }
-  cTextGap = 5.0;
+  cTextGap = Double(5.0);
   { A line series' marker is four fifths of the box's HEIGHT, LineSeries.ts:256.
     Named because the measurer and the drawer both need it and a number written
     twice is a number that drifts. }
-  cOwnIconMarker = 0.8;
+  cOwnIconMarker = Double(0.8);
   { zrender grows a stroked path's bounding rect by half the pen -- and by
     half of strokeContainThreshold (5) INSTEAD, when the path has no fill at
     all, so that a hairline still has something to hit. Path.ts:373-383,

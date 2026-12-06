@@ -182,7 +182,7 @@ implementation
 uses tyControls.AdvanceChart.JsMath;
 
 const
-  cMinBand = 1.0;
+  cMinBand = Double(1.0);
 
 function ObjOf(AData: TJSONData): TJSONObject;
 begin
@@ -866,7 +866,7 @@ end;
 { ---- roundSector.ts ---- }
 
 const
-  cE = 1e-4;
+  cE = Double(1e-4);
 
 function Intersect(X0, Y0, X1, Y1, X2, Y2, X3, Y3: Double;
   out AX, AY: Double): Boolean;

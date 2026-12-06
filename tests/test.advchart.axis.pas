@@ -70,7 +70,7 @@ type
 implementation
 
 const
-  Eps = 1e-9;
+  Eps = Double(1e-9);
 
 constructor TFakeMeasurer.Create(ACharW, ACharH: Double);
 begin

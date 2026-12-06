@@ -103,6 +103,7 @@ end;
 {$I tyadvchart_num.jsmath.inc}
 {$I tyadvchart_num.text.inc}
 {$I tyadvchart_num.int.inc}
+{$I tyadvchart_num.const.inc}
 
 begin
   SectionSelfTest;
@@ -110,5 +111,6 @@ begin
   SectionJsMath;
   SectionText;
   SectionInt;
+  SectionConst;
   Writeln('NUM TRANSCRIPT END');
 end.

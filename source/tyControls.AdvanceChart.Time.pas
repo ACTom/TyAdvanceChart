@@ -221,13 +221,13 @@ uses tyControls.AdvanceChart.Data, tyControls.AdvanceChart.Handlers,
   tyControls.StrConsts, tyControls.AdvanceChart.JsMath;
 
 const
-  cOneSecond = 1000.0;
-  cOneMinute = 60.0 * cOneSecond;
-  cOneHour = 60.0 * cOneMinute;
-  cOneDay = 24.0 * cOneHour;
+  cOneSecond = Double(1000.0);
+  cOneMinute = Double(60.0 * cOneSecond);
+  cOneHour = Double(60.0 * cOneMinute);
+  cOneDay = Double(24.0 * cOneHour);
   { UPSTREAM'S YEAR IS 365 DAYS FLAT. It is a sizing constant and never a step,
     so the leap year it ignores costs nothing. }
-  cOneYear = 365.0 * cOneDay;
+  cOneYear = Double(365.0 * cOneDay);
 
 type
   TTyTimeInterval = record

@@ -73,15 +73,15 @@ type
 implementation
 
 const
-  CharW = 10.0;
-  CharH = 12.0;
-  Eps = 1e-9;
+  CharW = Double(10.0);
+  CharH = Double(12.0);
+  Eps = Double(1e-9);
   { A host to hang labels off: x 10..110, y 20..60. }
-  HostL = 10.0;
-  HostT = 20.0;
-  HostW = 100.0;
-  HostH = 40.0;
-  Dist = 5.0;
+  HostL = Double(10.0);
+  HostT = Double(20.0);
+  HostW = Double(100.0);
+  HostH = Double(40.0);
+  Dist = Double(5.0);
 
 procedure TLabelMeasurer.MeasureLine(const AText, AFontName: string;
   AFontSizeLogical, AWeight: Integer; out AW, AH: Double);

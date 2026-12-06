@@ -1490,7 +1490,7 @@ end;
   the mask's; keys are only compared. }
 function TraceMaskOutline(AMask: TBGRABitmap; AWidth, AHeight, AScale: Integer): TTyHaloOutline;
 const
-  cT = 127.5;
+  cT = Double(127.5);
 var
   w, h, x0, y0, x1, y1, aw, ah, nKeys, cx, cy, i, k, cur, seg, startKey, key, nSeg: Integer;
   xMin, yMin, xMax, yMax, x, y, np, nPts: Integer;
