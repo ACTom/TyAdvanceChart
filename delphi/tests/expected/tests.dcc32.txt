@@ -1,6 +1,6 @@
 TAdvChartIntervalScaleTest.TestAUserIntervalRoundsAtItsOwnPrecision	failure	x87: dcc32 keeps intermediate results in 80 bits, so this bit-exact oracle differs in the last bits (design section 11: Win32 is not required to agree)
 TAdvChartStackTest.TestAddSafeKeepsTheDecimalsTheInputsHad	failure	x87: dcc32 keeps intermediate results in 80 bits, so this bit-exact oracle differs in the last bits (design section 11: Win32 is not required to agree)
-TAdvChartPieTest.*	hang	defect: x87, fixed by task 3
+TAdvChartPieTest.TestAWholeTurnComesOutExact	failure	x87: dcc32 keeps intermediate results in 80 bits, so this bit-exact oracle differs in the last bits (design section 11: Win32 is not required to agree)
 TAdvChartGridBoundsOracleTest.TestTheMeasurerIsZrendersToTheBit	failure	x87: dcc32 keeps intermediate results in 80 bits, so this bit-exact oracle differs in the last bits (design section 11: Win32 is not required to agree)
 TAdvChartGridBoundsOracleTest.TestTheShrinkIsUpstreamsToTheBit	failure	x87: dcc32 keeps intermediate results in 80 bits, so this bit-exact oracle differs in the last bits (design section 11: Win32 is not required to agree)
 TAdvChartGridBoundsOracleTest.TestEveryGridAsUpstreamSolvesIt	failure	x87: dcc32 keeps intermediate results in 80 bits, so this bit-exact oracle differs in the last bits (design section 11: Win32 is not required to agree)

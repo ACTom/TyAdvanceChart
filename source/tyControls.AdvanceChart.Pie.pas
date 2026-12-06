@@ -611,11 +611,20 @@ end;
 
 { ==================== percentages that add up ==================== }
 
+{ AValue as the Double it is when stored. A call passes it by value, eight
+  bytes on the stack or in an SSE register, so where the x87 computes (dcc32,
+  FPC for i386) a sum held in 80 bits arrives rounded; elsewhere this changes
+  nothing. Not inline: inlined, it would round nothing. }
+function RoundedToDouble(AValue: Double): Double;
+begin
+  Result := AValue;
+end;
+
 function SeatsJs(const AValues: array of Double;
   APrecision: Integer): TTyDoubleArray;
 var
   i, n, maxId: Integer;
-  sum, v, digits, target, currentSum, best: Double;
+  sum, v, digits, target, currentSum, nextSum, best: Double;
   votes, seats, remainder: TTyDoubleArray;
 begin
   Result := nil;
@@ -666,9 +675,12 @@ begin
     { WHERE UPSTREAM NEVER STOPS: past 2^53 a seat more is no change to the
       running sum, and `++currentSum` spins forever -- a percentPrecision of
       14 or so hangs the browser tab. The seats given so far are the answer
-      here. }
-    if currentSum + 1 = currentSum then Break;
-    currentSum := currentSum + 1;
+      here. The sum a seat more makes is compared as the Double it is stored
+      as: the x87 would compare currentSum + 1 in 80 bits, where it differs
+      from currentSum up to 2^64, and this loop would not stop either. }
+    nextSum := RoundedToDouble(currentSum + 1);
+    if nextSum = currentSum then Break;
+    currentSum := nextSum;
   end;
 
   SetLength(Result, n);

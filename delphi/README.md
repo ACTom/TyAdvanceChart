@@ -117,7 +117,9 @@ what it affects and what pins it.
   dcc32 keeps every untyped float constant `Extended`, a literal or an expression (`C = 0.1`,
   `C = Pi / 180`, `C = Pi * 2`): the x87 computes and compares with its 64-bit mantissa, so a product
   rounds once at the store, for some inputs a unit in the last place off FPC's, and a Double 2 * Pi is
-  less than the constant (Pie's layout took its second pass for every whole turn). A constant written
+  less than the constant (Pie's layout took its second pass for every whole turn, and an all-zero pie
+  and a rose 'area' pie came out wrong: `TAdvChartPieTest`'s `TestAllZeroesStillShowOrDoNot` and
+  `TestRoseTypeAreaEqualisesTheAnglesAndRadiusDoesNot` under dcc32). A constant written
   `Double(0.1)` or `Double(Pi / 180)`, or a typed one, is a Double under both, and FPC
   (`{$MINFPCONSTPREC 64}`) compiles all these spellings alike. Which literals dcc64 shortens follows no
   rule, so every untyped constant of `source/` and of the neutral test set whose value has a float
@@ -267,12 +269,15 @@ and what its runs give.
   fails. (Three failed while the chart's untyped float constants were not yet written `Double(...)`:
   `TAdvChartBarLayoutTest.TestTheDerivedBandHandlesTheDegenerateCases` and two of
   `TAdvChartStyleTest`'s; the item on untyped float constants under Numbers.)
-- dcc32: 899 tests run, 14 ignored, 31 fail on the x87, whose 80-bit intermediate results miss
+- dcc32: 924 tests run, 14 ignored, 32 fail on the x87, whose 80-bit intermediate results miss
   bit-exact oracles in the last bits: AnimEngine 5, AxisNames 4, BoxMerge 1, GridBounds 3,
-  IntervalScale 1, JsMath 8, LabelThinning 3, Morph 5 and Stack 1; and `TAdvChartPieTest` does not end
-  (Pie's seat loop stops on `currentSum + 1 = currentSum`, which the x87 compares in 80 bits, so past
-  2^53 it runs on), a defect to be fixed; its 25 tests do not run. Pinned: `expected/tests.dcc32.txt` and
-  `expected/tests.dcc64.txt`, each line with its reason.
+  IntervalScale 1, JsMath 8, LabelThinning 3, Morph 5, Pie 1 and Stack 1. Pie's
+  `TestAWholeTurnComesOutExact` gets the same bits as dcc64 (`401921FB54442D18`), but compares them with
+  `2 * Pi` written in the test, which dcc32 evaluates as an `Extended` constant. Pie's seat loop, which
+  stopped on `currentSum + 1 = currentSum`, used to run on past 2^53 there (the x87 compared the sum in
+  80 bits) and hung the suite; it now compares the sum as the Double it is stored as, which changes
+  nothing on x86-64. Pinned: `expected/tests.dcc32.txt` and `expected/tests.dcc64.txt`, each line with
+  its reason.
 
 ## tests/
 
