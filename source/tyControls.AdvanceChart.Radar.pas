@@ -470,7 +470,7 @@ uses tyControls.FontUnits, tyControls.AdvanceChart.LabelGuide, tyControls.Advanc
   tyControls.AdvanceChart.Builder;
 
 const
-  cRadian = Pi / 180;
+  cRadian = Double(Pi / 180);
 
 { ==================== reading the option ==================== }
 

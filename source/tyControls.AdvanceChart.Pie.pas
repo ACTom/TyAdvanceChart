@@ -327,8 +327,8 @@ begin
 end;
 
 const
-  cRadian = Pi / 180;
-  cTwoPi = Pi * 2;
+  cRadian = Double(Pi / 180);
+  cTwoPi = Double(Pi * 2);
 
 { ==================== the option ==================== }
 

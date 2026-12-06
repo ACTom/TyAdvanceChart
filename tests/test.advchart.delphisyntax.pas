@@ -1222,17 +1222,30 @@ begin
       Exit(True);
 end;
 
+{ True when the tokens AFirst..ALast of ATokens make a float value by their look: a float literal, a
+  '/' (a quotient is a float whatever its operands) or Pi. }
+function IsFloatValue(const ATokens: TCodeTokens; AFirst, ALast: Integer): Boolean;
+var
+  k: Integer;
+begin
+  Result := HasFloatLiteral(ATokens, AFirst, ALast);
+  for k := AFirst to ALast do
+    if ((ATokens[k].Kind = ctkSymbol) and (ATokens[k].Text = '/')) or
+       ((ATokens[k].Kind = ctkWord) and (ATokens[k].Text = 'pi')) then
+      Result := True;
+end;
+
 { True when the tokens AFirst..ALast of ATokens are a float expression that no compiler reads as an
-  integer: a float literal among integer and float literals and names, joined by + - * / and
-  parentheses, and no call (no name followed by '('). FPC converts such an operand of Double( ... )
-  by its value. }
+  integer: a float value by its look (IsFloatValue: a float literal, a '/' or Pi) made of integer and
+  float literals and names, joined by + - * / and parentheses, with no call (no name followed by
+  '('). FPC converts such an operand of Double( ... ) by its value. }
 function IsFloatConstantOperand(const ATokens: TCodeTokens; AFirst, ALast: Integer): Boolean;
 var
   k: Integer;
   t: string;
 begin
   Result := False;
-  if not HasFloatLiteral(ATokens, AFirst, ALast) then
+  if not IsFloatValue(ATokens, AFirst, ALast) then
     Exit;
   for k := AFirst to ALast do
   begin
@@ -1258,8 +1271,8 @@ type
     parenthesis, white space allowed before the '('. Counted unless the operand is a float
     literal: in FPC's Delphi mode a cast of an integer reinterprets its bits, without an error.
     Nor is the Double( ... ) that is the whole value of an untyped constant counted when its
-    operand is a float expression (IsFloatConstantOperand: C = Double(60.0 * cOneSecond)), as
-    TestUntypedFloatConstants asks for. }
+    operand is a float expression (IsFloatConstantOperand: C = Double(60.0 * cOneSecond),
+    C = Double(Pi / 180)), as TestUntypedFloatConstants asks for. }
   TFloatCastCounter = class(TWordWalker)
     Current: TSourceFile;
     // where, in Current's code-only text, such a whole value starts
@@ -1337,13 +1350,14 @@ end;
 
 { dcc64, under the $EXCESSPRECISION OFF of the chart's include, gives an untyped constant declared
   with some short float literals (const C = 0.1: 0.1, 0.05 and 0.8 do, 0.123456 does not) only
-  single precision, so that x * C multiplies x by 0.100000001490116; dcc32 keeps such a constant
-  Extended, and the x87 multiplies by its 64-bit mantissa before the result is rounded. Double(0.1)
-  and a typed constant stay Double under both, and FPC, whose MINFPCONSTPREC 64 makes them all
-  Double, compiles the same code for each. Which literals dcc64 shortens follows no rule one could
-  keep, so every untyped constant whose value has a float literal is Double( ... ) as a whole
-  (delphi/tests/tyadvchart_num.const.inc shows both effects). A failure lists every place, with
-  the constant's name. }
+  single precision, so that x * C multiplies x by 0.100000001490116. dcc32 keeps an untyped float
+  constant Extended, a literal or not (C = 0.1, C = Pi / 180, C = Pi * 2), and the x87 computes and
+  compares with its 64-bit mantissa: a Double 2 * Pi is less than an Extended one. Double(0.1),
+  Double(Pi / 180) and a typed constant stay Double under both, and FPC, whose MINFPCONSTPREC 64
+  makes them all Double, compiles the same code for each. Which literals dcc64 shortens follows no
+  rule one could keep, so every untyped constant whose value has a float literal, a '/' or Pi
+  (IsFloatValue) is Double( ... ) as a whole (delphi/tests/tyadvchart_num.const.inc shows both
+  effects on a literal). A failure lists every place, with the constant's name. }
 procedure TAdvChartDelphiSyntaxTest.TestUntypedFloatConstants;
 var
   finds: TFinds;
@@ -1363,14 +1377,15 @@ begin
       toks := CodeTokens(f.Code);
       consts := UntypedConsts(toks);
       for k := 0 to High(consts) do
-        if HasFloatLiteral(toks, consts[k].ValueFirst, consts[k].ValueLast) and
+        if IsFloatValue(toks, consts[k].ValueFirst, consts[k].ValueLast) and
            not IsWholeDoubleCast(toks, consts[k]) then
           finds.Add(f, LineOf(f, toks[consts[k].NameTok].Start),
             Copy(f.Code, toks[consts[k].NameTok].Start, Length(toks[consts[k].NameTok].Text)));
     end;
-    finds.Check('untyped constants whose value has a float literal but is not Double( ... ) as a whole ' +
-      '(dcc64 computes with an untyped constant such as C = 0.1 in single precision under the chart''s ' +
-      '$EXCESSPRECISION OFF: write C = Double(0.1))', ExpUntypedFloatConstants);
+    finds.Check('untyped constants whose value has a float literal, a / or Pi but is not Double( ... ) as ' +
+      'a whole (under the chart''s $EXCESSPRECISION OFF dcc64 makes an untyped constant such as C = 0.1 a ' +
+      'Single, and dcc32 makes C = 0.1 and C = Pi / 180 Extended: write C = Double(0.1), ' +
+      'C = Double(Pi / 180))', ExpUntypedFloatConstants);
   finally
     finds.Free;
   end;

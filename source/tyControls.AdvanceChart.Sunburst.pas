@@ -128,7 +128,7 @@ uses tyControls.AdvanceChart.Scale, tyControls.AdvanceChart.Handlers,
   tyControls.AdvanceChart.LabelGuide;
 
 const
-  cRadian = Pi / 180;
+  cRadian = Double(Pi / 180);
 
 function ObjIn(ANode: TJSONObject; const AKey: string): TJSONObject;
 var d: TJSONData;

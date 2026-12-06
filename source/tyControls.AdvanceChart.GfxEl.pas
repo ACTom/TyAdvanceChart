@@ -342,7 +342,7 @@ uses
   tyControls.NumberText;
 
 const
-  PI2 = 2 * Pi;
+  PI2 = Double(2 * Pi);
   cTransformKeys: array[0..10] of string = ('x', 'y', 'originX', 'originY',
     'anchorX', 'anchorY', 'rotation', 'scaleX', 'scaleY', 'skewX', 'skewY');
 

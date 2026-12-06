@@ -165,7 +165,7 @@ uses tyControls.AdvanceChart.JsMath, tyControls.AdvanceChart.Scale,
      tyControls.AdvanceChart.Data, tyControls.AdvanceChart.Layout;
 
 const
-  PI2 = 2 * Pi;
+  PI2 = Double(2 * Pi);
 
 function XYWH(AX, AY, AW, AH: Double): TTyXYWH;
 begin

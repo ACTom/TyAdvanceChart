@@ -172,7 +172,7 @@ uses
   tyControls.AdvanceChart.PolarBar;
 
 const
-  PI2 = 2 * Pi;
+  PI2 = Double(2 * Pi);
   cCurveStep: Double = 0.05;
   cCurveInterval: Double = 0.005;
   cEpsilonNumeric: Double = 1e-4;

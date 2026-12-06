@@ -493,7 +493,7 @@ var
   GDetailDefaults: TJSONObject;
 
 const
-  cRadian = Pi / 180;
+  cRadian = Double(Pi / 180);
   { A sweep under this is no sweep at all. The shape layer will happily emit a
     radial spoke for a zero sweep rather than nothing, so the guard belongs
     here -- and it is a tolerance, not an equality, because an arc a

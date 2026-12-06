@@ -114,19 +114,25 @@ what it affects and what pins it.
 - Untyped float constants. Under the `{$EXCESSPRECISION OFF}` of the chart's include, dcc64 gives an
   untyped constant declared with some short float literals (`const C = 0.1`; 0.05, 0.3 and 0.8 too, not
   0.123456 or 1e-4) only single precision, so that `x * C` multiplies a Double by 0.100000001490116.
-  dcc32 keeps such a constant `Extended`: the x87 multiplies by its 64-bit mantissa and the store rounds
-  the product once, which for some inputs is a unit in the last place off FPC's. A constant written
-  `Double(0.1)`, or a typed one, is a Double under both, and FPC (`{$MINFPCONSTPREC 64}`) compiles all
-  three spellings alike. Which literals dcc64 shortens follows no rule, so every untyped constant of
-  `source/` and of the neutral test set whose value has a float literal is written `Double(...)` as a
-  whole (101 of them, 70 in `source/`; `TAdvChartDelphiSyntaxTest.TestUntypedFloatConstants` keeps it
-  so). Before that, dcc64 shortened 12 constants of `source/` and three tests failed. Untyped constants
-  whose value is a float expression without a literal (12 in `source/`, all `Pi / 180`, `2 * Pi` or
-  `Pi * 2`; the core copy has no untyped float constant) were measured: Double under dcc64. Pinned: the
-  `const` section of the number transcript, whose compared lines multiply four Doubles by `Double(0.1)`
-  and by a typed 0.1, and whose informational `cShort` lines multiply them by an untyped 0.1: lines
-  1316, 1320, 1324 and 1328 of `expected/num.dcc64.txt` (single precision) and lines 1316 and 1324 of
-  `expected/num.dcc32.txt` (`Extended`).
+  dcc32 keeps every untyped float constant `Extended`, a literal or an expression (`C = 0.1`,
+  `C = Pi / 180`, `C = Pi * 2`): the x87 computes and compares with its 64-bit mantissa, so a product
+  rounds once at the store, for some inputs a unit in the last place off FPC's, and a Double 2 * Pi is
+  less than the constant (Pie's layout took its second pass for every whole turn). A constant written
+  `Double(0.1)` or `Double(Pi / 180)`, or a typed one, is a Double under both, and FPC
+  (`{$MINFPCONSTPREC 64}`) compiles all these spellings alike. Which literals dcc64 shortens follows no
+  rule, so every untyped constant of `source/` and of the neutral test set whose value has a float
+  literal, a `/` or `Pi` is written `Double(...)` as a whole (113 of them, 82 in `source/`;
+  `TAdvChartDelphiSyntaxTest.TestUntypedFloatConstants` keeps it so). Before that, measured on the
+  constants of `source/` by FPC, dcc32 and dcc64 (the core copy has no untyped float constant), 12 were
+  Single under dcc64, which failed three tests, and 44 were `Extended` under dcc32 (32 with a float
+  literal and the 12 `Pi / 180`, `2 * Pi` and `Pi * 2`). The rule does not reach a constant that only
+  names another (`C = cOther * 3`, `Extended` under dcc32 even when `cOther` is `Double(...)`; there is
+  none) nor a float expression written inline (`Pi` is written 346 times in the code of `source/`): dcc32
+  evaluates those in `Extended` too. Pinned: the `const` section of the number transcript, whose
+  compared lines multiply four Doubles by `Double(0.1)` and by a typed 0.1, and whose informational
+  `cShort` lines multiply them by an untyped 0.1: lines 1316, 1320, 1324 and 1328 of
+  `expected/num.dcc64.txt` (single precision) and lines 1316 and 1324 of `expected/num.dcc32.txt`
+  (`Extended`).
 - Floating-point exceptions. FPC starts a program with invalid operation, division by zero and
   overflow unmasked; Delphi 13 masks all six. The chart leaves the process's mask to the application
   and relies on no exception being raised: where JavaScript gives Inf or NaN, it masks all six around

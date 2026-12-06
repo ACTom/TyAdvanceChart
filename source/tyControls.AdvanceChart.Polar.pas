@@ -285,7 +285,7 @@ uses tyControls.AdvanceChart.JsMath, tyControls.AdvanceChart.AxisLabels,
   tyControls.AdvanceChart.AxisName, tyControls.AdvanceChart.ZrPath;
 
 const
-  cTwoPi = 2 * Pi;
+  cTwoPi = Double(2 * Pi);
 
 function Radian: Double; inline;
 begin

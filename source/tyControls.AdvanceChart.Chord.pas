@@ -208,9 +208,9 @@ uses tyControls.AdvanceChart.Scale, tyControls.AdvanceChart.Handlers,
   tyControls.AdvanceChart.LabelOpt, tyControls.AdvanceChart.LabelGuide;
 
 const
-  cRadian = Pi / 180;
+  cRadian = Double(Pi / 180);
   cRibbonRatio = Double(0.7);
-  cPI2 = Pi * 2;
+  cPI2 = Double(Pi * 2);
   cE8: Double = 1e8;
 
 { ==================== small readers ==================== }

@@ -329,7 +329,7 @@ uses tyControls.AdvanceChart.RichStyle, tyControls.AdvanceChart.JsMath,
   tyControls.NumberText;
 
 const
-  cRadian = Pi / 180;
+  cRadian = Double(Pi / 180);
   { The fixed nudge along the slice's own normal, applied to inside AND outer
     labels alike before anything else moves them. Upstream writes the literal 3
     twice and explains it nowhere; it is here because it is there. }
