@@ -40,6 +40,10 @@ const
   // CopyAndDelphiUnits fails when delphi/core/units/ holds fewer units than this (the 20 units of the
   // core copy when TestUntypedFloatConstants started to read them).
   MinCopyUnits = 20;
+  // ... and when delphi/painter/ and delphi/chart/ hold fewer than these (the 7 units of the Delphi painter
+  // and the 2 Delphi sides of the chart's own units when the rule started to read them).
+  MinPainterUnits = 7;
+  MinChartUnits = 2;
 
 type
   TPascalScanTest = class(TTestCase)
@@ -496,14 +500,16 @@ begin
 end;
 
 { The units dcc compiles with the chart that are neither under source/ nor tests: the core copy,
-  delphi/core/units/, sorted by name. Read once for the life of the process. Only
-  TestUntypedFloatConstants reads them; otherwise they keep TyControls' own rules. A copy with fewer
-  than MinCopyUnits units fails here, so that the rule does not pass on nothing. }
+  delphi/core/units/, then the Delphi painter, delphi/painter/, and the Delphi sides of the chart's
+  units that exist twice, delphi/chart/, each folder sorted by name. Read once for the life of the
+  process. Only TestUntypedFloatConstants reads them; otherwise they keep TyControls' own rules (and
+  the Delphi-only units name what only Delphi has). A folder with fewer units than MinCopyUnits,
+  MinPainterUnits or MinChartUnits fails here, so that the rule does not pass on nothing. }
 function CopyAndDelphiUnits: TList;
 var
   list: TList;
-  root: string;
-  i, copied: Integer;
+  root, why: string;
+  i, copied, painter, chart: Integer;
 begin
   if CopyUnits = nil then
   begin
@@ -512,19 +518,27 @@ begin
     try
       copied := AddUnitsOf(list, root + 'delphi' + PathDelim + 'core' + PathDelim + 'units' + PathDelim,
         'delphi/core/units/');
+      painter := AddUnitsOf(list, root + 'delphi' + PathDelim + 'painter' + PathDelim, 'delphi/painter/');
+      chart := AddUnitsOf(list, root + 'delphi' + PathDelim + 'chart' + PathDelim, 'delphi/chart/');
     except
       for i := 0 to list.Count - 1 do
         TSourceFile(list[i]).Free;
       list.Free;
       raise;
     end;
+    why := '';
     if copied < MinCopyUnits then
+      why := Format('found %d units in delphi/core/units/, expected at least %d', [copied, MinCopyUnits])
+    else if painter < MinPainterUnits then
+      why := Format('found %d units in delphi/painter/, expected at least %d', [painter, MinPainterUnits])
+    else if chart < MinChartUnits then
+      why := Format('found %d units in delphi/chart/, expected at least %d', [chart, MinChartUnits]);
+    if why <> '' then
     begin
       for i := 0 to list.Count - 1 do
         TSourceFile(list[i]).Free;
       list.Free;
-      TTestCase.Fail(Format('found %d units in delphi/core/units/, expected at least %d', [copied,
-        MinCopyUnits]));
+      TTestCase.Fail(why);
     end;
     CopyUnits := list;
   end;
@@ -1454,8 +1468,9 @@ end;
   constant whose value has a float literal, a '/' or Pi (IsFloatValue) is Double( ... ) as a whole
   (delphi/tests/tyadvchart_num.const.inc shows both effects on a literal). So is one whose value
   names such a constant (C2 = C1 * 3: dcc32 folds it in Extended), the names matched across every
-  file read, until no more are found. The rule reads source/, the neutral test set and the core
-  copy (CopyAndDelphiUnits), which dcc compiles under the same switches. A failure lists every
+  file read, until no more are found. The rule reads source/, the neutral test set, the core copy and
+  the Delphi-only units of delphi/painter/ and delphi/chart/ (CopyAndDelphiUnits), which dcc compiles
+  under the same switches. A failure lists every
   place, with the constant's name. }
 procedure TAdvChartDelphiSyntaxTest.TestUntypedFloatConstants;
 var

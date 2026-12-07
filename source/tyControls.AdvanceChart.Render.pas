@@ -221,7 +221,7 @@ function LinesCP(const AGeom: TTyLargeGeom; AFirst: Integer;
 
 implementation
 
-uses base64, Generics.Collections, tyControls.AdvanceChart.Lines,
+uses Generics.Collections, tyControls.AdvanceChart.Lines,
   tyControls.AdvanceChart.Decal, tyControls.AdvanceChart.ImageCache,
   tyControls.AdvanceChart.ZrPath, tyControls.AdvanceChart.GfxEl,
   tyControls.AdvanceChart.RichText, tyControls.AdvanceChart.RichStyle, tyControls.AdvanceChart.JsMath,
@@ -1023,8 +1023,8 @@ type
     origin, so one outline serves wherever the same mask is drawn. }
   TTyHaloOutline = class
   public
-    Pts: array of Double;      // x, y of every point, contour after contour
-    Starts: array of Integer;  // contour k: points Starts[k] .. Starts[k + 1] - 1
+    Pts: TTyDoubleArray;       // x, y of every point, contour after contour
+    Starts: TTyIntegerArray;   // contour k: points Starts[k] .. Starts[k + 1] - 1
     Contours: Integer;
   end;
 
@@ -1066,8 +1066,8 @@ type
   public
     X0, Y0, AW, AH, Scale: Integer;
     Al: array of Byte;
-    Pts: array of Double;
-    Starts: array of Integer;
+    Pts: TTyDoubleArray;
+    Starts: TTyIntegerArray;
     Contours: Integer;
     Next: TTyTraceKept;    // another box with the same hash
   end;
@@ -1260,7 +1260,7 @@ begin
   aw := x1 - x0 + 2;
   ah := y1 - y0 + 2;
   nKeys := aw * ah * 2;
-  ownWork := (GetCurrentThreadId <> MainThreadID) or (nKeys > TraceWorkMaxKeys);
+  ownWork := (TThread.CurrentThread.ThreadID <> MainThreadID) or (nKeys > TraceWorkMaxKeys);
   if ownWork then
     wk := TTraceWork.Create
   else
@@ -1327,7 +1327,7 @@ begin
       end;
     end;
     { every slot empty; a crossing is written before it is read }
-    FillDWord(adj^, nKeys * 2, Cardinal(-1));
+    FillChar(adj^, nKeys * 2 * SizeOf(Integer), $FF);
     segA := nil;
     segB := nil;
     nSeg := 0;
@@ -1488,7 +1488,10 @@ var
       end;
     end
     else
-      pat := Copy(ADashDevice, 0, n);
+    begin
+      SetLength(pat, n);
+      for j := 0 to n - 1 do pat[j] := ADashDevice[j];
+    end;
     { a pattern that never advances draws the contour whole }
     t := 0;
     for j := 0 to High(pat) do t := t + Max(Double(0.0), pat[j]);
@@ -1648,7 +1651,7 @@ end;
 
 function HaloCacheOn: Boolean;
 begin
-  Result := not GHaloCacheOff and (GetCurrentThreadId = MainThreadID);
+  Result := not GHaloCacheOff and (TThread.CurrentThread.ThreadID = MainThreadID);
 end;
 
 { the outline kept under AKey, or nil }

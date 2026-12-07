@@ -15,7 +15,8 @@ The routines that are meant to be single precision are listed in scripts/fpc-sin
 per line: unit TAB routine TAB why (lines starting with # are comments). The script compares the two:
 an extra routine or a listed one that is gone prints SINGLE CENSUS FAILED and exits 1; equal prints
 SINGLE CENSUS OK. --write rewrites the list when nothing is extra (it only drops what is gone).
-Only the neutral units are covered: the control unit and Render.pas need the LCL and BGRABitmap.
+Only the neutral units are covered: not the control unit, nor the units that need the LCL or FPC's
+run-time type information (delphi-probe.py's EXCLUDED).
 
 --tycontrols is the TyControls source tree (its source/ and, when built, lib/<cpu>-<os>/); the
 default is the environment variable TY_CORE_DIR. --lazarus is Lazarus' folder (its lazutils are on the

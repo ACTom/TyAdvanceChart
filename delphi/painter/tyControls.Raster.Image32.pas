@@ -163,7 +163,7 @@ uses
 
 const
   { BGRA's EmptyPointF: a sub-path separator in a flat list of points }
-  CEmptyCoord = -1E300;
+  CEmptyCoord = Double(-1E300);
 
 type
   TPt = TTyRasterPoint;
@@ -550,7 +550,7 @@ function ComputeWidePolylinePoints(const ALinePts: TPtArray; AWidth: Double;
   ACap: TTyRasterLineCap; AJoin: TTyRasterLineJoin; const APenStyle: TDoubleArray;
   AMiterLimit: Double): TPtArray;
 const
-  oneOver512 = 1 / 512;
+  oneOver512 = Double(1 / 512);
 var
   borders: array of TBorder;
   compPts, revCompPts: TPtArray;
@@ -1153,7 +1153,7 @@ end;
   Everything else, the clipping of edges against the box included, is Image32's. ---- }
 
 const
-  CAccumTol = 1E-9;
+  CAccumTol = Double(1E-9);
 
 procedure AllocateScanlines(const APolys: TTyRasterPaths; var AScan: array of TScanLineRec;
   var AFrags: TArray<TFragment>; AClipBottom, AClipRight: Integer);
@@ -3049,7 +3049,7 @@ end;
 
 function TTyRasterImage32.StrokeHairline: Boolean;
 const
-  HairChordTol = 0.05;
+  HairChordTol = Double(0.05);
   HairChordRun = 8;
 var
   m: TTyRasterMatrix;

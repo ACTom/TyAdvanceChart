@@ -1,3 +1,4 @@
+9f6b282532992f19 PAINTER-MOVES
 f37516476b760345 lazarus/tyControls.Compiler.inc
 08e9f13a0bcd7e9f lazarus/tyControls.RtlCompat.pas
 705fc57ff96a11f8 units/tyControls.BuiltinThemeData.pas
@@ -13,6 +14,7 @@ f7bf5e2fb389b647 units/tyControls.Css.Values.pas
 bba39b90f87fe586 units/tyControls.DefaultTheme.pas
 9ab84605c3719623 units/tyControls.DensityPack.pas
 db1c7574b9001734 units/tyControls.FontUnits.pas
+b92fa8eef4c560bc units/tyControls.PainterMath.pas
 232afe8c7dd995d0 units/tyControls.StrConsts.pas
 e63c2e41172d3c66 units/tyControls.StyleModel.pas
 fdfafbecf0cdefc8 units/tyControls.SubPixel.pas

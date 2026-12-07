@@ -150,6 +150,10 @@ Homepage: https://github.com/ACTom/TyAdvanceChart"/>
         <UnitName Value="tyControls.AdvanceChart.FastBatch"/>
       </Item>
       <Item>
+        <Filename Value="source/lazarus/tyControls.AdvanceChart.DeepSame.pas"/>
+        <UnitName Value="tyControls.AdvanceChart.DeepSame"/>
+      </Item>
+      <Item>
         <Filename Value="source/tyControls.AdvanceChart.KeyNav.pas"/>
         <UnitName Value="tyControls.AdvanceChart.KeyNav"/>
       </Item>

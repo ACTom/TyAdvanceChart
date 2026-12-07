@@ -16,25 +16,30 @@ to a temporary directory that is removed at the end.
 
 For every unit in UNITS and for both compilers it prints the number of errors and warnings of
 that compiler call, then per compiler the warnings and the hints summed up by code, then per
-compiler the number of units that compiled, then PROBE OK or PROBE FAILED. The sums come in two
-groups, one for the files under source/ and one for those under delphi/core/units/; they count each
-message once (one file, line and code, however many calls compiled that file) and leave out every
-other file (the Delphi side of the copy, the FCL ports, the placeholders). With --verbose the error
-and the warning lines are printed too.
+compiler the number of units that compiled, then PROBE OK or PROBE FAILED. The sums come in groups,
+one for the files under source/, one for those under delphi/core/units/, one each for delphi/painter/,
+delphi/chart/ and delphi/image32/; they count each message once (one file, line and code, however many
+calls compiled that file) and leave out every other file (the Delphi side of the copy, the FCL ports).
+With --verbose the error and the warning lines are printed too.
 
 dcc's unit and include paths are, in this order: source/; delphi/core-delphi (the Delphi side of the
 units and of the include that exist twice); delphi/core/units (the copy of TyControls' core);
-delphi/fcl; delphi/tests/compile-only (the two placeholders); the --standins folder. delphi/core/lazarus
-is never on them: it holds the Lazarus side of the same names. It is a folder of its own because dcc
-looks for an include next to the source file before it looks on the include path. Nor is source/lazarus,
+delphi/fcl; delphi/painter (the Delphi painter: tyControls.Bitmap, the raster, the text,
+tyControls.Painter); delphi/chart (the Delphi side of the chart's units that exist twice:
+AdvanceChart.Images, AdvanceChart.FastBatch, AdvanceChart.DeepSame); delphi/image32 (Image32,
+ty-prefixed); the --standins folder. delphi/core/lazarus is never on them: it holds the Lazarus side of
+the same names. It is a folder of its own because dcc looks for an include next to the source file
+before it looks on the include path. Nor is source/lazarus,
 the Lazarus side of the chart's own units that exist twice (tyControls.Bitmap, AdvanceChart.Images,
-AdvanceChart.FastBatch).
+AdvanceChart.FastBatch, AdvanceChart.DeepSame).
 
 --standins DIR   puts DIR (compile-only stand-ins) last on the unit and include paths.
 --all            compiles every unit under source/ except the control and the units that need the LCL
-                 (see EXCLUDED), and the core copy except the units dcc does not compile yet
-                 (CORE_EXCLUDED); those show up as core.<name>. A unit under source/ shows up by its name
-                 without PREFIX, one of SOURCE_FULL_NAMES by its full name. The units share one output
+                 (see EXCLUDED), the core copy except the units dcc does not compile yet
+                 (CORE_EXCLUDED), which show up as core.<name>, and every unit of delphi/image32,
+                 delphi/painter and delphi/chart (DELPHI_DIRS), which show up as image32.<name>,
+                 painter.<name> and chart.<name> by their full names. A unit under source/ shows up by its
+                 name without PREFIX, one of SOURCE_FULL_NAMES by its full name. The units share one output
                  folder per compiler and dcc's own make logic reuses what compiled. A unit whose first error
                  is in another file failed because of a unit it uses; its line says which file.
 --values         builds delphi/tests/tyadvchart_values.dpr with both compilers, runs it, and requires
@@ -140,26 +145,35 @@ SOURCE_FULL_NAMES = ['tyControls.NumberText']
 UNITS = ['Types', 'StrConsts', 'JsMath', 'JsRegExp', 'Jitter', 'Locate', 'GeoFix', 'Connect', 'Catalog', 'NativeStr',
          'HashList', 'tyControls.NumberText']
 COMPILERS = ['dcc32', 'dcc64']
-# --all leaves out the control unit itself (PREFIX without the dot) and these, which need the LCL or the
-# painter. ImageCache and Measure need tyControls.Bitmap, whose Delphi side a later step of phase 2 writes
-# (delphi/painter/), and Funnel, Tooltip and TipHtml use Measure: the five come off this list then, with Render
-# and DirtyRect. AdvanceChart.Images is no longer under source/: its Lazarus side is in source/lazarus/, which
-# all_units does not read and no dcc path holds.
-EXCLUDED = ['Render', 'DirtyRect', 'ToolboxDlg', 'KeyNav', 'ImageCache', 'Measure', 'Funnel', 'Tooltip', 'TipHtml']
+# --all leaves out the control unit itself (PREFIX without the dot) and these, which need the LCL or a
+# control. AdvanceChart.Images, AdvanceChart.FastBatch and AdvanceChart.DeepSame are not under source/:
+# their Lazarus side is in source/lazarus/, which all_units does not read and no dcc path holds, their
+# Delphi side in delphi/chart/.
+EXCLUDED = ['ToolboxDlg', 'KeyNav']
 CORE_PREFIX = 'tyControls.'
 CORE_TAG = 'core.'  # how --all names a unit of the core copy
 CORE_DIR = os.path.join(ROOT, 'delphi', 'core', 'units')
-# --all leaves these out of the core copy: the controller needs the painter and the control classes
+# --all leaves these out of the core copy: the controller needs the control classes (the LCL's Controls,
+# Forms, ExtCtrls)
 CORE_EXCLUDED = ['Controller']
+# the Delphi-only folders --all compiles every unit of, as (the tag --all names a unit with, the folder),
+# in the order they are compiled (each uses only the ones before it, the core copy and the RTL)
+DELPHI_DIRS = [('image32.', os.path.join(ROOT, 'delphi', 'image32')),
+               ('painter.', os.path.join(ROOT, 'delphi', 'painter')),
+               ('chart.', os.path.join(ROOT, 'delphi', 'chart'))]
 # the Lazarus side of what exists twice; never on dcc's paths
 CORE_LAZARUS_DIR = os.path.join(ROOT, 'delphi', 'core', 'lazarus')
 VALUES_DPR = os.path.join(ROOT, 'delphi', 'tests', 'tyadvchart_values.dpr')
 FCL_DIR = os.path.join(ROOT, 'delphi', 'fcl')
 # dcc's unit and include paths, after source/
 DCC_PATH = [os.path.join(ROOT, 'delphi', 'core-delphi'), CORE_DIR, FCL_DIR,
-            os.path.join(ROOT, 'delphi', 'tests', 'compile-only')]
+            os.path.join(ROOT, 'delphi', 'painter'), os.path.join(ROOT, 'delphi', 'chart'),
+            os.path.join(ROOT, 'delphi', 'image32')]
 # what the summaries count, as (the name printed, the folder)
-MESSAGE_GROUPS = [('source/', SRC), ('delphi/core/units/', CORE_DIR)]
+MESSAGE_GROUPS = [('source/', SRC), ('delphi/core/units/', CORE_DIR),
+                  ('delphi/painter/', os.path.join(ROOT, 'delphi', 'painter')),
+                  ('delphi/chart/', os.path.join(ROOT, 'delphi', 'chart')),
+                  ('delphi/image32/', os.path.join(ROOT, 'delphi', 'image32'))]
 FCL_DPR = os.path.join(ROOT, 'delphi', 'tests', 'tyadvchart_fcl.dpr')
 FCL_EXPECTED = os.path.join(ROOT, 'delphi', 'tests', 'expected', 'fcl.txt')
 FCL_PINNED = os.path.join(ROOT, 'delphi', 'tests', 'expected', 'fcl.%s.txt')  # % the dcc compiler
@@ -198,12 +212,16 @@ TESTS_BUILD_TIMEOUT = 900
 MSG_RE = re.compile(r'\b([EWFH])(\d{4})\b')
 
 
-def all_units():
-    """The core copy first (the chart's units use it), then the chart's units: the name after PREFIX, or
-    the full name of one of SOURCE_FULL_NAMES. A unit under source/ that is neither stops the script."""
+def all_units(delphi=False):
+    """The core copy first (the chart's units use it), with DELPHI the units of DELPHI_DIRS next (tag and
+    full name), then the chart's units: the name after PREFIX, or the full name of one of
+    SOURCE_FULL_NAMES. A unit under source/ that is neither stops the script."""
     skip = [CORE_PREFIX + x for x in CORE_EXCLUDED]
     names = sorted(f[:-4] for f in os.listdir(CORE_DIR) if f.endswith('.pas'))
     core = [CORE_TAG + n[len(CORE_PREFIX):] for n in names if n not in skip]
+    if delphi:
+        for tag, folder in DELPHI_DIRS:
+            core += [tag + f[:-4] for f in sorted(os.listdir(folder)) if f.endswith('.pas')]
     skip = [PREFIX[:-1]] + [PREFIX + x for x in EXCLUDED]
     names = sorted(f[:-4] for f in os.listdir(SRC) if f.endswith('.pas'))
     chart = []
@@ -220,10 +238,21 @@ def all_units():
     return core + chart
 
 
+def delphi_dir(unit):
+    """The folder of DELPHI_DIRS a unit as all_units names it is in, None for any other unit."""
+    for tag, folder in DELPHI_DIRS:
+        if unit.startswith(tag):
+            return folder
+    return None
+
+
 def unit_name(unit):
     """The Pascal name of a unit as all_units and UNITS name it."""
     if unit.startswith(CORE_TAG):
         return CORE_PREFIX + unit[len(CORE_TAG):]
+    for tag, _folder in DELPHI_DIRS:
+        if unit.startswith(tag):
+            return unit[len(tag):]
     if unit in SOURCE_FULL_NAMES:
         return unit
     return PREFIX + unit
@@ -231,7 +260,9 @@ def unit_name(unit):
 
 def unit_file(unit):
     """(the folder, the file name) of a unit as all_units and UNITS name it."""
-    return (CORE_DIR if unit.startswith(CORE_TAG) else SRC), unit_name(unit) + '.pas'
+    if unit.startswith(CORE_TAG):
+        return CORE_DIR, unit_name(unit) + '.pas'
+    return (delphi_dir(unit) or SRC), unit_name(unit) + '.pas'
 
 
 def dcc_args(tmp, standins):
@@ -1015,7 +1046,9 @@ def main():
     ap.add_argument('--bin', default=DEFAULT_BIN, help='Delphi bin directory (default: %(default)s)')
     ap.add_argument('--verbose', action='store_true', help='print the error and warning lines')
     ap.add_argument('--standins', help='folder of compile-only stand-ins, last on the unit and include paths')
-    ap.add_argument('--all', action='store_true', help="compile every neutral unit and the core copy")
+    ap.add_argument('--all', action='store_true',
+                    help="compile every neutral unit, the core copy and the units of delphi/image32, "
+                         "delphi/painter and delphi/chart")
     ap.add_argument('--values', action='store_true', help='build and run delphi/tests/tyadvchart_values.dpr')
     ap.add_argument('--fcl', action='store_true',
                     help='build and run delphi/tests/tyadvchart_fcl.dpr with FPC, dcc32 and dcc64; '
@@ -1089,7 +1122,7 @@ def main():
     tmps = {c: os.path.join(tmp, c) for c in COMPILERS}  # the units of both compilers are .dcu files
     for d in tmps.values():
         os.mkdir(d)
-    units = all_units() if args.all else UNITS
+    units = all_units(delphi=True) if args.all else UNITS
     total_errors = 0
     # each message once: the set of (group, file, line, code) per compiler and kind, MESSAGE_GROUPS' files only
     seen = {c: {'W': set(), 'H': set()} for c in COMPILERS}

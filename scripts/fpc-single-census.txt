@@ -2,3 +2,9 @@
 # unit TAB routine TAB why. Checked by scripts/fpc-single-census.py.
 JsMath	TYJSFROUND$DOUBLE$$DOUBLE	Math.fround: rounds to a Single on purpose
 Large	TYLARGEF32$DOUBLE$$DOUBLE	a Float32Array element: stored as a Single on purpose
+Render	GETLOADFACTOR$$SINGLE	FPC's Generics.Collections: a TDictionary specialised here keeps its load factor as a Single (no chart number)
+Render	SETMAXLOADFACTOR$SINGLE	FPC's Generics.Collections: the same dictionaries' load factor
+Render	UPDATEITEMSTHRESHOLD$INT64	FPC's Generics.Collections: the same dictionaries' growth threshold, from the load factor
+Render	IDENTITYMATRIX$$BOOLEAN	reads the bitmap canvas' matrix, a Single (BGRA's TAffineMatrix; the Delphi TTyBitmap's too), compared exactly
+Render	PAINTTRACED	stores a gradient stop's offset in TTyGradStop.Pos, a Single (tyControls.Types)
+Render	PAINTPEN	stores a gradient stop's offset in TTyGradStop.Pos, a Single (tyControls.Types)

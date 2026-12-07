@@ -52,6 +52,41 @@ begin
   Result := StringReplace(S, '\', '/', [rfReplaceAll]);
 end;
 
+{ APath with forward slashes, its '.' segments and empty ones dropped and each 'dir/..' collapsed (a
+  '..' with no folder before it to cancel is kept): source/lazarus/../x.inc is source/x.inc. An
+  include named as ../x.inc (the units of source/lazarus/) is then the file the packages list. }
+function NormalisedPath(const APath: string): string;
+var
+  parts: TStringList;
+  s, seg: string;
+  i: Integer;
+begin
+  s := Slashes(APath) + '/';
+  parts := TStringList.Create;
+  try
+    seg := '';
+    for i := 1 to Length(s) do
+      if s[i] <> '/' then
+        seg := seg + s[i]
+      else
+      begin
+        if (seg = '..') and (parts.Count > 0) and (parts[parts.Count - 1] <> '..') then
+          parts.Delete(parts.Count - 1)
+        else if (seg <> '') and (seg <> '.') then
+          parts.Add(seg);
+        seg := '';
+      end;
+    Result := '';
+    for i := 0 to parts.Count - 1 do
+    begin
+      if i > 0 then Result := Result + '/';
+      Result := Result + parts[i];
+    end;
+  finally
+    parts.Free;
+  end;
+end;
+
 { Every <Filename Value="..."/> in a .lpk, repo-relative with forward slashes. }
 procedure CollectLpkFiles(const ALpk: string; ADest: TStrings);
 var
@@ -163,7 +198,7 @@ begin
         if q = 0 then Break;
         incRel := Trim(Copy(txt, p + 4, q - p - 4));
         p := q;
-        incRel := Copy(rel, 1, LastDelimiter('/\:', rel)) + incRel;
+        incRel := NormalisedPath(Copy(rel, 1, LastDelimiter('/\:', rel)) + incRel);
         if seen.IndexOf(incRel) >= 0 then Continue;
         seen.Add(incRel);
         Inc(found);

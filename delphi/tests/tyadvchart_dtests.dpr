@@ -7,7 +7,11 @@
   The uses clause lists, after tyconsolerunner, exactly the set: the units tests/tyadvchart_tests.lpr's
   uses clause lists, in its order, so that every suite registers in the order FPC registers it, then
   those it does not (test.advchart.gallerytext, which Lazarus reaches through other units). A new unit of
-  the set goes in here too: TAdvChartDelphiSyntaxTest.TestTheDelphiRunnerListsTheSet checks the list. }
+  the set goes in here too: TAdvChartDelphiSyntaxTest.TestTheDelphiRunnerListsTheSet checks the list.
+  Before tyconsolerunner (the rule reads only what follows it): tyControls.TextSource.Gdi, the text
+  source of Windows, so that the painter's measurements (tyControls.Painter, tyControls.PainterText:
+  AdvanceChart.Measure and what uses it) measure with GDI as the Lazarus runner measures with the LCL;
+  without a text source every text would measure 0. }
 program tyadvchart_dtests;
 
 {$I tyControls.AdvanceChart.Compiler.inc}
@@ -16,6 +20,7 @@ program tyadvchart_dtests;
 uses
   fpcunit,
   testregistry,
+  tyControls.TextSource.Gdi,
   tyconsolerunner,
   test.dpi.support,
   test.support.rtl,
