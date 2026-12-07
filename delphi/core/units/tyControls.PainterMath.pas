@@ -156,6 +156,7 @@ begin
   if Result < 1 then Result := 1;
 end;
 
+{$I tyControls.RegVars.inc}
 procedure HairSegment(var C: THairCtx; AX0, AY0, AX1, AY1: Double);
 var
   dx, dy, len, u0, u1, v0, v1, t, slope, lo, hi, cc, ht, vlo, vhi, f, a, z: Double;
@@ -250,6 +251,7 @@ begin
     end;
   end;
 end;
+{$I tyControls.RegVarsEnd.inc}
 
 { what a deviation needs around the ink: the box blurs' reach, or the kernel's }
 function ShadowPad(ASigma: Double): Integer;

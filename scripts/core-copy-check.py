@@ -206,6 +206,11 @@ COMPILER_INCLUDE = "{$I tyControls.Compiler.inc}"
 COMPILER_INCLUDE_FILE = "tycontrols.compiler.inc"
 # Any directive that includes a file; what follows the name is the file.
 INCLUDE_DIRECTIVE = re.compile(r"(?:INCLUDE|I)\s*(.*)$", re.IGNORECASE | re.DOTALL)
+# Includes that stand for {$push} and {$pop} in the copy: the Lazarus side (lazarus/) of the first pushes the
+# switches and asks FPC for register variables on x86-64, as tyControls.Painter's HairSegment does in
+# TyControls, and the second pops them; the Delphi side of both holds nothing (dcc knows no push and pop). An
+# extent reads them as the push and the pop they are on Lazarus.
+PUSH_POP_INCLUDES = {"tycontrols.regvars.inc": "PUSH", "tycontrols.regvarsend.inc": "POP"}
 # Directives that would set in a unit what only the include may set: the mode, its switches and long
 # strings, which is the switch H, alone or anywhere in a list of switches, or LONGSTRINGS by name.
 INCLUDE_ONLY_DIRECTIVE = re.compile(r"(?:MODE|MODESWITCH|LONGSTRINGS)\b|(?:[A-Z]\s*[+-]\s*,\s*)*H\s*[+-]",
@@ -1019,7 +1024,12 @@ class PascalText:
                     close = text.find(closer, start)
                     end = size if close < 0 else close + len(closer)
                     word = WORD.match(text, start + len(token) + 1)
-                    self.directives.append((start, end, word.group().upper() if word else ""))
+                    name = word.group().upper() if word else ""
+                    include = INCLUDE_DIRECTIVE.match(text, start + len(token) + 1, end - len(closer))
+                    if name in ("I", "INCLUDE") and include:
+                        target = re.split(r"[\\/]", include.group(1).strip().strip("'\""))[-1].lower()
+                        name = PUSH_POP_INCLUDES.get(target, name)
+                    self.directives.append((start, end, name))
                     kind = self.DIRECTIVE
                 else:
                     end, kind = skip_comment(text, start, token, closer, nested), self.COMMENT
