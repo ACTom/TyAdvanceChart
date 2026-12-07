@@ -11,6 +11,8 @@ unit test.advchart.formfiles;
   (the form here has no methods). The second test renames one property and expects the read to
   fail, so the first one cannot pass by reading nothing.
 
+  CFormClasses mirrors the classes umain.lfm names: a new class in that form must be added there.
+
   The form holds a TSynEdit and its highlighter, so the test runner requires SynEdit, as the
   example does. }
 

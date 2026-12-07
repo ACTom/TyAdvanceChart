@@ -130,7 +130,8 @@ transcript, and, measured once, the RTL routines `source/` calls. The chart as a
 under Delphi yet, so its results have not been compared end to end. Each item says how much differs,
 what it affects and what pins it.
 
-- Single precision and the RTL's mathematical functions: nothing differs any more on Win64, and three
+- Single precision and the RTL's mathematical functions: in the code of `source/` nothing differs any
+  more on Win64, but for JsMath's fallback past 2^19 pi/2 (the item on RTL routines, below), and three
   things keep it so. FPC gives an untyped float constant at least double precision (`{$MINFPCONSTPREC 64}`
   in the chart's include; the core copy does not take it, the switch would change five places of its
   `Css.Values`, and every built-in theme's tokens read the same under both compilers). Where a call
@@ -340,11 +341,13 @@ and what its runs give.
   `TAdvChartStyleTest`'s; the item on untyped float constants under Numbers.) Pinned:
   `expected/tests.dcc64.txt`, which lists the 14 and nothing else; `--tests` requires both runs to give
   it.
-- dcc32: 924 tests run, 14 ignored, 32 fail on the x87, whose 80-bit intermediate results miss
-  bit-exact oracles in the last bits: AnimEngine 5, AxisNames 4, BoxMerge 1, GridBounds 3,
-  IntervalScale 1, JsMath 8, LabelThinning 3, Morph 5, Pie 1 and Stack 1. Pie's
-  `TestAWholeTurnComesOutExact` gets the same bits as dcc64 (`401921FB54442D18`), but compares them with
-  `2 * Pi` written in the test, which dcc32 evaluates as an `Extended` constant. Pie's seat loop, which
+- dcc32: 924 tests run, 14 ignored, 32 fail on the x87, whose 80-bit intermediate results miss the
+  Win64 oracles: AnimEngine 5, AxisNames 4, BoxMerge 1, GridBounds 3, IntervalScale 1, JsMath 8,
+  LabelThinning 3, Morph 5, Pie 1 and Stack 1. They are pinned as a class, not analysed line by line:
+  where a test counts the cases or items that differ, a flipped comparison (a label shown or hidden,
+  say) may be among them, not only last bits. Pie's `TestAWholeTurnComesOutExact` is analysed: it gets
+  the same bits as dcc64 (`401921FB54442D18`), but compares them with `2 * Pi` written in the test,
+  which dcc32 evaluates as an `Extended` constant. Pie's seat loop, which
   stopped on `currentSum + 1 = currentSum`, used to run on past 2^53 there (the x87 compared the sum in
   80 bits) and hung the suite; it now compares the sum as the Double it is stored as, which changes
   nothing on x86-64. FPC for i386 computes there as dcc32 does: the Lazarus test program built for

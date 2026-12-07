@@ -1354,12 +1354,13 @@ end;
   constant Extended, a literal or not (C = 0.1, C = Pi / 180, C = Pi * 2), and the x87 computes and
   compares with its 64-bit mantissa: a Double 2 * Pi is less than an Extended one. FPC does the same
   where its best real type is the 80-bit Extended (i386, measured): MINFPCONSTPREC 64 raises a
-  constant to Double and no further, so only on Win64 does FPC make all of them Double. Double(0.1),
-  Double(Pi / 180) and a typed constant are Double under every compiler and on every target (on
-  Win64 FPC compiles the same code for each spelling). Which literals dcc64 shortens follows no
-  rule one could keep, so every untyped constant whose value has a float literal, a '/' or Pi
-  (IsFloatValue) is Double( ... ) as a whole (delphi/tests/tyadvchart_num.const.inc shows both
-  effects on a literal). A failure lists every place, with the constant's name. }
+  constant to Double and no further, so only where its best real type is Double (Win64, for one)
+  does FPC make all of them Double. Double(0.1), Double(Pi / 180) and a typed constant are Double
+  under every compiler and on every target (on Win64 FPC compiles the same code for each
+  spelling). Which literals dcc64 shortens follows no rule one could keep, so every untyped
+  constant whose value has a float literal, a '/' or Pi (IsFloatValue) is Double( ... ) as a whole
+  (delphi/tests/tyadvchart_num.const.inc shows both effects on a literal). A failure lists every
+  place, with the constant's name. }
 procedure TAdvChartDelphiSyntaxTest.TestUntypedFloatConstants;
 var
   finds: TFinds;
