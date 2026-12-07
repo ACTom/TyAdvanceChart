@@ -37,8 +37,8 @@ unit tyControls.Raster;
   pixel by a few levels).
 
   CREDIT. The arithmetic and algorithms named as BGRABitmap's are translated from BGRABitmap 11.6.6
-  (by Johann Elsass, "circular", and contributors; LGPL-3.0 with the linking exception, the same
-  modified LGPL this project is under). }
+  (by Johann Elsass, "circular", and contributors; LGPL-3.0 with the linking exception, kept by
+  this translation; see THIRD-PARTY-NOTICES.md). }
 
 {$EXCESSPRECISION OFF}
 {$POINTERMATH ON}

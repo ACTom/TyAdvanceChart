@@ -1,9 +1,9 @@
 # delphi/core/
 
-A copy of 20 core units of TyControls (the style engine: CSS lexer, parser and values, the style model,
-theme bundles, the controller, built-in themes) and a 21st unit, `tyControls.PainterMath`, which holds the
-routines of TyControls' painter that touch no drawing backend, moved out of `tyControls.Painter.pas` (see
-"PainterMath and PAINTER-MOVES"), for Delphi's use only. Copied from TyControls commit
+21 units, for Delphi's use only: a copy of 20 core units of TyControls (the style engine: CSS lexer,
+parser and values, the style model, theme bundles, the controller, built-in themes), and
+`tyControls.PainterMath`, which holds the routines of TyControls' painter that touch no drawing backend,
+moved out of `tyControls.Painter.pas` (see "PainterMath and PAINTER-MOVES"). Copied from TyControls commit
 `591575de1ef68eba7cdbca6f27556625ddd82121` (the file `BASELINE`; first copied from `126d20a2` and moved
 to `591575de` by merging, see "Changing the copy"), under TyControls' licence (modified
 LGPL, see `COPYING.modifiedLGPL.txt` at the root). The chart under Lazarus never compiles this copy: it
@@ -13,9 +13,11 @@ uses TyControls itself.
 
 1. The copy receives only changes that make it compile under both compilers: neutral rewrites, no
    change of behaviour on Lazarus, no bug fixes. The units contain no conditional compilation by
-   compiler or framework (`CONDITIONALS` holds the number of directives allowed, 0; one that names only
-   operating systems does not count). What must differ goes into a unit or include of the same name:
-   `lazarus/` holds the Lazarus side, `../core-delphi/` the Delphi side.
+   compiler or framework. What must differ goes into a unit or include of the same name: `lazarus/`
+   holds the Lazarus side, `../core-delphi/` the Delphi side. `CONDITIONALS` holds the number of
+   conditional directives the files under `units/` and `lazarus/` may hold, 1: the CPU check in
+   `lazarus/tyControls.RegVars.inc`, which only the Lazarus side compiles (one that names only operating
+   systems does not count; the units themselves hold none).
 2. `scripts/core-copy-check.py run` overlays the copy on a pristine export of TyControls at the baseline,
    carves that export's `tyControls.Painter.pas` by `PAINTER-MOVES`, builds, and runs TyControls' tests
    and the chart's tests: both trees must give the same suites with the same counts, all green, and the
@@ -26,15 +28,21 @@ uses TyControls itself.
 ## What is here
 
 - `BASELINE`: the TyControls commit. `CHECKSUMS`: FNV-1a 64 of every file under `units/` and `lazarus/`
-  and of `PAINTER-MOVES` (line ends read as LF). `CONDITIONALS`: the number of conditional directives.
+  and of `PAINTER-MOVES` (line ends read as LF), one line each, `units/tyControls.PainterMath.pas` and
+  `PAINTER-MOVES` among them; the chart's `TAdvChartCoreCopyTest.TestEveryCopiedFileIsListed` fails on a
+  file under `units/` or `lazarus/` without its line. `CONDITIONALS`: the number of conditional
+  directives.
 - `units/`: the 20 units, CRLF, with their encoding and non-ASCII characters kept, and
   `tyControls.PainterMath.pas`, the one unit the baseline's `source/` does not have.
 - `PAINTER-MOVES`: what of the baseline's `tyControls.Painter.pas` lives in `tyControls.PainterMath`, and
   how the check carves `Painter.pas` by it (below).
 - `lazarus/`: the Lazarus side of what exists twice: `tyControls.Compiler.inc` (`{$mode objfpc}{$H+}` and
-  the `classicprocvars` switch) and `tyControls.RtlCompat.pas`. In the check `run` adds them to the
-  overlay tree's `source/`, and the unit to its `tycontrols.lpk`. They are not part of TyControls.
-- `../core-delphi/`: the Delphi side of the same names. `../fcl/` holds the Delphi versions of the FPC
+  the `classicprocvars` switch), `tyControls.RtlCompat.pas`, and `tyControls.RegVars.inc` and
+  `tyControls.RegVarsEnd.inc` (`{$push}` and register variables on x86-64, then `{$pop}`, around
+  `HairSegment`; see "PainterMath and PAINTER-MOVES"). In the check `run` adds them to the overlay tree's
+  `source/`, and the unit to its `tycontrols.lpk`. They are not part of TyControls.
+- `../core-delphi/`: the Delphi side of the same names (its `tyControls.RegVars.inc` and
+  `tyControls.RegVarsEnd.inc` hold only a comment). `../fcl/` holds the Delphi versions of the FPC
   units the core uses (`zipper` among them). (Until the move to `591575de` there were two more:
   `tyControls.FwGraphics`, both sides, for the names of the LCL's `Graphics` that `tyControls.Types` and
   `tyControls.SystemTheme` used, and a Delphi `tyControls.PlatformWS` for SystemTheme. TyControls #227
@@ -116,14 +124,23 @@ it out of the baseline's `Painter.pas` each time (`run`, `carve`, `diff`). 17 ro
 interface and used by other TyControls units: they are `forward` entries, which keep their declaration,
 lead comment and header in `Painter.pas` and get a body of one call of the unit's routine. The other 13 are
 `move` entries, deleted from `Painter.pas`. Other candidates (wrapping, ellipsis, the right-to-left test,
-`MakeDistanceBand`...) stay, as moving them needs a change in TyControls first.
+`MakeDistanceBand`...) stay, as moving them needs a change in TyControls first; the Delphi painter has
+copies of them (`../README.md`, Known differences, The painter).
 
 The unit holds each entry's text as the baseline has it, lead comment included, but for what both compilers
 need (`diff` prints every difference). Today that is one: `HairSegment`'s `{$push}`,
-`{$IFDEF CPUX86_64}{$OPTIMIZATION REGVAR}{$ENDIF}` and `{$pop}` are left out, since that is a conditional by
-CPU and dcc has no push and pop; it changes no result, only perhaps the speed of hairlines on x86-64 under
-Lazarus. On Lazarus the carve changes nothing else: the moved code is the same, compiled in the same package
-with the same mode (`lazarus/tyControls.Compiler.inc`), the unit comes last in `Painter.pas`'s
+`{$IFDEF CPUX86_64}{$OPTIMIZATION REGVAR}{$ENDIF}` and `{$pop}` (a conditional by CPU, which the units may
+not hold, and dcc has no push and pop) are spelled as a pair of includes of the same name on both sides,
+`{$I tyControls.RegVars.inc}` on the line before the routine and `{$I tyControls.RegVarsEnd.inc}` on the
+line after it. `lazarus/` holds the push with register variables on x86-64, and the pop: what TyControls
+has. `../core-delphi/` holds nothing in either, since dcc keeps locals in registers whenever it optimises
+(`{$O+}`, its default). Register variables change no result, only the speed: the carve first left the three
+lines out, and a microbenchmark then showed `HairSegment` 15 to 20 % slower on Lazarus for x86-64 without
+them (359-366 ms against 319-331 ms over 20000 segments). `scripts/core-copy-check.py` reads the pair as
+the push and the pop they are (`PUSH_POP_INCLUDES`), so rule 6 below holds in the unit as in `Painter.pas`.
+The comment above `THairCtx`, which moves as its lead (rule 7), is `HairSegment`'s and speaks of the register
+variables. On Lazarus the carve changes nothing else: the moved code is the same, compiled in the same
+package with the same mode (`lazarus/tyControls.Compiler.inc`), the unit comes last in `Painter.pas`'s
 implementation uses clause, so its names come before those of the other units as `Painter.pas`'s own did,
 and each forwarded routine costs one more call.
 
@@ -145,7 +162,8 @@ entry, `<kind> <name> <mode> [lead=auto|none|<lines>] fnv=<16 hex digits>`; kind
    header and the body, and the lines of directives only after its `end;` that close what the extent opened
    (`{$pop}`, `{$ENDIF}`). Within an extent `{$push}` and `{$pop}`, `{$IF...}` and `{$ENDIF}` balance, and a
    switch lies inside a `{$push}` of the extent (it would outlive the extent otherwise). An extent must not
-   start inside a `{$IF...}` or a `{$push}`.
+   start inside a `{$IF...}` or a `{$push}`. An include of `tyControls.RegVars.inc` counts as a `{$push}`,
+   one of `tyControls.RegVarsEnd.inc` as a `{$pop}`.
 7. The lead: `lead=auto`, the default, takes the comment lines directly above (no blank line between; an
    empty line inside the comment belongs to it) and refuses a comment that begins on a line of code;
    `lead=none` takes nothing; `lead=N` takes the N lines above, which must be one comment of their own.

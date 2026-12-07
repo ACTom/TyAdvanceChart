@@ -43,8 +43,8 @@ unit tyControls.Painter;
 
   CREDIT. What is named as BGRABitmap's (the SVG path grammar and SvgArcTo, the round rectangles,
   the fast blur, the fine resampler, the path bounds) is translated from BGRABitmap 11.6.6 (by
-  Johann Elsass, "circular", and contributors; LGPL-3.0 with the linking exception, the same
-  modified LGPL this project is under). }
+  Johann Elsass, "circular", and contributors; LGPL-3.0 with the linking exception, kept by
+  this translation; see THIRD-PARTY-NOTICES.md). }
 
 {$EXCESSPRECISION OFF}
 {$POINTERMATH ON}

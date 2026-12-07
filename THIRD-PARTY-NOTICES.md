@@ -5,6 +5,8 @@ source tree**, and what an application that ships it has to carry.
 
 The TyControls units under `delphi/core/` are not third-party material: they have the same author and
 licence as this library, and were copied from TyControls at the commit named in `delphi/core/BASELINE`.
+Nor is what `delphi/painter/` ports from TyControls' painter; what it ports from BGRABitmap, the LCL
+and Free Pascal is listed below.
 
 Nothing here asks anything of your **end users**: no on-screen attribution, no link back, no
 notice displayed at run time. The obligation is only that the copyright and permission text
@@ -397,6 +399,23 @@ ships as `COPYING.LGPL.txt`; see the fcl-json section below for how the two prin
 The exception lets such a program link it under terms of your choice; changes to the unit stay under the
 same licence.
 
+## Free Pascal's base64 decoder — `source/tyControls.AdvanceChart.ImageCache.pas`
+
+Upstream: <https://www.freepascal.org> · Free Pascal 3.2.2's `packages/fcl-base/src/base64.pp`
+(Copyright (c) 1999-2000 by Michael Van Canneyt and Florian Klaempfl; its base64 encoder and decoder
+(c) 1999 Sebastian Guenther; its decoding modes (C) 2007 Hexis BV, by Bram Kuijvenhoven), and
+`TStream.CopyFrom` of `rtl/objpas/classes/streams.inc` (Copyright (c) 1999-2000 by the Free Pascal
+development team), through which it is read.
+
+`DecodeBase64` in `tyControls.AdvanceChart.ImageCache.pas` gives the bytes Free Pascal's
+`DecodeStringBase64` gives for the text of a `data:` URL (`TBase64DecodingStream` in its MIME mode, read
+through `CopyFrom`), written out so that FPC and Delphi decode alike; the routine's comment names the
+lines it follows. Like `tyControls.NumberText.pas`, the unit is part of the Lazarus package too.
+
+The licence is Free Pascal's `COPYING.FPC`, as for the conversions above (the fcl-json section below
+says where its text is). **You would ship this with any program that uses `TTyAdvanceChart`**, built
+with Lazarus or with Delphi.
+
 ## Apache ECharts example gallery
 
 `examples/advchart/gallery/*.json` are the option trees of the official Apache ECharts
@@ -497,9 +516,14 @@ Upstream: <https://github.com/AngusJohnson/Image32> at commit `a9afd3f75ec8d1aaa
 Image32 4.9. Copyright Angus Johnson 2019-2025. Boost Software License 1.0.
 
 `delphi/image32/` holds six of Image32's units (`Img32`, `Img32.Draw`, `Img32.Vector`,
-`Img32.Transform`, `Img32.Resamplers` and `Img32.Fmt.BMP`) and its include file `Img32.inc`, the
-closure of the polygon renderer the Delphi painter draws shapes with. They are the upstream files,
-changed only in two ways: every unit and include file is renamed with a `ty` prefix (`tyImg32`,
+`Img32.Transform`, `Img32.Resamplers` and `Img32.Fmt.BMP`) and its include file `Img32.inc`. The
+Delphi painter takes from them `TImage32`, which stores the pixels of its bitmap, and the BMP reader of
+`Img32.Fmt.BMP` (both in `delphi/painter/tyControls.Bitmap.pas`), and the global `MinStrokeWidth` of
+`Img32.Vector`, which `tyControls.Raster.Image32` sets to 0; those need `Img32`, `Img32.Vector`,
+`Img32.Transform`, `Img32.Resamplers` and `Img32.Fmt.BMP`. `Img32.Draw`, whose rasteriser the painter
+filled shapes with at first, is still in the folder, but nothing uses it: the painter now fills and
+strokes with code translated from BGRABitmap (the next section). They are the upstream files, changed
+only in two ways: every unit and include file is renamed with a `ty` prefix (`tyImg32`,
 `tyImg32.Draw` and so on, in the file names, the `unit` headers, the `uses` clauses and the
 qualified names in code) so they cannot clash with an Image32 your own program already uses; and
 the block of `Img32.inc` that defines `USING_LCL`, `USING_VCL_LCL`, `USING_FMX` and `USING_VCL` is
@@ -539,6 +563,307 @@ The upstream licence, in full:
     FOR ANY DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE,
     ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
     DEALINGS IN THE SOFTWARE.
+
+---
+
+## BGRABitmap — `delphi/painter/`
+
+Upstream: <https://github.com/bgrabitmap/bgrabitmap> · BGRABitmap 11.6.6, the version TyControls
+591575de builds with, by Johann Elsass ("circular") and contributors.
+
+The Delphi painter under `delphi/painter/` draws what TyControls' painter draws with BGRABitmap, and to
+give the same pixels it carries code translated from BGRABitmap into Delphi. Each unit's header says so,
+and each routine names the BGRABitmap file and lines it follows:
+
+- `tyControls.Bitmap`: the pixel arithmetic of `bgrablend.pas` (`DrawPixelInlineWithAlphaCheck`,
+  `DrawPixelInlineNoAlphaCheck`, `DrawExpandedPixelInlineNoAlphaCheck`, `FastBlendPixelInline`,
+  `ApplyOpacity`, the solid and erasing brushes, `PutPixels`) and of `bgrapixel.inc`
+  (`MergeBGRAWithGammaCorrection`, `FastRoundDiv257`); the gamma tables of `basiccolorspace.inc` at
+  BGRABitmap's gamma of 1.7 (`GammaExpansionTab` as the numbers FPC computes, the compression table by
+  `BGRASetGamma`'s loop); and what `TBGRABitmap`'s `FillRect`, `PutImage`, `PutImagePart`,
+  `ApplyGlobalOpacity` and `StretchPutImage` (with the resampler of `bgraresample.pas`) do.
+- `tyControls.Raster.Image32`: the antialiased polygon filler (`bgrapolygon.pas`'s `FillShapeAntialias`
+  with `density256.inc`, over `bgrafillinfo.pas`'s `TOnePassFillPolyInfo` and its sorting and winding
+  of intersections); the pen (`bgrapen.pas`'s `ComputeWidePolylinePoints`,
+  `ComputeWidePolyPolylinePoints` and `ApplyPenStyle`, and how `TBGRAPenStroker` takes the stroke
+  matrix); the canvas' paths, arcs and transforms (`bgracanvas2d.pas`, `bgrapath.pas`, the curves of
+  `bezier.inc`, `IntersectLine` of `geometrytypes.inc`) and the sine table `Sin65536`
+  (`bgrabitmaptypes.pas`); `MaskByte`, the byte BGRABitmap's grayscale mask holds
+  (`bgragrayscalemask.pas`); the brushes and scanners that lay a shape's pixels (`bgrablend.pas`,
+  `bgragradientscanner.pas`); the linear gradient's position formula, its two-stop ramp and the
+  multi-stop ramp (`bgragradientscanner.pas`); the bilinear sampling of a pattern (`GetPixelCycle`,
+  `bgradefaultbitmap.pas`, `bgrablend.pas`, `bgratransform.pas`).
+- `tyControls.Raster`: the conventions of `TBGRACanvas2D` it states, and its matrix helpers in
+  `TAffineMatrix`'s order (`bgratransform.pas`).
+- `tyControls.Painter`: the SVG path grammar of `TBGRAPath` with `SvgArcTo` (`bgrapath.pas`), the round
+  rectangles (`ComputeRoundRect` of `bgrapath.pas`, `bgrafillinfo.pas`), the fast radial blur
+  (`bgrafilterblur.pas`, `rbFast`), the half-cosine fine resample (`bgraresample.pas`), the bounds of a
+  path (`TCubicBezierCurve.GetBounds`), and the fit of `createPattern` (`bgracanvas2d.pas`).
+- `tyControls.TextSource` and `tyControls.TextSource.Gdi`: `CleanTextOutString` and `HalfUp`
+  (`bgrabitmaptypes.pas`); `RemovePrefix`, the placement of `BGRATextOutAngle`, `InternalTextRect` for
+  one line, and the font pixel metric with its cache (`GetLCLFontPixelMetric`), from `bgratext.pas`;
+  `TextSize`, `TextOutAngle` and `TextRect` (`bgradefaultbitmap.pas`); `DrawAsAlpha`
+  (`bgragrayscalemask.pas`, with the solid-colour mask scanner of `bgragradientscanner.pas`); and the
+  gamma tables again.
+- `tyControls.PainterBidi`: `TBidiTextLayout` for a caption (`bgratextbidi.pas`: the layout tree, the
+  layout with no available width, the parts and their carets), the bidirectional analysis
+  (`bgraunicode.pas`: `TUnicodeBidiInfo`, `AnalyzeBidiUnicode`; `bgraunicodetext.pas`:
+  `TUnicodeAnalysis`), and BGRABitmap's Unicode tables (`generatedunicode.inc`: a code point's bidi
+  class, its bracket pair, its joining type). BGRABitmap generates those tables with its
+  `dev/parseunicode` program from files of the Unicode Character Database, of version 13.0.0 in
+  BGRABitmap 11.6.6 (© Unicode, Inc.; for their terms the files name
+  <http://www.unicode.org/terms_of_use.html>). BGRABitmap ships no notice of its own for the tables;
+  this records where they come from.
+
+BGRABitmap states its licence in `COPYING.modifiedLGPL.txt`, which applies to all its units: the GNU
+Lesser General Public License (its `COPYING.LGPL.txt` is version 3) with a special exception for
+linking, and every file named above but the generated `generatedunicode.inc` starts with
+`// SPDX-License-Identifier: LGPL-3.0-linking-exception`. The text of the exception is the same as the
+one in this project's `COPYING.modifiedLGPL.txt`. The licence is not the one whose text this project
+ships (version 2.1; this project is under version 2.1 or any later version), so BGRABitmap's two files
+follow as it ships them. Version 3 of the LGPL adds its permissions to version 3 of the GNU General
+Public License (<https://www.gnu.org/licenses/gpl-3.0.html>), whose text BGRABitmap does not ship
+either.
+
+**You would ship this with a program built with Delphi that uses the painter** (`tyControls.Painter`,
+or one of the units named above). The exception lets such a program link them under terms of your
+choice; changes to these units stay under the same licence. A Delphi build of `TTyAdvanceChart` itself
+is not possible yet (see `delphi/README.md`). Lazarus never sees `delphi/`: a Lazarus build links
+BGRABitmap itself, through TyControls.
+
+### BGRABitmap — `COPYING.modifiedLGPL.txt`
+
+```
+This is the file COPYING.modifiedLGPL, it applies to all units of the
+BGRABitmap library.
+
+These files are distributed under the GNU Lesser General Public License
+(see the file COPYING.LGPL) with the following modification:
+
+As a special exception, the copyright holders of this library give you
+permission to link this library with independent modules to produce an
+executable, regardless of the license terms of these independent modules,
+and to copy and distribute the resulting executable under terms of your choice,
+provided that you also meet, for each linked independent module, the terms
+and conditions of the license of that module. An independent module is a
+module which is not derived from or based on this library. If you modify this
+library, you may extend this exception to your version of the library, but
+you are not obligated to do so. If you do not wish to do so, delete this
+exception statement from your version.
+
+
+If you didn't receive a copy of the file COPYING.LGPL, contact:
+      Free Software Foundation, Inc.,
+      675 Mass Ave
+      Cambridge, MA  02139
+      USA
+```
+
+### BGRABitmap — `COPYING.LGPL.txt`
+
+```
+                   GNU LESSER GENERAL PUBLIC LICENSE
+                       Version 3, 29 June 2007
+
+ Copyright (C) 2007 Free Software Foundation, Inc. <http://fsf.org/>
+ Everyone is permitted to copy and distribute verbatim copies
+ of this license document, but changing it is not allowed.
+
+
+  This version of the GNU Lesser General Public License incorporates
+the terms and conditions of version 3 of the GNU General Public
+License, supplemented by the additional permissions listed below.
+
+  0. Additional Definitions.
+
+  As used herein, "this License" refers to version 3 of the GNU Lesser
+General Public License, and the "GNU GPL" refers to version 3 of the GNU
+General Public License.
+
+  "The Library" refers to a covered work governed by this License,
+other than an Application or a Combined Work as defined below.
+
+  An "Application" is any work that makes use of an interface provided
+by the Library, but which is not otherwise based on the Library.
+Defining a subclass of a class defined by the Library is deemed a mode
+of using an interface provided by the Library.
+
+  A "Combined Work" is a work produced by combining or linking an
+Application with the Library.  The particular version of the Library
+with which the Combined Work was made is also called the "Linked
+Version".
+
+  The "Minimal Corresponding Source" for a Combined Work means the
+Corresponding Source for the Combined Work, excluding any source code
+for portions of the Combined Work that, considered in isolation, are
+based on the Application, and not on the Linked Version.
+
+  The "Corresponding Application Code" for a Combined Work means the
+object code and/or source code for the Application, including any data
+and utility programs needed for reproducing the Combined Work from the
+Application, but excluding the System Libraries of the Combined Work.
+
+  1. Exception to Section 3 of the GNU GPL.
+
+  You may convey a covered work under sections 3 and 4 of this License
+without being bound by section 3 of the GNU GPL.
+
+  2. Conveying Modified Versions.
+
+  If you modify a copy of the Library, and, in your modifications, a
+facility refers to a function or data to be supplied by an Application
+that uses the facility (other than as an argument passed when the
+facility is invoked), then you may convey a copy of the modified
+version:
+
+   a) under this License, provided that you make a good faith effort to
+   ensure that, in the event an Application does not supply the
+   function or data, the facility still operates, and performs
+   whatever part of its purpose remains meaningful, or
+
+   b) under the GNU GPL, with none of the additional permissions of
+   this License applicable to that copy.
+
+  3. Object Code Incorporating Material from Library Header Files.
+
+  The object code form of an Application may incorporate material from
+a header file that is part of the Library.  You may convey such object
+code under terms of your choice, provided that, if the incorporated
+material is not limited to numerical parameters, data structure
+layouts and accessors, or small macros, inline functions and templates
+(ten or fewer lines in length), you do both of the following:
+
+   a) Give prominent notice with each copy of the object code that the
+   Library is used in it and that the Library and its use are
+   covered by this License.
+
+   b) Accompany the object code with a copy of the GNU GPL and this license
+   document.
+
+  4. Combined Works.
+
+  You may convey a Combined Work under terms of your choice that,
+taken together, effectively do not restrict modification of the
+portions of the Library contained in the Combined Work and reverse
+engineering for debugging such modifications, if you also do each of
+the following:
+
+   a) Give prominent notice with each copy of the Combined Work that
+   the Library is used in it and that the Library and its use are
+   covered by this License.
+
+   b) Accompany the Combined Work with a copy of the GNU GPL and this license
+   document.
+
+   c) For a Combined Work that displays copyright notices during
+   execution, include the copyright notice for the Library among
+   these notices, as well as a reference directing the user to the
+   copies of the GNU GPL and this license document.
+
+   d) Do one of the following:
+
+       0) Convey the Minimal Corresponding Source under the terms of this
+       License, and the Corresponding Application Code in a form
+       suitable for, and under terms that permit, the user to
+       recombine or relink the Application with a modified version of
+       the Linked Version to produce a modified Combined Work, in the
+       manner specified by section 6 of the GNU GPL for conveying
+       Corresponding Source.
+
+       1) Use a suitable shared library mechanism for linking with the
+       Library.  A suitable mechanism is one that (a) uses at run time
+       a copy of the Library already present on the user's computer
+       system, and (b) will operate properly with a modified version
+       of the Library that is interface-compatible with the Linked
+       Version.
+
+   e) Provide Installation Information, but only if you would otherwise
+   be required to provide such information under section 6 of the
+   GNU GPL, and only to the extent that such information is
+   necessary to install and execute a modified version of the
+   Combined Work produced by recombining or relinking the
+   Application with a modified version of the Linked Version. (If
+   you use option 4d0, the Installation Information must accompany
+   the Minimal Corresponding Source and Corresponding Application
+   Code. If you use option 4d1, you must provide the Installation
+   Information in the manner specified by section 6 of the GNU GPL
+   for conveying Corresponding Source.)
+
+  5. Combined Libraries.
+
+  You may place library facilities that are a work based on the
+Library side by side in a single library together with other library
+facilities that are not Applications and are not covered by this
+License, and convey such a combined library under terms of your
+choice, if you do both of the following:
+
+   a) Accompany the combined library with a copy of the same work based
+   on the Library, uncombined with any other library facilities,
+   conveyed under the terms of this License.
+
+   b) Give prominent notice with the combined library that part of it
+   is a work based on the Library, and explaining where to find the
+   accompanying uncombined form of the same work.
+
+  6. Revised Versions of the GNU Lesser General Public License.
+
+  The Free Software Foundation may publish revised and/or new versions
+of the GNU Lesser General Public License from time to time. Such new
+versions will be similar in spirit to the present version, but may
+differ in detail to address new problems or concerns.
+
+  Each version is given a distinguishing version number. If the
+Library as you received it specifies that a certain numbered version
+of the GNU Lesser General Public License "or any later version"
+applies to it, you have the option of following the terms and
+conditions either of that published version or of any later version
+published by the Free Software Foundation. If the Library as you
+received it does not specify a version number of the GNU Lesser
+General Public License, you may choose any version of the GNU Lesser
+General Public License ever published by the Free Software Foundation.
+
+  If the Library as you received it specifies that a proxy can decide
+whether future versions of the GNU Lesser General Public License shall
+apply, that proxy's public statement of acceptance of any version is
+permanent authorization for you to choose that version for the
+Library.
+```
+
+## Free Pascal's Random — `delphi/painter/tyControls.Raster.Image32.pas`
+
+Upstream: <https://www.freepascal.org> · Free Pascal 3.2.2's run-time library, `rtl/inc/system.inc`
+(Copyright (c) 1999-2008 by the Free Pascal development team): `mtwist_init`, `mtwist_update_state`,
+`mtwist_u32rand` and `random(l: longint)`, Free Pascal's Pascal translation of libmtwist
+(<https://github.com/dajobe/libmtwist>, a Mersenne twister its authors dedicated to the public domain).
+
+BGRABitmap's polygon filler sorts a polygon's edges with pivots from Free Pascal's `Random`, and
+TyControls seeds that generator with a fixed value around each fill, stroke and clip; which pivots come
+out decides which of two edges that tie come first. So that its filler gives the same coverage,
+`tyControls.Raster.Image32` carries a port of that generator (`TFpcRandom`, `FpcRandomPin`,
+`FpcRandomU32`, `FpcRandom`), started from TyControls' seed for each polygon it sorts.
+
+The licence is Free Pascal's `COPYING.FPC`, as for the fcl-json ports above (that section says where
+its text is). **You would ship this with a program built with Delphi that uses the painter**, as with
+BGRABitmap's code above.
+
+## The LCL — `delphi/painter/`
+
+Upstream: <https://www.lazarus-ide.org> · the LCL of Lazarus 4.4: `lcl/include/font.inc`
+(`TFont.ReferenceNeeded`), `lcl/include/canvas.inc` (`TCanvas.TextExtent`),
+`lcl/interfaces/win32/win32winapi.inc` (`CreateFontIndirect`, `DrawText`, `GetTextExtentPoint`),
+`lcl/interfaces/win32/win32object.inc` (the message font), `lcl/lcltype.pp` (`MulDiv`) and
+`lcl/controls.pp` (`BidiFlipAlignment`).
+
+TyControls' painter measures text through the LCL, which the Delphi painter does not have, so it does
+what the LCL does in those places: `tyControls.TextSource.Gdi` builds a font as the LCL builds one from a
+`TFont` on Win32, and measures a line as the LCL's `DrawText` and `TCanvas.TextExtent` do there;
+`tyControls.PainterText` and `tyControls.Painter` round as the LCL's `MulDiv`; `tyControls.Painter`
+swaps an alignment as `BidiFlipAlignment` does. Each routine names the LCL file and lines it follows.
+
+Those LCL files refer to Lazarus' `COPYING.modifiedLGPL.txt`: the GNU Library General Public License
+(Lazarus ships version 2 as its `COPYING.LGPL.txt`) with the same exception for linking as this
+project's `COPYING.modifiedLGPL.txt`. **You would ship this with a program built with Delphi that uses
+the painter**, as with BGRABitmap's code above.
 
 ---
 

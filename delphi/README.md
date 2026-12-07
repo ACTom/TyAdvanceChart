@@ -1,19 +1,23 @@
 # delphi/
 
 Work in progress: what a Delphi build of `TTyAdvanceChart` needs besides `source/`, and the programs that
-check it. The chart cannot be used from Delphi yet: the control unit and five others (Render, Images,
-DirtyRect, ToolboxDlg, KeyNav) need the LCL or BGRABitmap, and two units exist only as compile-only
-placeholders (see the last section). Lazarus never sees this folder: it is on none of the packages' or projects' search paths,
-and a Lazarus build uses FPC's own units.
+check it. The chart cannot be used from Delphi yet: the control unit and two others (ToolboxDlg, KeyNav)
+need the LCL, and the VCL and FMX controls are phase 3's (see the last section). Every other unit of
+`source/` compiles with dcc32 and dcc64, against the Delphi painter of `painter/` where it draws. Lazarus
+never sees this folder: it is on none of the packages' or projects' search paths, and a Lazarus build uses
+FPC's own units, TyControls and BGRABitmap.
 
 ## core/ and core-delphi/
 
-`core/` is a copy of 20 core units of TyControls (the style engine) at the commit in `core/BASELINE`
-(591575de), edited only so that both compilers compile them; `core-delphi/` holds the Delphi side of the
-unit and the include that exist twice (the Lazarus side is `core/lazarus/`, which no dcc call sees). The
-chart's units under `source/` use them under Delphi. How the copy is kept honest, and what still differs
-from FPC, is in `core/README.md`. Lazarus never sees any of it: the chart builds against TyControls
-itself.
+`core/` holds 21 units of TyControls at the commit in `core/BASELINE` (591575de): 20 of its core units
+(the style engine), copied and edited only so that both compilers compile them, and
+`tyControls.PainterMath`, the routines of TyControls' painter that touch no drawing backend (the blend
+modes, the canvas shadow's blur, the hairline's coverage, a few helpers of text and scale), which the
+check carves out of TyControls' `tyControls.Painter.pas` by the list `core/PAINTER-MOVES`; the Delphi
+painter computes with them. `core-delphi/` holds the Delphi side of the unit and the three includes that
+exist twice (the Lazarus side is `core/lazarus/`, which no dcc call sees). The chart's units under
+`source/` use them under Delphi. How the copy is kept honest, and what still differs from FPC, is in
+`core/README.md`. Lazarus never sees any of it: the chart builds against TyControls itself.
 
 ## fcl/
 
@@ -38,15 +42,119 @@ the JSON ports use. Each unit's header says what it is and how it differs from F
 - `tyfclutf8` (this project's own, no FPC unit of that name): every conversion of bytes read from a
   stream into a string in the JSON ports.
 
+## painter/
+
+The painter for Delphi: TyControls' `TTyPainter` (591575de) with the members the chart and the core
+copy's controller use, under the same names, parameter order and defaults, drawing without BGRABitmap and
+the LCL. Each unit's header states its contract, and each routine names the lines of TyControls or of
+BGRABitmap 11.6.6 (the version TyControls 591575de builds with) that it follows. The units hold no
+conditional compilation and name no VCL or FMX unit. Lazarus draws with TyControls' own painter; these
+units are to move to TyControls later, as the core units are maintained there.
+
+- `tyControls.Bitmap`: `TTyBitmap`, a class around Image32's `TImage32` with the subset of `TBGRABitmap`'s
+  members the chart uses, each behaving as BGRABitmap's (its arithmetic ported); the pixel and draw-mode
+  types (`TTyPixel`, `TTyDrawMode`), `TTextLayout`; the register of codecs; the base class of a bitmap's
+  `Canvas2D`; BGRABitmap's pixel arithmetic and gamma tables. Its Lazarus side,
+  `source/lazarus/tyControls.Bitmap.pas`, is BGRABitmap's own names under these spellings.
+- `tyControls.Raster`: the canvas the painter draws shapes with, as an abstract class (`TTyRaster`):
+  paths, transforms, the state stack, clips, colour, gradient and pattern paints, the pen and its dashes,
+  global alpha, the compositing operation, shadows, and laying down a block of coverage (text). It names
+  no Image32, VCL or FMX type.
+- `tyControls.Raster.Image32`: its implementation, which registers itself as every bitmap's `Canvas2D`
+  when it is linked: ports of BGRABitmap's antialiased polygon filler, its pen and its blends, and of
+  TyControls' own compositing, canvas shadow, hairline and stroke by distance. It keeps the name it had
+  while Image32's rasteriser filled the shapes; it no longer draws with Image32.
+- `tyControls.TextSource`: the neutral side of text: the font a run is drawn in, the coverage a run comes
+  back as, the blend that lays it down, the placement BGRABitmap's `TextOutAngle` and `TextRect` give a
+  run, and the register of the platform's text source.
+- `tyControls.TextSource.Gdi`: the Windows text source, a port of TyControls' `TTyGdiTextRenderer`
+  without the LCL and BGRABitmap: GDI measures a run and draws it (ClearType or greyscale), and the
+  coverage is read back. It registers itself when it is linked.
+- `tyControls.PainterText`: the painter's text routines that could not move into `PainterMath` (wrapping,
+  the ellipsis, the right-to-left test, a font size in pixels, the styles of a weight, the measuring entry
+  points and their memo): a second copy of TyControls' (Known differences, The painter).
+- `tyControls.PainterBidi`: a caption with right-to-left text laid out as BGRABitmap's `TBidiTextLayout`
+  lays it out (the bidirectional levels, the runs, their measuring and placing), with BGRABitmap's
+  Unicode tables.
+- `tyControls.Painter`: `TTyPainter` and the routines, types and variables around it, canvas parameters
+  as `TObject`. It links `tyControls.Raster.Image32`, not `tyControls.TextSource.Gdi`.
+
+The paint scenes and the text transcript (tests/, below) compare it with TyControls' painter.
+
+## chart/
+
+The Delphi side of the chart's own units that cannot be neutral. Each has a Lazarus side of the same name
+in `source/lazarus/`, which no dcc path holds; `source/` itself stays neutral (`CONTRIBUTING.md`).
+
+- `tyControls.AdvanceChart.Images`: the unit of the image lists, without image lists: every name the
+  Lazarus unit declares, forwarded to `source/tyControls.AdvanceChart.ImageCache.pas` (the neutral part:
+  `data:` URLs, the host's resolver, registered bitmaps) or answering "no list"; an `image://name/index`
+  reference goes to the host's resolver.
+- `tyControls.AdvanceChart.FastBatch`: `TyFastBatchAvailable` answers `False`, and Render draws a large
+  batch through the painter's ordinary path (Known differences, The painter).
+- `tyControls.AdvanceChart.DeepSame`: `TyDeepSame`, which `DirtyRect`'s change detection asks, over
+  Delphi's extended RTTI where the Lazarus side reads FPC's (Known differences, The painter).
+
+## image32/
+
+Image32 (Angus Johnson, Boost Software License 1.0) at commit `a9afd3f`: six units and their include,
+every name prefixed `ty` so that they cannot clash with an Image32 a program uses itself, the block of
+`Img32.inc` that picks a framework replaced by a comment. `image32/SOURCE` lists them;
+`scripts/image32-vendor.py --src DIR` regenerates the folder from an Image32 checkout and `--check DIR`
+compares it byte for byte (`THIRD-PARTY-NOTICES.md`). What the painter still takes from it: `TImage32` as
+`TTyBitmap`'s pixel storage and the BMP reader (`tyImg32.Fmt.BMP`), both in `tyControls.Bitmap`, and
+`tyImg32.Vector`'s global `MinStrokeWidth`, which `tyControls.Raster.Image32` sets to 0 at start-up (0.5
+upstream) so that nothing stroked through Image32 is widened. No shape goes through Image32 any more: its
+exact-area coverage left edge pixels a level or two off BGRABitmap's and slivers of alpha 1 at a shape's
+extremes, so the raster ports BGRABitmap's filler instead, and no unit uses `tyImg32.Draw`, where that
+rasteriser came from. Whether Image32 stays for storage and BMP reading alone, and
+`tyControls.Raster.Image32` keeps its name, is still to be decided.
+
+## Registering what a program brings
+
+The painter has three registers, which a program or a framework package (phase 3) fills, and a fourth a
+program may meet:
+
+- Canvases, in `tyControls.Painter`: `TTyCanvasTarget`, whose class methods are `Accepts(ACanvas:
+  TObject): Boolean`, `DeviceScale(ACanvas: TObject): TTyCanvasScale` and two `Draw(ACanvas: TObject;
+  ABitmap: TTyBitmap; ...; AOpaque: Boolean)`, one at a point (`AX, AY: Integer`) and one stretched into
+  a rect (`const ARect: TRect`); `TyRegisterCanvasTarget(ATarget: TTyCanvasTargetClass)` and
+  `TyUnregisterCanvasTarget(ATarget)`. Given a canvas, the painter asks the registered targets, the last
+  registered first, whether one accepts it (`BeginPaint`, `BeginPaintScaled`, `BeginPaintOn`,
+  `BeginPaintOnScaled`, `TyCanvasDeviceScale`, `TyCanvasRect`, `TyDrawRasterBitmap`); that one gives the
+  canvas' device scale and lays the painter's bitmap on it, as `TBGRABitmap.Draw` does on an LCL canvas.
+  The VCL and FMX packages are to register theirs (phase 3); until then a canvas that no target accepts
+  raises `EInvalidOperation`. `nil` works as on Lazarus, and the chart passes `nil` wherever it paints on
+  its own bitmaps.
+- Codecs, in `tyControls.Bitmap`: `TTyBitmapCodec`, whose class methods are `FormatName` (lower case:
+  `bmp`, `png`, `jpeg`), `Recognizes(AStream)`, `LoadFromStream(AStream, ABitmap)` and
+  `SaveToStream(ABitmap, AStream)`; `TyRegisterBitmapCodec(ACodec: TTyBitmapCodecClass)` (a codec of a
+  format already registered takes its place), `TyUnregisterBitmapCodec(ACodec)` and
+  `TyBitmapCodecFor(AFormatName)`. The unit registers BMP itself (read by Image32, written as 32-bit
+  BI_RGB, so that alpha comes back). `TTyBitmap.Create` from a stream or a file, `LoadFromStream` and
+  `LoadFromFile` ask each codec whether it recognises the data, `SaveToStreamAsPng` the codec named `png`;
+  with none they raise `ETyBitmapCodec`. PNG and JPEG are to come with the framework packages (phase 3).
+- Text, in `tyControls.TextSource`: `TyRegisterTextSource(ASource: TTyTextSource)` makes ASource the
+  source every text routine asks (one at a time; the caller keeps owning it),
+  `TyUnregisterTextSource(ASource)` empties the register if ASource is in it, and `TyTextSource` answers
+  what is there. `tyControls.TextSource.Gdi` makes its source and registers it in its initialization (and
+  unregisters and frees it in its finalization), so a program on Windows links it once, `uses
+  tyControls.TextSource.Gdi` in the program or in a package. The painter does not: without a source, text
+  measures 0 and nothing is drawn. The test runner and the paint program here link it.
+- `TyRegisterBitmapCanvas2D(AClass: TTyBitmapCanvas2DClass)`, in `tyControls.Bitmap`: the class a
+  bitmap makes its `Canvas2D` from. `tyControls.Raster.Image32` registers its raster, and
+  `tyControls.Painter` links that unit; a program that uses `tyControls.Bitmap` without the painter and
+  reads `Canvas2D` gets `ETyBitmap` unless it links `tyControls.Raster.Image32`.
+
 ## Known differences from FPC
 
-What a Delphi build does otherwise than a Lazarus build, as far as phase 1 can compare them (the units of
-`source/` that need no LCL, the core copy, the FCL stand-ins, and the neutral test set). Each item says
-what differs and by how much, what it affects, and what pins it: a pinned line of an expected file
-(`tests/expected/`), a check of the values program (`tyadvchart_values.dpr`), a test, a rule of
-`TAdvChartDelphiSyntaxTest`, or nothing yet. A transcript line that starts with `~ ` is informational
-(the section tests/ below); "fcl lines" are the lines pinned in both `expected/fcl.dcc32.txt` and
-`fcl.dcc64.txt`.
+What a Delphi build does otherwise than a Lazarus build, as far as phases 1 and 2 can compare them (the
+units of `source/` that need no LCL, the core copy, the FCL stand-ins, the neutral test set, and the
+painter, on the paint scenes and the text transcript). Each item says what differs and by how much, what
+it affects, and what pins it: a pinned line of an expected file (`tests/expected/`), a check of the values
+program (`tyadvchart_values.dpr`), a test, a rule of `TAdvChartDelphiSyntaxTest`, the paint scenes, or
+nothing yet. A transcript line that starts with `~ ` is informational (the section tests/ below); "fcl
+lines" are the lines pinned in both `expected/fcl.dcc32.txt` and `fcl.dcc64.txt`.
 
 - JSON object member names are not cut at 255 bytes. FPC keeps them as `ShortString`s: a longer name is
   cut, and two names that differ only after byte 255 are a duplicate, which raises. It affects only a
@@ -356,15 +464,162 @@ and what its runs give.
   the all-zero and rose 'area' tests and fails `TestAWholeTurnComesOutExact` as dcc32 does. Pinned:
   `expected/tests.dcc32.txt` and `expected/tests.dcc64.txt`, each line with its reason.
 
-## tests/
+### The painter
 
-- `compile-only/`: two placeholders, `Graphics` and `tyControls.Painter`, that stand for the LCL's
-  `Graphics` and TyControls' painter so that the chart's measuring unit compiles. They are on dcc's paths
-  in every mode of `scripts/delphi-probe.py` (its `DCC_PATH`). `--all` compiles the units that use them,
-  and `--tests` links them into `tyadvchart_dtests` (the set's `test.advchart.parsevalue` uses
-  `tyControls.AdvanceChart.Funnel`, which uses `tyControls.AdvanceChart.Measure`), though no test reaches
-  them: only the control creates the measurer that draws through them. They compile, but are wrong at
-  run time.
+What `painter/` draws or answers otherwise than TyControls' painter on BGRABitmap. The paint scenes
+compare 209 pictures by the metric of the section tests/ below, and the text transcript 58,318 lines with
+no tolerance; no scene is pinned. Each item says what differs, why, what a user sees and what pins it.
+
+- The edges of shapes. A fill goes through a port of BGRABitmap's antialiased filler and a stroke through
+  a port of its pen, so the coverage is BGRABitmap's, word for word where the port computes in Single as
+  BGRABitmap does (the filler, the arcs with its sine table, the canvas' half-pixel offset). What is this
+  tree's own code computes in Double where BGRABitmap uses Single: the pen, the paints and the matrices,
+  patterns under a matrix, radial gradients in a frame, and the clip (a clip that is a rectangle on whole
+  pixels is kept as a rectangle, with no mask). So a pixel may differ by a level here and there. Of the 209
+  scenes, 153 come out identical with both compilers; the largest mad is 0.335 and the largest share of
+  isolated differences 0.035 % (`g_tooltip_plain`, the next item), where a scene may have 2.0 and 0.1 %.
+  dcc32 and dcc64 draw the same but for two scenes, by one level. A user sees nothing. Pinned: the paint
+  scenes.
+- The tooltip's chrome (`FillBackground`, `StrokeBorder`, `DropShadow`) is drawn as BGRABitmap's own shape
+  routines draw it, with two approximations: a round corner is a polygon of steps of about a pixel, where
+  BGRABitmap fills an exact quarter ellipse, and the shadow's blur for a radius of 10 or more is a cascade
+  of plain box blurs, where BGRABitmap's fast blur runs its own four box blurs (`blurbox.inc`); under 10
+  it is BGRABitmap's arithmetic to the byte. Why: the scenes pass without porting the rest. A user may see
+  a tooltip's shadow or round corner differ slightly: the tooltip scenes have the largest numbers above
+  (`g_tooltip_plain`: mad 0.335, 0.035 % isolated, a largest d of 160). Pinned: the paint scenes.
+- Codecs: only BMP until phase 3 (Registering, above). A PNG or JPEG picture -- a `data:` URL in an
+  option, a file an image fill names (`tfkImage`, `tfkNineSlice`) -- does not decode: the chart draws
+  without it, as it does with a picture that fails to parse, and `TTyBitmap.SaveToStreamAsPng` raises
+  `ETyBitmapCodec`. Nothing pins it.
+- No large-batch fast path: `TyFastBatchAvailable` answers `False` (`chart/`). Lazarus draws a large batch
+  (an element of a series in large mode, `cskLarge`) that has no shadow, no blend mode and no transform
+  on a layer with BGRABitmap's own brushes and antialiased primitives when its fill and stroke are flat
+  colours (`source/lazarus/tyControls.AdvanceChart.FastBatch.pas`), else in tiles when tiling is on
+  (Render's `PaintLargeInTiles`). Delphi takes neither and draws every large batch through the painter's
+  ordinary path, the one Lazarus takes for a batch with a shadow, a blend mode or a transform. Why: the
+  layer is BGRABitmap's engine, and the tiles reach it through Render. What a user sees: a large series
+  drawn as that ordinary path draws it. How its speed compares with Lazarus's is not measured: the
+  performance comparison (tests/, below) times the painter on its own, without Render, so neither side
+  takes the fast path there. There dcc64 was faster than FPC on all five workloads (ms, the least of five
+  medians of 15 runs after 3 to warm up; one machine's numbers, a desktop under Windows 10):
+
+  | Workload | FPC, TyControls on BGRABitmap | dcc64 | dcc32 |
+  |---|---|---|---|
+  | frame: a typical chart frame | 24.212 | 19.670 | 22.789 |
+  | polylines: 5 of 2000 points | 264.710 | 188.696 | 240.561 |
+  | scatter: 20,000 symbols | 701.687 | 449.593 | 559.287 |
+  | bars: 600 | 135.273 | 93.041 | 126.285 |
+  | texts: 300 at 12 px | 4.709 | 2.638 | 2.536 |
+
+  Pinned: `--paint --bench` requires dcc64 no slower than FPC on each workload.
+- Canvas parameters are `TObject` (`BeginPaint`, `BeginPaintScaled`, `BeginPaintOn`, `BeginPaintOnScaled`,
+  `TyCanvasDeviceScale`, `TyCanvasRect`, `TyDrawRasterBitmap`, `TyRegisterRasterCanvas`), where TyControls
+  takes the LCL's `TCanvas`: the painter's units name no framework. Code that passes `nil` or a canvas
+  compiles unchanged; a canvas that no registered target accepts raises `EInvalidOperation` (Registering,
+  above). Nothing pins it.
+- Routines that exist twice. The routines TyControls' painter keeps because moving them into `PainterMath`
+  needs TyControls to change first (the census of the painter's routines made for phase 2 marks them
+  BORDERLINE: they take an LCL canvas or a BGRABitmap bitmap, read a string as UTF-8 bytes, call the
+  LCL's `MulDiv`, carry LCL or BGRABitmap types, or read a variable of the painter's interface) have a
+  Delphi copy here:
+  - in `tyControls.PainterText`: `TyEffectiveFontName`, `TyEffectiveFontSizeLogical`, `TyTextHasRTL`,
+    `TyEllipsisPrefix`, `TyEllipsisFit`, `TyWrapTextCJK` with `TyWrapSegmentCJK` (and its nested
+    `DecodeCP`, `IsCJKChar`, `PlaceAtom`, `FlushBuf`), `TyFontHeightPx`, `TyFontStylesOf`,
+    `TyFontWeightWithStyle`;
+  - in `tyControls.Painter`: `GradientEndpoints` (a method of TyControls' `TTyPainter`, a routine here);
+  - in `tyControls.Raster.Image32`: `MakeDistanceBand` (and its nested `Joint`, `Seg`, `Dot`), behind
+    `StrokeByDistance`;
+  - `KeptFillHash` has none: nothing here keeps fills.
+
+  `tyControls.PainterText` also holds the Delphi side of the measuring entry points TyControls keeps for
+  the same reason (`TyWrapTextToWidth`, `TyMeasureTextBlock`, `TyMeasureRenderedTextWidth`,
+  `TyNaturalLineHeight`, `TySingleLineText`, the memo's routines). Three of them take a `TTyTextFont`
+  where TyControls takes a canvas or a bitmap (`TyWrapTextCJK`, `TyNaturalLineHeight`, `TyEllipsisFit`;
+  the chart calls none of them), and the copies read UTF-16 where TyControls reads UTF-8. Until TyControls
+  gains the seams (a width callback, a helper for the string model) and they can move into `PainterMath`,
+  a change to one of them in TyControls is made here by hand, with the move to the new baseline. A user
+  sees nothing. Pinned: the text transcript for the text routines (every line, both compilers), the
+  paint scenes for `GradientEndpoints` and `MakeDistanceBand`.
+- The blend mode, as on Lazarus: `SetBlendMode` is process-wide and not part of the saved state; it
+  applies to the fills and strokes of the painter whose raster set it until a blend mode is set again,
+  and `SaveState` and `RestoreState` neither keep nor restore it. `Bitmap.Canvas2D.linearBlend` and
+  `Bitmap.Canvas2D.matrix` are the painter's raster's: `linearBlend` a property of the raster (not saved
+  state either), `matrix` its current transform in BGRABitmap's `TAffineMatrix` order. Named here because
+  it surprises, not because it differs. Pinned: the paint scenes (each blend operator in one).
+- `StrokePathKept` strokes as `StrokePath`: TyControls keeps BGRABitmap's brush calls of a stroke and
+  replays them when the same path comes again, which saves time and gives the same pixels.
+  `StrokePathByDistance` draws TyControls' band by distance but keeps no band to replay; with a dash, or a
+  pen the band does not model, it strokes as `StrokePathKept`, as TyControls does, so as a plain stroke
+  here. A user sees the same pixels; a path stroked again costs a whole stroke again. Pinned: the paint
+  scenes.
+- The measuring memo (`TyMeasureTextBlock`, `TyMeasureRenderedTextWidth`) compares its keys ordinally.
+  TyControls' memo lists are sorted `TStringList`s that compare with LazUTF8's `UTF8CompareStr`, which
+  collates the first code points in which two keys differ, so two keys that differ only by a format
+  character (a direction isolate such as U+2068 against a letter, measured) share an entry, and
+  TyControls answers one caption with another's width (with `sans-serif` at 9 pt, two captions measured
+  48 px for 60 and 90). Here every caption gets its own width, what TyControls answers with its memo off.
+  A TyControls bug (Bugs found upstream); copying it would need Windows' collation in a neutral unit. What
+  a user sees: such a caption measured right on Delphi and wrong on Lazarus; which captions collide
+  depends on what was measured before. Pinned: the text transcript, which runs with the memo off on both
+  sides.
+- The mnemonic position (`DrawText`'s `AMnemonicPos`, the character to underline) is an index into the
+  string as each compiler holds it: a UTF-16 index on Delphi, a byte index into UTF-8 on Lazarus. The
+  chart passes none. Pinned: the text scenes underline one, each side with its own index.
+- `TTyBitmap` refuses a side longer than 20000 pixels (Image32's `TImage32` raises), where BGRABitmap's
+  limit is 2 gigapixels in all. A chart rendered to a bitmap that large raises on Delphi. Nothing pins
+  it.
+- Image32's BMP reader takes a 32-bit BMP whose alphas are all 0 for an opaque picture. Such a picture is
+  transparent on Lazarus and opaque on Delphi. Nothing pins it.
+- `TyDeepSame` (`chart/`), which tells `DirtyRect` whether an element is the one painted last frame,
+  reads every field of a record through Delphi's extended RTTI, which Delphi emits by default. A record
+  type whose field RTTI is incomplete (a unit compiled with a narrower `{$RTTI ... FIELDS(...)}`) answers
+  "different" for any two values, and so does every record that holds one: an extra repaint, never a
+  missed one. A field of an anonymous type has no type information under Delphi (16 under
+  `TTyChartElement`, all arrays of Double) and is compared as one block of bytes, which for an array of
+  numbers is FPC's answer; an anonymous type with padding in it would compare its padding too (an extra
+  repaint; none exists). Measured with scratch programs: the same answers as FPC under dcc32 and dcc64 in
+  570 cases, and "different" in the nine cases without RTTI. Nothing in the repository pins it.
+- `TyPinBgraRandom` and `TyUnpinBgraRandom` do nothing (`TyPinBgraRandom` answers 0) and leave the
+  program's `Random` alone. On Lazarus they pin FPC's `RandSeed` around each fill, stroke and clip of the
+  painter, because BGRABitmap's filler sorts a polygon's edges with pivots from `Random`, and the pivots
+  decide which of two edges that tie come first. Here the raster's filler draws its pivots from its own
+  port of FPC 3.2.2's `Random` (the Mersenne twister of `rtl/inc/system.inc`), started from TyControls'
+  pinned seed for every polygon it sorts (ten edges or more). A user sees nothing; code that calls the two
+  compiles. Pinned: the paint scenes.
+- Smaller ones, each found by reading the code, none pinned: in a multi-stop gradient of `FillPathWith`
+  or `FillBackground`, a stop of no alpha takes the colour of the stop next to it, as the raster does for
+  every gradient, where BGRABitmap's multi-stop gradient there keeps the stop's own colour (a transparent
+  middle stop fades on Delphi and darkens toward its colour on Lazarus); `SvgPathIn` on path data with
+  nothing to draw draws nothing, where BGRABitmap's `TBGRAPath.GetBounds` raises; an underlined run in
+  FreeSans, FreeMono or FreeSerif is underlined by GDI, where BGRABitmap draws its own underline for those
+  faces.
+
+## Bugs found upstream
+
+Found while comparing the two painters, worked around in the paint program (tests/, below), not fixed
+here.
+
+- BGRABitmap 11.6.6, `bgratext.pas`, `GetLCLFontPixelMetric`: the cache keeps the metrics of 100 fonts;
+  once it has thrown some out, it inserts a new one where its search found the place before the throwing
+  out, so a later lookup can find another font's metric (`TextBaseline` answered 15, then 57, for fonts
+  whose baseline is 26 and 20, after more than 100 fonts had been measured). The paint program takes the
+  painter's own answers before the text cases, in a process of its own, under 100 fonts. The Delphi port
+  of the cache (`tyControls.TextSource.Gdi`) searches the place again after throwing out.
+- TyControls 591575de, `tyControls.Painter`, `TTyPainter.FillPathWith` with a stretched image: it frees
+  the stretched copy while the canvas' fill style still holds it, and freeing the bitmap later touches it,
+  an access violation under FPC at a device scale of 2. The scene that stretches an image ends with a
+  colour fill.
+- TyControls 591575de, `tyControls.Painter`, the mnemonic underline of a right-to-left caption:
+  `BidiCharSpan` gives `DrawTextLineBidi` the part's bottom without the layout's top, so the underline is
+  clipped away unless the caption's box starts at y = 0. `tyControls.PainterBidi` reproduces it, and the
+  scene puts such a caption in its first row.
+- TyControls 591575de, `tyControls.Painter`, the measuring memo of `TyMeasureTextBlock` and
+  `TyMeasureRenderedTextWidth`: a caption can get another caption's width (Known differences, The
+  painter). The text transcript runs with the memo off on both sides.
+- FPC 3.2.2 with TyControls on BGRABitmap: a radial gradient in a skewed frame, or one whose focal point
+  lies outside its circle, raises `EOverflow`. The radial scenes use frames as the chart makes them.
+
+## tests/
 
 - `tyadvchart_fcl.dpr` and its `.inc` files: the transcript. It prints one line per result for a fixed
   set of JSON and XML inputs, and is built with FPC (FPC's own units) and with dcc32 and dcc64 (the
@@ -414,7 +669,8 @@ and what its runs give.
   runner, with the Lazarus runner's options (`--list`, `--suite=NAME`, `--all`, `--format=plain`) and
   FPC's plain report. Each file's header says which FPC file it follows and what it leaves out. Only
   `--tests` puts the folder on dcc's paths; Lazarus never sees it.
-- `tyadvchart_dtests.dpr`: the runner of the set under Delphi, its uses clause the set's units.
+- `tyadvchart_dtests.dpr`: the runner of the set under Delphi, its uses clause the set's units. It links
+  `tyControls.TextSource.Gdi`, so that text measures as on Lazarus (Registering, above).
   `TY_FP_MASK_FPC=1` unmasks invalid operation, division by zero and overflow as an FPC program starts;
   `TY_RUNNER_TRACE=1` names each test on standard error before it runs.
 - `test.fpcunit.selftest.pas` and `tyadvchart_fpcunit.dpr`: the stand-in's self-test, one suite whose
@@ -426,6 +682,48 @@ and what its runs give.
   test that does not pass under that compiler, with its outcome (`failure`, `error` or `ignored`) and
   the reason, tab-separated. A suite that hangs fails `--tests` and cannot be pinned: a hang is fixed,
   not pinned.
+- `tyadvchart_paint.dpr` and `tyadvchart_paint.lpi`, with the `tyadvchart_paint.*.inc` files: the paint
+  scenes, one neutral source. FPC builds it with the `.lpi` against TyControls' own painter on BGRABitmap
+  (lazbuild, with a private Lazarus configuration that links TyControls, BGRABitmap and this tree's
+  packages), dcc32 and dcc64 against `painter/`. `tyadvchart_paint scenes DIR` draws every scene and
+  writes it as raw RGBA; `tyadvchart_paint text DIR` writes the text transcript; `--bench` draws the
+  workloads. The first two run in processes of their own (BGRABitmap's font cache, Bugs found upstream).
+  The 209 scenes come from TyControls' tests (`test.painter.vector`, 60 in `.vector.inc`;
+  `test.devicescale.painter` at a device scale of 2, 18 in `.scale.inc`), from the chart's (canvasblend,
+  shadows, linescanvas, textdash, multiline, fontstyle; 41 in `.chart.inc`), from what those leave out
+  (71 in `.gaps.inc`: each of the 25 blend operators, the dash's phase, the caps and joins with the miter
+  limit, radial ramps in a frame, the four repeats of a pattern, path clips nested in the state stack, the
+  shadows of fills and strokes, `CastShadowOf`, the tooltip's chrome, hairlines, the pen's own matrix,
+  the kept stroke and the stroke by distance) and text (19 in `.text.inc`: Chinese, right to left, turned,
+  ellipsised, several lines). The text transcript (`.texttranscript.inc`) runs the painter's text
+  routines on the cases of `.textcases.inc` (fonts, sizes, weights, PPIs, wrap widths and 71 strings, which
+  `tyadvchart_paint.mkcases.py` writes) with the measuring memo off on both sides, then prints what the
+  painter answers through its own members (`.api.inc`). `.bench.inc` holds the five workloads.
+- `expected/paint.text.txt`: FPC's text transcript (58,318 lines). `expected/paint.dcc32.txt` and
+  `paint.dcc64.txt`: the scenes that do not pass under that compiler, one per line, `<scene>`, tab, mad,
+  tab, the share of isolated differences in per cent (both with three decimals), tab, the reason; empty
+  today.
+
+How `--paint` compares (fixed, not tuned to let a scene pass): for each pixel, d is the largest of its
+four channels' differences; mad is the mean d over the picture; a pixel is an isolated difference when
+d > 32 and the other picture has no pixel within 32 on all four channels in the 3 x 3 neighbourhood of
+the same place, counted both ways. A scene passes with mad at most 2.0 and isolated differences at most
+0.1 % of its pixels. One that does not pass is fixed, or pinned with its two numbers and the reason; a
+feature not done may not be pinned. The text transcript is compared line by line with no tolerance
+(widths, heights, wrapping, ellipses), FPC's, dcc32's and dcc64's against `expected/paint.text.txt`.
+`--paint` also requires that every member of the painter the chart references (84) and every blend
+operator `tyControls.PainterMath` knows (25) is named in a scene source.
+
+How `--paint --bench` measures: five workloads at 1200 x 800 (a typical frame; 5 polylines of 2000
+points; 20,000 scatter symbols; 600 bars; 300 captions at 12 px), each drawn 3 times to warm up and 15
+times measured, the median of the 15 taken. Four programs: FPC against TyControls' painter, dcc64,
+dcc32 (recorded only), and FPC against TyControls carved by `scripts/core-copy-check.py carve` (the
+copy's `PainterMath` taking the moved routines). dcc64 must be no slower than FPC on each workload, and
+the carved FPC no slower than 1.05 times FPC. One pass of each program was not steady on a desktop
+machine (over three runs the carved FPC's ratio to FPC for one workload moved between 0.84 and 1.28,
+and the workload that broke the rule changed from run to run), so the four programs run five times in
+turn (`BENCH_ROUNDS`), the two FPC programs back to back, and each workload takes the least of a
+program's five medians. The numbers of one run are under Known differences, The painter.
 
 ## Running
 
@@ -437,9 +735,22 @@ python -B scripts/delphi-probe.py --num      # the number transcript with FPC, d
 python -B scripts/delphi-probe.py --values   # the units that need only the RTL, then the values program
 python -B scripts/delphi-probe.py --core     # the core transcript with dcc32 and dcc64
 python -B scripts/delphi-probe.py --tests    # the neutral test set and the fpcunit self-test
-python -B scripts/delphi-probe.py --all      # every neutral unit of source/ and the core copy
+python -B scripts/delphi-probe.py --all      # every neutral unit of source/, the core copy, image32/,
+                                             # painter/ and chart/
+python -B scripts/delphi-probe.py --paint --pcp DIR          # the paint scenes and the text transcript
+                                                             # with FPC, dcc32 and dcc64
+python -B scripts/delphi-probe.py --paint --bench --pcp DIR  # the five workloads, five rounds
 python -B scripts/delphi-probe.py            # the units that need only the RTL
 ```
+
+`--paint` needs a private Lazarus configuration that links TyControls, BGRABitmap and this tree's
+packages: `--pcp DIR`, or the environment variable `TY_PCP`; `expected/paint.text.txt` was made with
+TyControls at the copy's baseline, 591575de. lazbuild always runs with `--skip-dependencies`, on a copy
+of the program in a temporary folder; `--lazbuild PATH` names another lazbuild.
+`--paint --write-expected` writes FPC's transcript to `expected/paint.text.txt` and the scenes that do
+not pass to the two pinned files (a scene pinned before keeps its reason, a new one gets `TODO`, and
+`--paint` fails until it has one); it writes nothing when a program does not build or run, or when
+dcc's transcript differs from FPC's.
 
 `--bin` and `--fpc` point at other installations. After changing the transcript program, regenerate the
 expected files with `python -B scripts/delphi-probe.py --fcl --write-expected` (it runs all three
@@ -456,24 +767,39 @@ the runner programs are copied into `tests/` while they run, as the tests find t
 
 ## Still missing
 
-Phase 1, the language layer, is done: `python -B scripts/delphi-probe.py --all` compiles every unit
-under `source/` except the six above (111 units) and every unit of the core copy except
-`tyControls.Controller` (19 units), with both compilers (130 on each), and the neutral test set runs
-under both (The tests, above). `--all` needs no placeholder folder of its own: the two placeholders in
-`tests/compile-only/` are on dcc's paths. What a Delphi build of the chart still lacks:
+Phase 1, the language layer, and phase 2, the painter, are done.
+`python -B scripts/delphi-probe.py --all` compiles 151 units with each compiler: every unit under
+`source/` but the control unit, ToolboxDlg and KeyNav (114), every unit of the core copy but
+`tyControls.Controller` (20), and the units of `image32/` (6), `painter/` (8) and `chart/` (3). The
+neutral test set runs under both (The tests, above), and the painter draws the paint scenes and answers
+the text transcript as TyControls' painter does (tests/, above). What a Delphi build of the chart still
+lacks is phase 3's, the frameworks, VCL and FMX together:
 
-- The painter (phase 2). `Graphics` and `tyControls.Painter` have no Delphi implementation, only the
-  compile-only placeholders, which are wrong at run time: no canvas on Image32, no Windows text, no
-  neutral bitmap type, and no pixel tests comparing Delphi's drawing with Lazarus's.
-- The controls (phase 3, VCL and FMX together): the base classes, the chart control itself and the
-  units that need the LCL or BGRABitmap (the control unit, Render, Images, DirtyRect, ToolboxDlg, KeyNav),
-  the "save as image" and data view dialogs, the examples, the design-time packages, and the high-DPI
-  checks (phase 0 left the real high-DPI screen unverified).
-- The rest of the Delphi acceptance, also phase 3: a performance comparison with Lazarus on the same
-  charts, a check that a Delphi build needs no DLL, FMX built with `dccosx64` and `dccosxarm64`, and the
-  installation and usage documentation.
-- `tyControls.Controller` of the core copy, which needs the painter and the control classes (phase 3).
-- The other 252 units of `tests/` and `tests/support/` (249 test units, 3 support units): they need the
+- The controls: the base classes, the chart control itself (`tyControls.AdvanceChart.pas` and its
+  include files), ToolboxDlg and KeyNav, which need the LCL; the "save as image" and data view dialogs,
+  the examples, the design-time packages, and the high-DPI checks (phase 0 left the real high-DPI screen
+  unverified).
+- The canvas targets: a `TTyCanvasTarget` for VCL's and for FMX's `TCanvas`, each registered by its
+  framework package (Registering, above), and with them what TyControls' painter does only on a real
+  canvas (reading the ground under text, `PrepareTextGround`), and helpers that turn a `TTyBitmap` into
+  the framework's own bitmap and back.
+- PNG and JPEG codecs (`TyRegisterBitmapCodec`), from the framework packages.
+- What the control does with BGRABitmap or the LCL that the neutral names do not cover: the export's JPEG
+  writer (FPImage's `TFPWriterJPEG`) and WebP writer (`TBGRAWriterWebP`), in
+  `tyControls.AdvanceChart.Control.Export.inc` and the control unit's uses clause, and the drawing of a
+  bitmap onto the LCL's canvas in `tyControls.AdvanceChart.Control.Paint.inc` (`DrawPart`, `GetPart`,
+  `Draw`, and a `TBGRACustomBitmap` local).
+- Text away from Windows: `tyControls.TextSource.Gdi` is the only text source, and it is Windows only;
+  FMX on other systems needs one of its own (on FMX's `TTextLayout`).
+- `tyControls.Controller` of the core copy, which needs the painter and the control classes.
+- The rest of the Delphi acceptance: whole charts compared with Lazarus (the gallery, the theme tokens),
+  a performance comparison with Lazarus on the same charts (the large-batch path among them), a check
+  that a Delphi build needs no DLL, FMX built with `dccosx64` and `dccosxarm64`, and the installation and
+  usage documentation.
+- The other 253 units of `tests/` and `tests/support/` (250 test units, 3 support units): they need the
   LCL, BGRABitmap or the control (and `test.danglingrefs` is written for FPC's memory manager), are
   `{$mode objfpc}` and run under Lazarus only. A unit joins the neutral set when what blocks it exists
-  under Delphi (phases 2 and 3), converted as the section tests/ says.
+  under Delphi, converted as the section tests/ says.
+
+Later, when TyControls itself gains Delphi support, the units of `painter/` move there, as the core units
+are maintained there, and the routines that exist twice (Known differences, The painter) become one.

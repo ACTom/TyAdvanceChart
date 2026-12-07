@@ -28,7 +28,8 @@ routine  TyDeviceScaleOf         forward  fnv=fd8502b2be223367
 # hairlines. THairCtx's lead is the comment that describes HairSegment (it stands above the type), and the
 # type section has nothing else, so its 'type' line goes too. The variables' section keeps GHairStrokes and
 # its comment. HairSegment's extent holds its {$push}, {$IFDEF CPUX86_64}{$OPTIMIZATION REGVAR}{$ENDIF} and
-# {$pop} lines, which the unit leaves out (a conditional by CPU, and dcc has no push and pop).
+# {$pop} lines; the unit spells them {$I tyControls.RegVars.inc} and {$I tyControls.RegVarsEnd.inc} (a
+# conditional by CPU, and dcc has no push and pop), whose Lazarus side does what the three lines do.
 type     THairCtx                move     fnv=723a3733f1c7b42c
 var      GHairCov                move     fnv=354e44c25b922a63
 var      GHairTouched            move     fnv=ef4166bfd3bb48cf
