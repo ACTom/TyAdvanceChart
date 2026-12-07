@@ -1,0 +1,49 @@
+# What of TyControls' source/tyControls.Painter.pas lives in the copy's own unit, units/<unit>.pas, and how
+# scripts/core-copy-check.py carves Painter.pas by it when it lays the copy over TyControls (run, carve):
+# README.md, "PainterMath and PAINTER-MOVES", has the rules.
+#
+#   unit <name>                     the copy's unit; the one unit of units/ that the baseline does not have
+#   <kind> <name> <mode> [lead=auto|none|<lines>] fnv=<16 lowercase hex digits>
+#
+# kind: routine, type or var. mode: move (taken out of Painter.pas) or, for a routine that Painter.pas
+# declares in its interface, forward (it keeps its lead comment and header, and its body becomes one call of
+# the unit's routine). lead: the comment above the entry that goes with it; auto (the default) takes the
+# comment directly above, no blank line between. fnv: FNV-1a 64 of the entry's text in the baseline's
+# Painter.pas (lead and directives included, line ends read as LF); another value means the baseline changed
+# it, and run stops.
+
+unit tyControls.PainterMath
+
+# text: the measurement memo's list and key; the line split and the CJK test of the interface
+routine  TyTextMeasureCacheList  move     fnv=862f3286897ca415
+routine  TyTextMeasureKey        move     fnv=ff52fe19916111d0
+routine  TySplitTextLines        forward  fnv=9e5a9497afe26078
+# the comment above it in Painter.pas describes TyWrapTextCJK; a blank line keeps it out of the lead
+routine  TyIsCJKCodepoint        forward  fnv=c7c1fe359a9c652f
+
+# scale and geometry, both in the interface
+routine  TyClampRadiusPx         forward  fnv=02fbf34caf1e7df3
+routine  TyDeviceScaleOf         forward  fnv=fd8502b2be223367
+
+# hairlines. THairCtx's lead is the comment that describes HairSegment (it stands above the type), and the
+# type section has nothing else, so its 'type' line goes too. The variables' section keeps GHairStrokes and
+# its comment. HairSegment's extent holds its {$push}, {$IFDEF CPUX86_64}{$OPTIMIZATION REGVAR}{$ENDIF} and
+# {$pop} lines, which the unit leaves out (a conditional by CPU, and dcc has no push and pop).
+type     THairCtx                move     fnv=723a3733f1c7b42c
+var      GHairCov                move     fnv=354e44c25b922a63
+var      GHairTouched            move     fnv=ef4166bfd3bb48cf
+routine  HairSegment             move     fnv=0e06cc595200df13
+
+# canvas shadows: the blur and its sizes
+routine  ShadowPad               move     fnv=68164223587020f9
+routine  ShadowBoxLine           move     fnv=b7be57ea9eb55a19
+routine  ShadowKernelLine        move     fnv=443d2af20dd62f2b
+routine  ShadowBlur              move     fnv=9f772fe9a03cbb98
+routine  ShadowCellSize          move     fnv=cd22d32bba9ea44e
+
+# blend modes and composite operations: the formulas and the operator's code
+routine  BlendChannel            move     fnv=b88abed1334123e4
+routine  BlendNonSeparable       move     fnv=354db2d7869c66ec
+routine  PorterDuffOf            move     fnv=7591c767c0db1bd3
+routine  BlendClearsOutside      move     fnv=e1f5e6dcd669f011
+routine  BlendOpOf               move     fnv=078d101203e637bd

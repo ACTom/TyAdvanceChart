@@ -1,7 +1,9 @@
 # delphi/core/
 
 A copy of 20 core units of TyControls (the style engine: CSS lexer, parser and values, the style model,
-theme bundles, the controller, built-in themes), for Delphi's use only. Copied from TyControls commit
+theme bundles, the controller, built-in themes) and a 21st unit, `tyControls.PainterMath`, which holds the
+routines of TyControls' painter that touch no drawing backend, moved out of `tyControls.Painter.pas` (see
+"PainterMath and PAINTER-MOVES"), for Delphi's use only. Copied from TyControls commit
 `591575de1ef68eba7cdbca6f27556625ddd82121` (the file `BASELINE`; first copied from `126d20a2` and moved
 to `591575de` by merging, see "Changing the copy"), under TyControls' licence (modified
 LGPL, see `COPYING.modifiedLGPL.txt` at the root). The chart under Lazarus never compiles this copy: it
@@ -15,17 +17,20 @@ uses TyControls itself.
    operating systems does not count). What must differ goes into a unit or include of the same name:
    `lazarus/` holds the Lazarus side, `../core-delphi/` the Delphi side.
 2. `scripts/core-copy-check.py run` overlays the copy on a pristine export of TyControls at the baseline,
-   builds, and runs TyControls' tests and the chart's tests: both trees must give the same suites with
-   the same counts, all green, and the same core transcript. One TyControls test is widened on the
-   overlay tree only (below).
+   carves that export's `tyControls.Painter.pas` by `PAINTER-MOVES`, builds, and runs TyControls' tests
+   and the chart's tests: both trees must give the same suites with the same counts, all green, and the
+   same core transcript. One TyControls test is widened on the overlay tree only (below).
 3. No Lazarus package or project of this repository has a path under `delphi/` (`verify` and the chart's
    test `TAdvChartCoreCopyTest` check every `.lpk` and `.lpi` outside `delphi/`, in any letter case).
 
 ## What is here
 
 - `BASELINE`: the TyControls commit. `CHECKSUMS`: FNV-1a 64 of every file under `units/` and `lazarus/`
-  (line ends read as LF). `CONDITIONALS`: the number of conditional directives.
-- `units/`: the 20 units, CRLF, with their encoding and non-ASCII characters kept.
+  and of `PAINTER-MOVES` (line ends read as LF). `CONDITIONALS`: the number of conditional directives.
+- `units/`: the 20 units, CRLF, with their encoding and non-ASCII characters kept, and
+  `tyControls.PainterMath.pas`, the one unit the baseline's `source/` does not have.
+- `PAINTER-MOVES`: what of the baseline's `tyControls.Painter.pas` lives in `tyControls.PainterMath`, and
+  how the check carves `Painter.pas` by it (below).
 - `lazarus/`: the Lazarus side of what exists twice: `tyControls.Compiler.inc` (`{$mode objfpc}{$H+}` and
   the `classicprocvars` switch) and `tyControls.RtlCompat.pas`. In the check `run` adds them to the
   overlay tree's `source/`, and the unit to its `tycontrols.lpk`. They are not part of TyControls.
@@ -36,15 +41,18 @@ uses TyControls itself.
   took the LCL out of both units, so nothing names them any more.)
 - `../tests/tyadvchart_core.dpr` with `../tests/core-fixtures/`: the transcript, what the copied units give
   for a fixed set of inputs. `../tests/expected/core.txt` is FPC's output, the same on the pristine and
-  the overlay tree;
+  the overlay tree but for the sections only the copy can give (below);
   `core.dcc32.txt` and `core.dcc64.txt` pin the informational lines each Delphi compiler prints differently.
 
 ## Commands (from the repository root)
 
 ```
 python -B scripts/core-copy-check.py verify   # no compiler; format, line lengths, checksums, conditionals,
-                                              # project paths
-python -B scripts/core-copy-check.py diff     # lines added and removed per file against the baseline
+                                              # PAINTER-MOVES against units/, project paths
+python -B scripts/core-copy-check.py diff     # lines added and removed per file against the baseline, the
+                                              # carve, and what PainterMath changed in each moved text
+python -B scripts/core-copy-check.py carve --out DIR [--ty-src DIR]
+                                              # the overlay tree run builds, written into DIR, not built
 python -B scripts/core-copy-check.py run      # the proof: builds and tests both trees (see below for how long)
 python -B scripts/delphi-probe.py --core      # the transcript with dcc32 and dcc64 against core.txt
 python -B scripts/delphi-probe.py --all       # every neutral unit of source/ and the copy, both compilers
@@ -53,7 +61,11 @@ python -B scripts/delphi-probe.py --all       # every neutral unit of source/ an
 `run` ends with `CORE CHECK OK` or `CORE CHECK FAILED`. It builds the core transcript on both trees:
 the overlay's must equal the pristine one line by line, with `--write` too, since a line that differs is
 a change of behaviour on Lazarus whether or not a test counts it; without `--write` it must also equal
-`core.txt`. `run --write` also rewrites `CHECKSUMS`, `CONDITIONALS` and `core.txt`, only after
+`core.txt`. The sections `blur`, `blend` and `hairline` are the exception: they run `tyControls.PainterMath`,
+which the pristine tree does not have, so the program prints them only when `TY_PAINTERMATH` is defined,
+which `run` passes to lazbuild (`--opt=-dTY_PAINTERMATH`) on the overlay tree only; the overlay's
+transcript must hold them, the pristine one must not, and the two are compared without them. dcc's side
+always defines it. `run --write` also rewrites `CHECKSUMS`, `CONDITIONALS` and `core.txt`, only after
 `CORE CHECK OK`. `diff --patch FILE` writes what would go back to TyControls as a unified diff. The
 chart's test `TAdvChartCoreCopyTest` fails when `CHECKSUMS` and the files disagree, so a change to the
 copy needs `run --write` and its result committed.
@@ -90,6 +102,87 @@ What `run` needs, with the script's defaults:
   next to its main checkout) that holds the commit in `BASELINE` (`--ty-repo DIR` names another). Only
   `git archive` is run in it.
 - A work folder: `tyadvancechart-core-check` in the temporary directory, or `--work DIR`.
+
+## PainterMath and PAINTER-MOVES
+
+TyControls' `tyControls.Painter.pas` draws with BGRABitmap and the LCL, but many of its routines touch
+neither: the blend modes' formulas, the canvas shadow's blur, the hairline rasteriser's coverage, a few
+helpers of text and scale. A painter on another backend (Delphi's) must compute the same, so those routines
+live in `units/tyControls.PainterMath.pas`, which both compilers compile, under the same guard rails as the
+other units. The copy holds no edited `Painter.pas`: `PAINTER-MOVES` lists what moved, and the check takes
+it out of the baseline's `Painter.pas` each time (`run`, `carve`, `diff`). 17 routines moved, with the type
+`THairCtx` and the variables `GHairCov` and `GHairTouched` that `HairSegment` needs. Four of them
+(`TyIsCJKCodepoint`, `TySplitTextLines`, `TyClampRadiusPx`, `TyDeviceScaleOf`) are declared in `Painter.pas`'s
+interface and used by other TyControls units: they are `forward` entries, which keep their declaration,
+lead comment and header in `Painter.pas` and get a body of one call of the unit's routine. The other 13 are
+`move` entries, deleted from `Painter.pas`. Other candidates (wrapping, ellipsis, the right-to-left test,
+`MakeDistanceBand`...) stay, as moving them needs a change in TyControls first.
+
+The unit holds each entry's text as the baseline has it, lead comment included, but for what both compilers
+need (`diff` prints every difference). Today that is one: `HairSegment`'s `{$push}`,
+`{$IFDEF CPUX86_64}{$OPTIMIZATION REGVAR}{$ENDIF}` and `{$pop}` are left out, since that is a conditional by
+CPU and dcc has no push and pop; it changes no result, only perhaps the speed of hairlines on x86-64 under
+Lazarus. On Lazarus the carve changes nothing else: the moved code is the same, compiled in the same package
+with the same mode (`lazarus/tyControls.Compiler.inc`), the unit comes last in `Painter.pas`'s
+implementation uses clause, so its names come before those of the other units as `Painter.pas`'s own did,
+and each forwarded routine costs one more call.
+
+`PAINTER-MOVES` (ASCII, `#` starts a comment) has a line `unit tyControls.PainterMath` and one line per
+entry, `<kind> <name> <mode> [lead=auto|none|<lines>] fnv=<16 hex digits>`; kind is `routine`, `type` or
+`var`, mode `move` or (a routine only) `forward`. The check carves by these rules:
+
+1. `Painter.pas` is read with every CRLF as LF; for the search its comments, directives and strings are
+   blanked, brace comments nesting as FPC reads them in objfpc mode (an extent must read the same when they
+   do not, as dcc reads them).
+2. A routine is a header at column 0 after the first `implementation` at column 0: `function`,
+   `procedure`, `constructor`, `destructor` or `operator`, `class` before it or not. A dotted name is a
+   method and never matches.
+3. The header ends at the first `;` outside parentheses, with every calling directive after it
+   (`inline;`, `overload;`, `forward;`...); with `forward` or `external` it declares, it has no body.
+4. The body ends at the first `end;` at column 0.
+5. An entry's name matches case-insensitively, and exactly one body must match.
+6. A routine's extent is its lead comment, the lines of directives only directly above its header, the
+   header and the body, and the lines of directives only after its `end;` that close what the extent opened
+   (`{$pop}`, `{$ENDIF}`). Within an extent `{$push}` and `{$pop}`, `{$IF...}` and `{$ENDIF}` balance, and a
+   switch lies inside a `{$push}` of the extent (it would outlive the extent otherwise). An extent must not
+   start inside a `{$IF...}` or a `{$push}`.
+7. The lead: `lead=auto`, the default, takes the comment lines directly above (no blank line between; an
+   empty line inside the comment belongs to it) and refuses a comment that begins on a line of code;
+   `lead=none` takes nothing; `lead=N` takes the N lines above, which must be one comment of their own.
+   Two comments in `Painter.pas` stand above something else than what they describe: the one above
+   `TyIsCJKCodepoint` is `TyWrapTextCJK`'s, and a blank line keeps it out; `HairSegment`'s stands above
+   `type THairCtx`, so it moves as `THairCtx`'s lead.
+8. A `type` entry is a declaration `  Name =` at column 2 in a top-level `type` section of the
+   implementation, to its `  end;` (a record, object or class) or its `;`; a `var` entry is a line
+   `  Name:` that declares that name alone. When the section holds nothing else, its `type` or `var` line
+   belongs to the extent too, and the lead is the comment above that line.
+9. `move` deletes the extent and one blank line next to it (the one after, else the one before).
+   `forward` keeps the lead and the header and puts `begin`, `[Result := ]tyControls.PainterMath.Name(the
+   parameters);` and `end;` in place of the body, qualified so that it does not call itself; it needs
+   exactly one declaration in `Painter.pas`'s interface, and a `move` of a routine declared there is an
+   error. A routine with a `forward;` declaration in the implementation is not handled.
+10. `fnv` is FNV-1a 64 of the extent's text read as LF; another value is an error: the entry changed in the
+    baseline.
+11. Closure: an extent names nothing (but after a `.`, and but what it declares itself) that stays declared
+    at the top level of the carved `Painter.pas`, routines, types, constants, variables and enumeration
+    values; and no `move` entry stays declared there.
+12. The unit: each entry is in `units/tyControls.PainterMath.pas` exactly once (routines in its
+    implementation, types and variables in its interface) by the same rules, each routine is declared in its
+    interface with the header its body has, and the unit declares nothing else at its top level. `verify`
+    checks this part and the list's format; it cannot check the hashes, which are of TyControls' text.
+13. The unit is appended last to `Painter.pas`'s implementation uses clause, and to `tycontrols.lpk` after
+    the item of `tyControls.Types`, as the units of `lazarus/` are.
+
+Every error stops `carve` and `run` before anything is built. `diff` prints, after the files, the lines the
+carve took out or forwarded and, per entry, the difference between the baseline's text and the unit's.
+`carve --out DIR` writes the overlay tree `run` builds (the copy over a TyControls export, `Painter.pas`
+carved, TyControls' engine test widened) into a new folder without building it; `--ty-src DIR` starts from a
+TyControls tree at the baseline instead of exporting one.
+
+When the baseline moves and an entry's hash no longer matches, look at what changed in `Painter.pas`, bring
+the change into the unit, and write the new hash (the error prints it). A routine the baseline deleted or
+renamed is "not found". A new routine to move needs an entry with its hash and its text in the unit; the
+transcript's sections `blur`, `blend` and `hairline` show what the moved arithmetic gives under each compiler.
 
 ## Changing the copy
 
@@ -146,8 +239,9 @@ Changes that go back into TyControls need the two generators changed with them: 
 ## Known differences from FPC that are not handled
 
 Under dcc32 and dcc64 these print differently from FPC. They are pinned as informational (`~ `) lines in
-`../tests/expected/core.dcc32.txt` and `core.dcc64.txt` (43 lines each; line number, tab, the line): a
-line that starts or stops differing, or differs otherwise, fails `--core`.
+`../tests/expected/core.dcc32.txt` (75 lines) and `core.dcc64.txt` (43 lines; line number, tab, the line):
+a line that starts or stops differing, or differs otherwise, fails `--core`. The first five items make the
+43 lines of each, the last the other 32 of dcc32's.
 
 - Columns: after non-ASCII text earlier in the source, the lexer's column counts bytes under FPC and the
   characters of the string under Delphi (20 lines).
@@ -162,3 +256,13 @@ line that starts or stops differing, or differs otherwise, fails `--core`.
   bytes, a surrogate pair after one escape is dropped); the Delphi port in `../fcl/` does not copy that, so
   a theme whose manifest writes its name that way loads with a damaged name on Lazarus and a correct one on
   Delphi (2 lines).
+- The painter's arithmetic under dcc32 only (`tyControls.PainterMath`; 32 lines of `core.dcc32.txt`): dcc32
+  computes on the x87 in extended precision and rounds where it stores, and takes the literals of the
+  luminosity (0.3, 0.59, 0.11) as Extended values; FPC for Win64 and dcc64 round every operation to Double.
+  The digest of the non-separable blend modes differs for every case of the `blend` section, with it the
+  separable one of color-burn and soft-light, and the `blur` digests of the box blurs of deviation 2, 3.25
+  and 6. Every input is a multiple of 1/16, the same Double everywhere. dcc64 prints all three sections as
+  FPC does; dcc32 too the blurs of the Gaussian kernel (below a deviation of 2, through `Exp`), the
+  Porter-Duff factors and the hairlines. Measured value by value: a blended channel (0 to 1) differs by at
+  most 2.3e-16, a blurred value by one ulp of a Single, far below the 1/255 of the 8-bit channel the
+  painter makes of them.

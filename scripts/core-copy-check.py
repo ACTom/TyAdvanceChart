@@ -4,29 +4,46 @@
 
     python scripts/core-copy-check.py verify [--core DIR]
     python scripts/core-copy-check.py diff [--core DIR] [--ty-repo DIR] [--patch FILE]
+    python scripts/core-copy-check.py carve --out DIR [--ty-src DIR] [--core DIR] [--ty-repo DIR]
     python scripts/core-copy-check.py run [--core DIR] [--ty-repo DIR] [--work DIR] [--lazbuild PATH]
                                           [--bgrabitmap LPK] [--jobs N] [--no-cache] [--write]
 
 delphi/core holds:
 
     BASELINE      one line: the TyControls commit the units were copied from (40 hex digits)
-    CHECKSUMS     one line per copied file, sorted by path: <16 lowercase hex digits> <path>
+    CHECKSUMS     one line per copied file and PAINTER-MOVES, sorted by path: <16 lowercase hex digits> <path>
                   (the path relative to delphi/core, written with /)
     CONDITIONALS  one line: how many conditional directives the copied files may hold
-    units/        the 20 copied units
+    PAINTER-MOVES what of TyControls' tyControls.Painter.pas lives in the copy's own unit, and how to carve it
+    units/        the 20 copied units, and the unit PAINTER-MOVES names (tyControls.PainterMath), which the
+                  baseline does not have
     lazarus/      what only the Lazarus side of the copy needs
 
 A checksum is FNV-1a 64 of the file's bytes after every CRLF became LF, so a checkout with either
-line ending gives the same value. It covers every file under units/ and lazarus/ except .gitkeep.
+line ending gives the same value. It covers every file under units/ and lazarus/ except .gitkeep, and
+PAINTER-MOVES.
 
-verify needs no compiler. It checks the format of BASELINE; that units/ holds exactly the 20 units;
+PAINTER-MOVES and the carve: the copy holds no edited tyControls.Painter.pas. Its own unit holds routines
+moved out of it, and PAINTER-MOVES lists them; wherever the copy is laid over TyControls (run, carve, diff),
+the baseline's Painter.pas is carved by the list: a move entry is deleted, a forward entry keeps its
+declaration and header and gets a body of one call of the unit, the unit is added to Painter.pas's
+implementation uses clause and to tycontrols.lpk. Every entry's text must have the hash the list gives, be
+found exactly once, balance its {$push}/{$pop} and {$IF}/{$ENDIF} and not lie inside an enclosing one, and
+name nothing that stays in Painter.pas (the closure); the unit must hold every entry and nothing else. Any
+of these errors stops the command. delphi/core/README.md, "PainterMath and PAINTER-MOVES", has the rules.
+
+verify needs no compiler. It checks the format of BASELINE; that units/ holds exactly the 20 units and the
+unit of PAINTER-MOVES;
 that every unit has exactly one line {$I tyControls.Compiler.inc}, includes that file in no other
 spelling ({$INCLUDE ...}, {$i ...}), and has no {$mode, {$modeswitch, {$LONGSTRINGS, {$H+ or {$H- of its
 own, also not in a list of switches such as {$R+,H-} (those belong to the include, whose Lazarus side
 is lazarus/tyControls.Compiler.inc); that no line of a file under units/ or lazarus/ is longer than
 LINE_LIMIT bytes, its line end not counted (dcc's F2069, see the last paragraph); that
 CHECKSUMS and the files agree one by one, with nothing extra on either side; that the number of
-conditional directives equals CONDITIONALS; and that no Lazarus package or project of this repository
+conditional directives equals CONDITIONALS; the format of PAINTER-MOVES, and the copy's own unit against
+it (every entry there once, declared in its interface with the header its body has, nothing else declared;
+the hashes need TyControls' text, so verify does not check them and says so); and that no Lazarus package
+or project of this repository
 names delphi/ or delphi\\ in any letter case: every .lpk and .lpi outside the top-level delphi/ folder,
 found by walking the repository (a file or folder whose name starts with a dot, .git or a tool's
 folder, is not looked at), and the walk must find tyadvancechart.lpk. It prints every conditional
@@ -34,9 +51,15 @@ directive it counts as file:line, then the projects it checked, then every probl
 CORE COPY OK (exit code 0) or CORE COPY FAILED (exit code 1).
 
 diff compares the copy with the baseline file by file, with every CRLF read as LF, and prints the
-lines added and removed per changed file and in total. Files under lazarus/ count as new, and each
-.pas among them is one more entry in tycontrols.lpk. --patch FILE writes all of it as a unified diff
-against TyControls' tree: what would be committed back to TyControls.
+lines added and removed per changed file and in total. Files under lazarus/ and the unit of PAINTER-MOVES
+count as new, and each .pas among them is one more entry in tycontrols.lpk; tyControls.Painter.pas is
+compared carved. Then it prints what the carve did and, per entry of PAINTER-MOVES, the difference
+between its text in the baseline and in the copy's unit: the neutral rewrites. --patch FILE writes the
+files' differences as a unified diff against TyControls' tree: what would be committed back to TyControls.
+
+carve writes into --out (a new or empty folder) what run's overlay tree is before it is built: a TyControls
+tree at the baseline (--ty-src, or an export from --ty-repo) with the copy laid over it, Painter.pas carved
+and the engine test widened. It ends with CORE CARVE OK or CORE CARVE FAILED.
 
 run proves that the copy changes nothing on Lazarus. It first takes a snapshot of the copy into the
 work folder; the checks, the overlay, the diff and the new checksums all use that snapshot, so what
@@ -44,7 +67,8 @@ it certifies is what it built. Under the work folder it builds two trees, each a
 of the baseline next to an export of this repository's HEAD (the chart as committed):
 
     pristine/   the baseline as it is
-    overlay/    the baseline with the snapshot's units/ copied over its source/, lazarus/ added to it
+    overlay/    the baseline with the snapshot's units/ copied over its source/, lazarus/ added to it, and
+                its tyControls.Painter.pas carved by the snapshot's PAINTER-MOVES
 
 One TyControls test is widened on the overlay tree, and only there. TyControls' tests/test.engine.nolcl.pas
 (#227) reads the uses clauses of the theme engine's units in source/ and allows a fixed list of units
@@ -70,8 +94,11 @@ as "flaky: <tree> <program> <suite>".
 On each tree, after its tests, run also builds delphi/tests/tyadvchart_core (the program, its project and
 the folder core-fixtures are snapshotted like the copy, once, and built in a folder of the tree) and runs
 it on the fixtures: FPC's transcript of what the core units do, with TyControls' own units on the
-pristine tree and with the copy on the overlay tree. The program uses nothing that only the copy has
-under FPC. The overlay's transcript must equal the pristine one line by line, the '~ ' lines too, with
+pristine tree and with the copy on the overlay tree. Under FPC the program uses nothing that only the copy
+has, but in the sections TRANSCRIPT_COPY_SECTIONS, which run the copy's own unit: it prints them when
+TRANSCRIPT_COPY_DEFINE is defined, and run defines it (lazbuild --opt) on the overlay tree only. The
+overlay's transcript must hold those sections and the pristine one must not; without them, the overlay's
+transcript must equal the pristine one line by line, the '~ ' lines too, with
 or without --write: a line that differs is a change of behaviour on Lazarus, whether or not a test
 counts it. Without --write the overlay's transcript must also equal delphi/tests/expected/core.txt;
 with --write run only says how many lines differ from that file, and writes it after CORE CHECK OK.
@@ -126,6 +153,7 @@ bytes compiled in the copy of TyControls 126d20a2 and stopped dcc once the merge
 it over the end of a block.
 """
 import argparse
+import bisect
 import collections
 import concurrent.futures
 import contextlib
@@ -246,6 +274,11 @@ TRANSCRIPT_SNAPSHOT_FOLDER = "snapshot-transcript"
 TRANSCRIPT_FOLDER = "transcript"
 TRANSCRIPT_TIMEOUT = 5 * 60
 MAX_TRANSCRIPT_DIFFS = 10
+# The transcript's sections that only the copy gives: they run routines of its own unit (PAINTER-MOVES), which the
+# pristine tree does not have. The program prints them when TRANSCRIPT_COPY_DEFINE is defined; run defines it on
+# the overlay tree only (lazbuild --opt), and dcc's side always defines it.
+TRANSCRIPT_COPY_SECTIONS = ("blur", "blend", "hairline")
+TRANSCRIPT_COPY_DEFINE = "TY_PAINTERMATH"
 DEFAULT_LAZBUILD = r"C:\lazarus\lazbuild.exe"
 DEFAULT_JOBS = 10
 # Runs alone a pristine suite gets after its first run alone has failed too.
@@ -271,6 +304,38 @@ BUILD_ERROR = re.compile(rb"(?:Error|Fatal):")
 MAX_BUILD_ERRORS = 20
 
 Change = collections.namedtuple("Change", "path is_new old_lines new_lines operations")
+
+# PAINTER-MOVES: the routines, types and variables of TyControls' tyControls.Painter.pas that live in the copy's
+# own unit (the list's unit line), and how run carves Painter.pas by it (delphi/core/README.md).
+MOVES_FILE = "PAINTER-MOVES"
+PAINTER_FILE = "tyControls.Painter.pas"
+MOVE_MODES = {"routine": ("move", "forward"), "type": ("move",), "var": ("move",)}
+IDENTIFIER = r"[A-Za-z_][A-Za-z0-9_]*"
+DOTTED_NAME = re.compile(r"%s(?:\.%s)*" % (IDENTIFIER, IDENTIFIER))
+FNV_TEXT = re.compile(r"[0-9a-f]{16}")
+LEAD_TEXT = re.compile(r"auto|none|[1-9][0-9]*")
+Move = collections.namedtuple("Move", "number kind name mode lead fnv")
+Moves = collections.namedtuple("Moves", "unit entries")
+# A routine's header at column 0 of code (comments and strings blanked); a dotted name is a method.
+ROUTINE_HEADER = re.compile(r"(?:class\s+)?(?:function|procedure|constructor|destructor|operator)\s+(%s(?:\s*\.\s*%s)*)"
+                            % (IDENTIFIER, IDENTIFIER), re.IGNORECASE)
+# What may follow a header's ';' and belong to it, each word with its own ';'.
+HEADER_DIRECTIVES = frozenset((
+    "inline", "overload", "stdcall", "cdecl", "register", "pascal", "safecall", "forward", "external",
+    "assembler", "deprecated", "platform", "experimental", "nostackframe", "noreturn", "varargs", "static",
+))
+NEXT_WORD = re.compile(r"\s*(%s)" % IDENTIFIER)
+PARAMETER_MODIFIERS = frozenset(("const", "var", "out", "constref"))
+OPENING_DIRECTIVES = frozenset(("IF", "IFDEF", "IFNDEF", "IFOPT"))
+CLOSING_DIRECTIVES = frozenset(("ENDIF", "IFEND"))
+DECLARATION_SECTIONS = frozenset(("type", "var", "const", "threadvar", "resourcestring"))
+# A top-level declaration: two blanks, the names, then ':' (not ':=') or '='.
+TOP_DECLARATION = re.compile(r"  (%s(?:\s*,\s*%s)*)\s*(?::(?!=)|=)" % (IDENTIFIER, IDENTIFIER))
+PASCAL_TOKEN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*|[0-9][0-9A-Za-z_.]*|\$[0-9A-Fa-f]+|#\$?[0-9A-Fa-f]*|:=|\.\.|\S")
+# name, whether it is a function, the lines of its header, the last line of its body (None for a declaration).
+Routine = collections.namedtuple("Routine", "name function header_start header_end body_end prototype")
+# The lines an entry takes, its lead comment and directives included (0-based, inclusive); a routine's Routine.
+Extent = collections.namedtuple("Extent", "start end routine")
 
 
 class CheckFailed(Exception):
@@ -310,6 +375,12 @@ def copied_files(core):
             rel = os.path.relpath(folder, core).replace(os.sep, "/")
             found.extend(rel + "/" + name for name in names if name != KEEP_FILE)
     return sorted(found)
+
+
+def checksummed_files(core):
+    """What CHECKSUMS covers: the copied files and PAINTER-MOVES, which says how run carves the painter."""
+    extra = [MOVES_FILE] if os.path.isfile(os.path.join(core, MOVES_FILE)) else []
+    return sorted(copied_files(core) + extra)
 
 
 def list_lines(path):
@@ -420,10 +491,15 @@ def check_baseline(core):
 
 
 def check_units(core):
+    """units/ holds the 20 units of UNITS and the unit PAINTER-MOVES names, nothing else."""
     expected = {"units/tyControls.%s.pas" % name for name in UNITS}
+    moves, _problems = read_moves(core)
+    if moves is not None:
+        expected.add("units/%s.pas" % moves.unit)
     actual = {rel for rel in copied_files(core) if rel.startswith("units/")}
     return (["%s: missing from units/" % rel for rel in sorted(expected - actual)]
-            + ["%s: not one of the %d units" % (rel, len(UNITS)) for rel in sorted(actual - expected)])
+            + ["%s: not one of the %d units (UNITS and the unit %s names)" % (rel, len(expected), MOVES_FILE)
+               for rel in sorted(actual - expected)])
 
 
 def line_at(text, offset):
@@ -496,7 +572,7 @@ def check_checksums(core):
         values[rel] = value
     if listed != sorted(listed):
         problems.append("CHECKSUMS: the lines are not sorted by path")
-    actual = copied_files(core)
+    actual = checksummed_files(core)
     for rel in actual:
         if rel not in values:
             problems.append("%s: not listed in CHECKSUMS" % rel)
@@ -590,7 +666,7 @@ def write_list_files(snapshot, core, transcript):
     if problems:
         print_sites(sites)
         raise CheckFailed("\n".join(problems))
-    lines = ["%s %s\n" % (checksum(os.path.join(snapshot, rel)), rel) for rel in copied_files(snapshot)]
+    lines = ["%s %s\n" % (checksum(os.path.join(snapshot, rel)), rel) for rel in checksummed_files(snapshot)]
     replace_files({os.path.join(core, "CHECKSUMS"): "".join(lines),
                    os.path.join(core, "CONDITIONALS"): "%d\n" % len(sites),
                    TRANSCRIPT_EXPECTED: "".join(line + "\n" for line in transcript)})
@@ -722,25 +798,49 @@ def line_operations(old, new):
             for tag, i1, i2, j1, j2 in matcher.get_opcodes() if tag != "equal"]
 
 
-def copy_changes(core, ty_repo):
-    """What the copy changes in TyControls' tree, as Change records sorted by path."""
-    old_files = baseline_files(ty_repo, read_baseline(core))
+def baseline_carve(core, old_files):
+    """(tyControls.Painter.pas of baseline_files carved by core's PAINTER-MOVES as LF bytes, the carve's lines,
+    {entry: its text in the baseline})."""
+    moves = load_moves(core)
+    path = "source/" + PAINTER_FILE
+    if path not in old_files:
+        raise CheckFailed("%s: not in the baseline" % path)
+    carved, done, texts, problems = carve_painter(old_files[path].decode("latin-1"), moves, "baseline " + path)
+    if problems:
+        raise CheckFailed("\n".join(problems))
+    return carved.encode("latin-1"), done, texts
+
+
+def copy_changes(core, ty_repo, old_files=None):
+    """What the copy changes in TyControls' tree, as Change records sorted by path: the copied units, the unit of
+    PAINTER-MOVES and the files of lazarus/ as new files, tycontrols.lpk, and tyControls.Painter.pas carved.
+    old_files: baseline_files of the baseline, when the caller has them already."""
+    if old_files is None:
+        old_files = baseline_files(ty_repo, read_baseline(core))
+    moves = load_moves(core)
     units, extras = overlay_parts(core)
     pairs = []
     for name in units:
         path = "source/" + name
+        if name == moves.unit + ".pas":
+            if path in old_files:
+                raise CheckFailed("units/%s: the baseline's source/ already has it" % name)
+            pairs.append((path, None, normalized(os.path.join(core, "units", name))))
+            continue
         if path not in old_files:
-            raise CheckFailed("units/%s: not in the baseline's source/" % name)
+            raise CheckFailed("units/%s: not in the baseline's source/ (only %s's unit may be new)" % (
+                name, MOVES_FILE))
         pairs.append((path, old_files[path], normalized(os.path.join(core, "units", name))))
     for name in extras:
         path = "source/" + name
         if path in old_files:
             raise CheckFailed("lazarus/%s: the baseline's source/ already has it" % name)
         pairs.append((path, None, normalized(os.path.join(core, "lazarus", name))))
-    new_units = added_units(extras)
-    if new_units:
-        lpk = old_files[TY_PACKAGE]
-        pairs.append((TY_PACKAGE, lpk, lpk_with_units(lpk.decode("utf-8"), new_units).encode("utf-8")))
+    painter = "source/" + PAINTER_FILE
+    pairs.append((painter, old_files.get(painter), baseline_carve(core, old_files)[0]))
+    lpk = old_files[TY_PACKAGE]
+    pairs.append((TY_PACKAGE, lpk, lpk_with_units(lpk.decode("utf-8"), added_units(extras) + [moves.unit])
+                  .encode("utf-8")))
     changes = []
     for path, old, new in sorted(pairs, key=lambda pair: pair[0]):
         if old != new:
@@ -800,6 +900,685 @@ def patch_text(change):
             position = i2
         out.extend(patch_line(" ", line) for line in old[position:old_end])
     return "".join(out)
+
+
+# ---------------------------------------------------------------------------------------------
+# PAINTER-MOVES: the painter's routines that live in the copy's own unit
+# ---------------------------------------------------------------------------------------------
+
+def parse_moves(text):
+    """(Moves, problems) from the text of PAINTER-MOVES read as LF; Moves is None when there are problems."""
+    problems = []
+    unit = None
+    entries = []
+    seen = set()
+    for number, raw in enumerate(text.split("\n"), 1):
+        where = "%s:%d" % (MOVES_FILE, number)
+        if any(not (32 <= ord(c) <= 126 or c == "\t") for c in raw):
+            problems.append("%s: not printable ASCII" % where)
+            continue
+        fields = raw.split("#", 1)[0].split()
+        if not fields:
+            continue
+        if fields[0] == "unit":
+            if len(fields) != 2 or not DOTTED_NAME.fullmatch(fields[1]):
+                problems.append("%s: write 'unit <dotted unit name>'" % where)
+            elif unit is not None:
+                problems.append("%s: a second unit line" % where)
+            elif entries:
+                problems.append("%s: the unit line comes before the entries" % where)
+            else:
+                unit = fields[1]
+            continue
+        if fields[0] not in MOVE_MODES or len(fields) < 4:
+            problems.append("%s: write '<routine|type|var> <name> <mode> [lead=auto|none|<lines>] fnv=<16 "
+                            "lowercase hex digits>'" % where)
+            continue
+        kind, name, mode = fields[:3]
+        options = {}
+        for option in fields[3:]:
+            key, equals, value = option.partition("=")
+            if not equals or key not in ("lead", "fnv") or key in options:
+                problems.append("%s: '%s' is not lead=... or fnv=..., or is given twice" % (where, option))
+            options[key] = value
+        if not re.fullmatch(IDENTIFIER, name):
+            problems.append("%s: '%s' is not an identifier" % (where, name))
+        if mode not in MOVE_MODES[kind]:
+            problems.append("%s: a %s's mode is %s, not '%s'" % (where, kind, " or ".join(MOVE_MODES[kind]), mode))
+        if not FNV_TEXT.fullmatch(options.get("fnv", "")):
+            problems.append("%s: fnv=<16 lowercase hex digits> is missing or malformed" % where)
+        lead = options.get("lead", "auto")
+        if not LEAD_TEXT.fullmatch(lead):
+            problems.append("%s: lead is auto, none or a number of lines, not '%s'" % (where, lead))
+        if name.lower() in seen:
+            problems.append("%s: %s is listed twice" % (where, name))
+        seen.add(name.lower())
+        entries.append(Move(number, kind, name, mode, lead, options.get("fnv", "")))
+    if unit is None:
+        problems.append("%s: no unit line" % MOVES_FILE)
+    if not entries:
+        problems.append("%s: no entries" % MOVES_FILE)
+    return (None if problems else Moves(unit, entries)), problems
+
+
+def read_moves(core):
+    """(Moves, problems) of core's PAINTER-MOVES."""
+    path = os.path.join(core, MOVES_FILE)
+    if not os.path.isfile(path):
+        return None, ["%s: missing" % MOVES_FILE]
+    return parse_moves(normalized(path).decode("latin-1"))
+
+
+def load_moves(core):
+    """core's Moves; raises CheckFailed when PAINTER-MOVES is wrong."""
+    moves, problems = read_moves(core)
+    if problems:
+        raise CheckFailed("\n".join(problems))
+    return moves
+
+
+class PascalText:
+    """A Pascal source read as LF text: its lines, the same text with every comment, directive and string
+    blanked (line ends kept), and where its comments and directives are. nested: whether a brace comment nests,
+    as FPC reads it in objfpc mode; dcc reads it with nested False."""
+
+    CODE, COMMENT, DIRECTIVE, STRING = 0, 1, 2, 3
+
+    def __init__(self, text, label, nested=True):
+        self.text = text
+        self.label = label
+        self.lines = text.split("\n")
+        self.starts = []
+        offset = 0
+        for line in self.lines:
+            self.starts.append(offset)
+            offset += len(line) + 1
+        kinds = bytearray(len(text))
+        chars = list(text)
+        self.comment_starts = set()
+        self.directives = []  # (offset, end, the directive's name in upper case)
+        pos = 0
+        size = len(text)
+        while True:
+            match = SOURCE_TOKEN.search(text, pos)
+            if match is None:
+                break
+            start, token = match.start(), match.group()
+            if token == "'":
+                line_end = text.find("\n", start)
+                line_end = size if line_end < 0 else line_end
+                close = text.find("'", start + 1, line_end)
+                end, kind = (line_end if close < 0 else close + 1), self.STRING
+            elif token == "//":
+                end = text.find("\n", start)
+                end, kind = (size if end < 0 else end), self.COMMENT
+                self.comment_starts.add(start)
+            else:
+                closer = "}" if token == "{" else "*)"
+                if text.startswith("$", start + len(token)):
+                    close = text.find(closer, start)
+                    end = size if close < 0 else close + len(closer)
+                    word = WORD.match(text, start + len(token) + 1)
+                    self.directives.append((start, end, word.group().upper() if word else ""))
+                    kind = self.DIRECTIVE
+                else:
+                    end, kind = skip_comment(text, start, token, closer, nested), self.COMMENT
+                    self.comment_starts.add(start)
+            kinds[start:end] = bytes([kind]) * (end - start)
+            chars[start:end] = [c if c == "\n" else " " for c in text[start:end]]
+            pos = max(end, start + 1)
+        self.kinds = kinds
+        self.code = "".join(chars)
+        self.code_lines = self.code.split("\n")
+
+    def line_of(self, offset):
+        return bisect.bisect_right(self.starts, offset) - 1
+
+    def line_kind(self, i):
+        """'blank', 'code' (code or a string on it), 'directive' (directives only) or 'comment' (an empty line inside
+        a comment too)."""
+        start = self.starts[i]
+        seen = {self.kinds[start + k] for k, c in enumerate(self.lines[i]) if not c.isspace()}
+        if not seen:
+            line_end = start + len(self.lines[i])
+            inside = line_end < len(self.kinds) and self.kinds[line_end] == self.COMMENT
+            return "comment" if inside else "blank"
+        if self.CODE in seen or self.STRING in seen:
+            return "code"
+        return "directive" if seen == {self.DIRECTIVE} else "comment"
+
+    def opens_comment(self, i):
+        """Whether line i starts with the opening of a comment (not the rest of one begun above)."""
+        line = self.lines[i]
+        return self.starts[i] + len(line) - len(line.lstrip()) in self.comment_starts
+
+    def keyword_line(self, word, start=0):
+        """The first line from start whose code is word alone at column 0, or None."""
+        for i in range(start, len(self.lines)):
+            if self.code_lines[i].rstrip().lower() == word:
+                return i
+        return None
+
+    def parts(self):
+        """(the line of interface, the line of implementation, the line of the final end.)."""
+        interface = self.keyword_line("interface")
+        implementation = self.keyword_line("implementation", (interface or 0) + 1)
+        last = max((i for i, line in enumerate(self.code_lines) if line.rstrip().lower() == "end."), default=None)
+        if interface is None or implementation is None or last is None or last < implementation:
+            raise CheckFailed("%s: no interface, implementation and final end. at column 0" % self.label)
+        return interface, implementation, last
+
+    def header_end(self, offset):
+        """(the line where the routine header from offset ends, the calling directives after it, in lower case):
+        the first ';' outside parentheses, and every 'inline;', 'overload;', 'forward;'... that follows."""
+        depth = 0
+        pos = offset
+        while pos < len(self.code):
+            c = self.code[pos]
+            if c in "([":
+                depth += 1
+            elif c in ")]":
+                depth -= 1
+            elif c == ";" and depth == 0:
+                break
+            pos += 1
+        words = []
+        while True:
+            match = NEXT_WORD.match(self.code, pos + 1)
+            if match is None or match.group(1).lower() not in HEADER_DIRECTIVES:
+                break
+            semicolon = self.code.find(";", match.end())
+            if semicolon < 0:
+                break
+            words.append(match.group(1).lower())
+            pos = semicolon
+        return self.line_of(pos), words
+
+    def routines(self, first, last, bodies):
+        """Every routine whose header starts at column 0 in lines first..last-1, as Routine. With bodies, each
+        has a body up to the first 'end;' at column 0, unless its header says forward or external."""
+        found = []
+        i = first
+        while i < last:
+            match = ROUTINE_HEADER.match(self.code_lines[i])
+            if match is None:
+                i += 1
+                continue
+            name = re.sub(r"\s+", "", match.group(1))
+            header_end, words = self.header_end(self.starts[i] + match.end())
+            prototype = not bodies or "forward" in words or "external" in words
+            body_end = None
+            if not prototype:
+                body_end = next((j for j in range(header_end + 1, last)
+                                 if self.code_lines[j].rstrip().lower() == "end;"), None)
+                if body_end is None:
+                    raise CheckFailed("%s:%d: %s: no 'end;' at column 0 ends its body" % (self.label, i + 1, name))
+            found.append(Routine(name, "function" in match.group(0).lower().split()[:2], i, header_end, body_end,
+                                 prototype))
+            i = (header_end if prototype else body_end) + 1
+        return found
+
+    def declarations(self, first, last, routines):
+        """The names declared at the top level of lines first..last-1, outside the routines: [(section, names,
+        line, the section's line)] for every line of a type, var, const, threadvar or resourcestring section
+        that declares at column 2, and [(enum, names, line, None)] for the values of an enumeration."""
+        inside = set()
+        for routine in routines:
+            inside.update(range(routine.header_start, (routine.body_end or routine.header_end) + 1))
+        found = []
+        section = section_line = None
+        for i in range(first, last):
+            code = self.code_lines[i]
+            if i in inside or not code.strip():
+                continue
+            if not code[0].isspace():
+                word = WORD.match(code)
+                section = word.group().lower() if word else None
+                section_line = i
+                if section in DECLARATION_SECTIONS and code.strip().lower() != section:
+                    raise CheckFailed("%s:%d: write a %s section's declarations on lines of their own, indented"
+                                      % (self.label, i + 1, section))
+                continue
+            match = TOP_DECLARATION.match(code)
+            if section in DECLARATION_SECTIONS and match:
+                names = [name.strip() for name in match.group(1).split(",")]
+                found.append((section, names, i, section_line))
+                if section == "type":
+                    enum = re.compile(r"\s*\(").match(code, match.end())
+                    if enum:
+                        close = self.code.find(")", self.starts[i] + enum.end())
+                        found.append(("enum", re.findall(IDENTIFIER, self.code[self.starts[i] + enum.end():close]),
+                                      i, None))
+        return found
+
+    def declaration_end(self, line, kind):
+        """The last line of the type or variable declared at line."""
+        match = TOP_DECLARATION.match(self.code_lines[line])
+        after = self.code_lines[line][match.end():].strip().lower()
+        if kind == "type" and re.match(r"(?:packed\s+)?(?:record|object|class|interface)\b", after) \
+                and not after.endswith(";"):
+            for j in range(line + 1, len(self.lines)):
+                if self.code_lines[j].rstrip().lower() == "  end;":
+                    return j
+            raise CheckFailed("%s:%d: no '  end;' ends the declaration" % (self.label, line + 1))
+        depth = 0
+        for pos in range(self.starts[line] + match.end(), len(self.code)):
+            c = self.code[pos]
+            if c in "([":
+                depth += 1
+            elif c in ")]":
+                depth -= 1
+            elif c == ";" and depth == 0:
+                return self.line_of(pos)
+        raise CheckFailed("%s:%d: no ';' ends the declaration" % (self.label, line + 1))
+
+    def directive_depth(self, offset):
+        """(the {$IF} depth, the {$push} depth) of the text at offset."""
+        ifs = pushes = 0
+        for start, _end, name in self.directives:
+            if start >= offset:
+                break
+            ifs += (name in OPENING_DIRECTIVES) - (name in CLOSING_DIRECTIVES)
+            pushes += (name == "PUSH") - (name == "POP")
+        return ifs, pushes
+
+    def directive_problems(self, first, last, what):
+        """What is wrong with the directives of lines first..last: a {$pop} or {$ENDIF} without its opening,
+        an opening without its close, or a switch outside a {$push}, which would outlive the extent."""
+        problems = []
+        stack = []
+        low, high = self.starts[first], self.starts[last] + len(self.lines[last])
+        for start, _end, name in self.directives:
+            if not low <= start < high:
+                continue
+            where = "%s:%d: %s" % (self.label, self.line_of(start) + 1, what)
+            if name in OPENING_DIRECTIVES or name == "PUSH":
+                stack.append("POP" if name == "PUSH" else "ENDIF")
+            elif name in CLOSING_DIRECTIVES or name == "POP":
+                closes = "POP" if name == "POP" else "ENDIF"
+                if not stack or stack[-1] != closes:
+                    problems.append("%s: {$%s} closes nothing opened in its extent" % (where, name))
+                else:
+                    stack.pop()
+            elif name not in ("ELSE", "ELSEIF") and "POP" not in stack:
+                problems.append("%s: {$%s} outside a {$push} in its extent would outlive it" % (where, name))
+        if stack:
+            problems.append("%s:%d: %s: its extent leaves %d {$push} or {$IF} open (unbalanced)" % (
+                self.label, last + 1, what, len(stack)))
+        return problems
+
+    def lead_start(self, top, lead, what):
+        """(the first line of the lead comment above line top, problems)."""
+        if lead == "none":
+            return top, []
+        k = top
+        while k > 0 and self.line_kind(k - 1) == "comment":
+            k -= 1
+        if lead == "auto":
+            if k < top and not self.opens_comment(k):
+                return top, ["%s:%d: %s: the comment above it begins on a line of code; write lead=none or "
+                             "lead=<lines>" % (self.label, k + 1, what)]
+            return k, []
+        start = top - int(lead)
+        if start < k or not self.opens_comment(start):
+            return top, ["%s:%d: %s: lead=%s: the %s lines above it are not one comment of their own" % (
+                self.label, top + 1, what, lead, lead)]
+        return start, []
+
+    def text_of(self, extent):
+        return "".join(line + "\n" for line in self.lines[extent.start:extent.end + 1])
+
+
+def code_identifiers(code):
+    """{lower-case identifier} of what code (comments and strings blanked) names, not after a '.'."""
+    tokens = [match.group() for match in PASCAL_TOKEN.finditer(code)]
+    return {token.lower() for i, token in enumerate(tokens)
+            if re.fullmatch(IDENTIFIER, token) and (i == 0 or tokens[i - 1] != ".")}
+
+
+def parameter_names(code, start):
+    """The names of the parameter list that starts at the '(' at code[start:], in order."""
+    names = []
+    depth = 0
+    typed = False
+    for match in PASCAL_TOKEN.finditer(code, start):
+        token = match.group()
+        if token == "(":
+            depth += 1
+        elif token == ")":
+            depth -= 1
+            if depth == 0:
+                break
+        elif depth == 1 and token == ";":
+            typed = False
+        elif depth == 1 and token in (":", "="):
+            typed = True
+        elif depth == 1 and not typed and re.fullmatch(IDENTIFIER, token) \
+                and token.lower() not in PARAMETER_MODIFIERS:
+            names.append(token)
+    return names
+
+
+def local_names(code):
+    """{lower-case name} that code (comments and strings blanked) declares itself: the names and parameters of its
+    routines, the names of its var, const and type sections, and the fields of the records declared there."""
+    tokens = [(match.start(), match.group()) for match in PASCAL_TOKEN.finditer(code)]
+    names = set()
+    blocks = []  # "begin" for begin, case, try, asm; "record" for record and object
+    section = False
+    expect = False
+    i = 0
+    while i < len(tokens):
+        token = tokens[i][1]
+        word = token.lower()
+        if word in ("function", "procedure", "constructor", "destructor") and not blocks:
+            if i + 1 < len(tokens) and re.fullmatch(IDENTIFIER, tokens[i + 1][1]):
+                names.add(tokens[i + 1][1].lower())
+                if i + 2 < len(tokens) and tokens[i + 2][1] == "(":
+                    names.update(name.lower() for name in parameter_names(code, tokens[i + 2][0]))
+            section = False
+        elif word in ("begin", "case", "try", "asm"):
+            blocks.append("begin")
+            section = False
+        elif word in ("record", "object"):
+            blocks.append("record")
+            expect = True
+        elif word == "end":
+            if blocks:
+                blocks.pop()
+        elif not blocks and word in ("var", "const", "type", "threadvar", "label"):
+            section = True
+            expect = True
+        elif (section and not blocks) or (blocks and blocks[-1] == "record"):
+            if token == ";":
+                expect = True
+            elif expect and re.fullmatch(IDENTIFIER, token):
+                names.add(word)
+                while i + 2 < len(tokens) and tokens[i + 1][1] == "," \
+                        and re.fullmatch(IDENTIFIER, tokens[i + 2][1]):
+                    names.add(tokens[i + 2][1].lower())
+                    i += 2
+                expect = False
+        i += 1
+    return names
+
+
+def find_moves(src, moves, where):
+    """({name: Extent}, problems): every entry of moves in src. where is "painter" for the baseline's
+    tyControls.Painter.pas (routines, types and variables in its implementation) or "unit" for the copy's own
+    unit (routines in its implementation, types and variables in its interface)."""
+    interface, implementation, last = src.parts()
+    bodies = src.routines(implementation + 1, last, True)
+    prototypes = src.routines(interface + 1, implementation, False)
+    if where == "painter":
+        declared = src.declarations(implementation + 1, last, bodies)
+    else:
+        declared = src.declarations(interface + 1, implementation, prototypes)
+    extents = {}
+    problems = []
+    for entry in moves.entries:
+        what = "%s %s" % (entry.kind, entry.name)
+        if entry.kind == "routine":
+            matches = [r for r in bodies if r.name.lower() == entry.name.lower() and not r.prototype]
+            if len(matches) != 1:
+                problems.append("%s: %s: %s" % (src.label, what, "not found" if not matches else
+                                                "found %d times, at lines %s" % (len(matches), ", ".join(
+                                                    str(r.header_start + 1) for r in matches))))
+                continue
+            routine = matches[0]
+            top = routine.header_start
+            while top > 0 and src.line_kind(top - 1) == "directive":
+                top -= 1
+            start, lead_problems = src.lead_start(top, entry.lead, what)
+            problems.extend(lead_problems)
+            end = routine.body_end
+            while src.directive_problems(top, end, what) and end + 1 < last \
+                    and src.line_kind(end + 1) == "directive" \
+                    and all(name in CLOSING_DIRECTIVES or name == "POP" for offset, _e, name in src.directives
+                            if src.line_of(offset) == end + 1):
+                end += 1
+            problems.extend(src.directive_problems(top, end, what))
+            if where == "painter":
+                twins = [r for r in prototypes + bodies if r.name.lower() == entry.name.lower() and r.prototype]
+                in_interface = [r for r in twins if r.header_start < implementation]
+                forwarded = [r for r in twins if r.header_start > implementation]
+                if forwarded:
+                    problems.append("%s:%d: %s has a forward declaration; carving one is not handled" % (
+                        src.label, forwarded[0].header_start + 1, what))
+                if entry.mode == "forward" and len(in_interface) != 1:
+                    problems.append("%s: %s: a forward entry keeps the interface's declaration, and there are %d"
+                                    % (src.label, what, len(in_interface)))
+                if entry.mode == "move" and in_interface:
+                    problems.append("%s:%d: %s is declared in the interface: its mode is forward, not move" % (
+                        src.label, in_interface[0].header_start + 1, what))
+                if entry.mode == "forward" and top != routine.header_start:
+                    problems.append("%s: %s: a forwarded routine with directives around it is not handled" % (
+                        src.label, what))
+            extents[entry.name] = Extent(start, end, routine)
+            continue
+        section = "type" if entry.kind == "type" else "var"
+        matches = [(names, line, section_line) for kind, names, line, section_line in declared
+                   if kind == section and any(name.lower() == entry.name.lower() for name in names)]
+        if len(matches) != 1:
+            problems.append("%s: %s: %s" % (src.label, what, "not found in a %s section" % section if not matches
+                                            else "found %d times" % len(matches)))
+            continue
+        names, line, section_line = matches[0]
+        if len(names) != 1:
+            problems.append("%s:%d: %s shares its line with %s: one name per line" % (
+                src.label, line + 1, what, ", ".join(name for name in names if name != entry.name)))
+            continue
+        end = src.declaration_end(line, entry.kind)
+        alone = [other for kind, _n, other, other_section in declared
+                 if other_section == section_line and other != line and kind != "enum"] == []
+        top = section_line if alone else line
+        start, lead_problems = src.lead_start(top, entry.lead, what)
+        problems.extend(lead_problems)
+        problems.extend(src.directive_problems(top, end, what))
+        extents[entry.name] = Extent(start, end, None)
+    for entry in moves.entries:
+        extent = extents.get(entry.name)
+        if extent is not None and src.directive_depth(src.starts[extent.start]) != (0, 0):
+            problems.append("%s:%d: %s %s lies inside an enclosing {$IF...} or {$push}" % (
+                src.label, extent.start + 1, entry.kind, entry.name))
+    ordered = sorted(extents.items(), key=lambda item: item[1].start)
+    for (name_a, a), (name_b, b) in zip(ordered, ordered[1:]):
+        if b.start <= a.end:
+            problems.append("%s:%d: the extents of %s and %s overlap" % (src.label, b.start + 1, name_a, name_b))
+    return extents, problems
+
+
+def check_nesting(text, label, extents):
+    """An extent must read the same whether brace comments nest (FPC) or not (dcc)."""
+    flat = PascalText(text, label, nested=False)
+    nested = PascalText(text, label, nested=True)
+    return ["%s:%d: %s: a nested comment, which FPC and dcc read differently" % (label, extent.start + 1, name)
+            for name, extent in sorted(extents.items(), key=lambda item: item[1].start)
+            if flat.code_lines[extent.start:extent.end + 1] != nested.code_lines[extent.start:extent.end + 1]]
+
+
+def check_moves_unit(core, moves):
+    """What is wrong with the copy's own unit against PAINTER-MOVES: every entry there once, nothing else declared
+    at its top level, and every routine declared in its interface with the header its body has."""
+    rel = "units/%s.pas" % moves.unit
+    path = os.path.join(core, "units", moves.unit + ".pas")
+    if not os.path.isfile(path):
+        return ["%s: missing, and %s names it" % (rel, MOVES_FILE)]
+    try:
+        text = normalized(path).decode("latin-1")
+        src = PascalText(text, rel)
+        extents, problems = find_moves(src, moves, "unit")
+        problems.extend(check_nesting(text, rel, extents))
+        interface, implementation, last = src.parts()
+        bodies = src.routines(implementation + 1, last, True)
+        prototypes = src.routines(interface + 1, implementation, False)
+        declared = (src.declarations(interface + 1, implementation, prototypes)
+                    + src.declarations(implementation + 1, last, bodies))
+    except CheckFailed as failure:
+        return [str(failure)]
+    listed = {(entry.kind, entry.name.lower()) for entry in moves.entries}
+    for routine in bodies + prototypes:
+        if ("routine", routine.name.lower()) not in listed:
+            problems.append("%s:%d: %s %s is not in %s" % (rel, routine.header_start + 1, "routine" if routine in
+                                                            bodies else "the declaration of",
+                                                            routine.name, MOVES_FILE))
+    for section, names, line, _section_line in declared:
+        kind = {"type": "type", "var": "var"}.get(section)
+        for name in names:
+            if section != "enum" and (kind is None or (kind, name.lower()) not in listed):
+                problems.append("%s:%d: %s %s is not in %s" % (rel, line + 1, section, name, MOVES_FILE))
+    for entry in moves.entries:
+        if entry.kind != "routine" or entry.name not in extents:
+            continue
+        routine = extents[entry.name].routine
+        mine = [r for r in prototypes if r.name.lower() == entry.name.lower()]
+        if len(mine) != 1:
+            problems.append("%s: routine %s: declared %d times in the interface, expected once" % (
+                rel, entry.name, len(mine)))
+        elif header_code(src, mine[0]) != header_code(src, routine):
+            problems.append("%s:%d: routine %s: the interface declares it '%s', its body's header is '%s'" % (
+                rel, mine[0].header_start + 1, entry.name, header_code(src, mine[0]), header_code(src, routine)))
+    return problems
+
+
+def header_code(src, routine):
+    """A routine's header as code, every run of white space one blank."""
+    return " ".join("".join(src.code_lines[routine.header_start:routine.header_end + 1]).split())
+
+
+def check_moves(core):
+    """verify's check of PAINTER-MOVES: its format, and the copy's own unit against it."""
+    moves, problems = read_moves(core)
+    if moves is None:
+        return problems
+    return check_moves_unit(core, moves)
+
+
+def forwarder(src, routine, unit):
+    """The body of a forwarded routine: one call of the copy's unit, qualified, so that it does not call itself."""
+    start = src.starts[routine.header_start]
+    end = src.starts[routine.header_end] + len(src.lines[routine.header_end])
+    header = src.code[start:end]
+    after_name = ROUTINE_HEADER.match(header).end()
+    opening = re.compile(r"\s*\(").match(header, after_name)
+    names = parameter_names(header, opening.end() - 1) if opening else []
+    call = "%s.%s%s" % (unit, routine.name, "(%s)" % ", ".join(names) if names else "")
+    return ["begin", "  %s%s;" % ("Result := " if routine.function else "", call), "end;"]
+
+
+def carve_painter(text, moves, label):
+    """(the carved text, the lines saying what was done, {name: the extent's text}, problems): tyControls.Painter.pas
+    (LF text) with every entry of moves taken out, or forwarded, and moves.unit appended to its implementation's
+    uses clause, by the rules of delphi/core/README.md ("PainterMath and PAINTER-MOVES")."""
+    src = PascalText(text, label)
+    extents, problems = find_moves(src, moves, "painter")
+    problems.extend(check_nesting(text, label, extents))
+    texts = {}
+    changed = []  # entries whose text is not the one hashed: reported, but the carve and closure still run
+    for entry in moves.entries:
+        if entry.name not in extents:
+            continue
+        texts[entry.name] = src.text_of(extents[entry.name])
+        value = "%016x" % fnv1a64(texts[entry.name].encode("latin-1"))
+        if value != entry.fnv:
+            changed.append("%s:%d: %s %s: its text has fnv=%s, %s says %s: it changed in the baseline; review the "
+                           "change, bring it into %s.pas, then write the new hash" % (
+                               label, extents[entry.name].start + 1, entry.kind, entry.name, value, MOVES_FILE,
+                               entry.fnv, moves.unit))
+    _interface, implementation, _last = src.parts()
+    uses = NEXT_WORD.match(src.code, src.starts[implementation + 1] - 1)
+    if uses is None or uses.group(1).lower() != "uses":
+        problems.append("%s:%d: the implementation has no uses clause first" % (label, implementation + 1))
+        return None, [], texts, problems + changed
+    semicolon = src.code.find(";", uses.end())
+    if moves.unit.lower() in [name.lower() for name in re.findall(r"[\w.]+", src.code[uses.end():semicolon])]:
+        problems.append("%s: the implementation's uses clause names %s already" % (label, moves.unit))
+    uses_line = src.line_of(semicolon)
+    early = [name for name, extent in extents.items() if extent.start <= uses_line]
+    if early:
+        problems.append("%s: %s lie before the implementation's uses clause" % (label, ", ".join(early)))
+    if problems:
+        return None, [], texts, problems + changed
+    problems = changed
+    lines = list(src.lines)
+    done = []
+    for entry in sorted(moves.entries, key=lambda e: extents[e.name].start, reverse=True):
+        extent = extents[entry.name]
+        span = "lines %d-%d" % (extent.start + 1, extent.end + 1)
+        if entry.mode == "forward":
+            routine = extent.routine
+            lines[routine.header_end + 1:routine.body_end + 1] = forwarder(src, routine, moves.unit)
+            done.append("carve: %s %s: forwarded, %s; its body (lines %d-%d) now calls %s" % (
+                entry.kind, entry.name, span, routine.header_end + 2, routine.body_end + 1, moves.unit))
+            continue
+        first, last = extent.start, extent.end
+        if last + 1 < len(lines) and not lines[last + 1].strip():
+            last += 1
+        elif first > 0 and not lines[first - 1].strip():
+            first -= 1
+        del lines[first:last + 1]
+        done.append("carve: %s %s: moved, %s (%d lines)" % (
+            entry.kind, entry.name, span, extent.end - extent.start + 1))
+    column = semicolon - src.starts[uses_line]
+    lines[uses_line] = lines[uses_line][:column] + ", " + moves.unit + lines[uses_line][column:]
+    done.reverse()
+    done.append("carve: %s appended to the implementation's uses clause, line %d" % (moves.unit, uses_line + 1))
+    carved = "\n".join(lines)
+    problems.extend(closure_problems(carved, src, extents, moves, label))
+    return (None if problems else carved), done, texts, problems
+
+
+def closure_problems(carved, src, extents, moves, label):
+    """The closure (rule 11): a carved extent names nothing that stays in tyControls.Painter, and no moved name
+    stays declared there."""
+    rest = PascalText(carved, label)
+    interface, implementation, last = rest.parts()
+    routines = rest.routines(interface + 1, implementation, False) + rest.routines(implementation + 1, last, True)
+    staying = {routine.name.lower() for routine in routines if "." not in routine.name}
+    for _section, names, _line, _section_line in (rest.declarations(interface + 1, implementation, routines)
+                                                   + rest.declarations(implementation + 1, last, routines)):
+        staying.update(name.lower() for name in names)
+    moved = {entry.name.lower() for entry in moves.entries}
+    problems = ["%s: %s %s is still declared in tyControls.Painter after the carve, and would hide the unit's" % (
+        label, entry.kind, entry.name) for entry in moves.entries
+        if entry.mode == "move" and entry.name.lower() in staying]
+    # a forwarded routine stays in the painter by design, and the unit has it too
+    staying -= {entry.name.lower() for entry in moves.entries if entry.mode == "forward"}
+    for entry in moves.entries:
+        extent = extents[entry.name]
+        code = "\n".join(src.code_lines[extent.start:extent.end + 1])
+        named = code_identifiers(code) - local_names(code) - moved
+        for name in sorted(named & staying):
+            problems.append("%s:%d: %s %s names %s, which stays in tyControls.Painter (closure)" % (
+                label, extent.start + 1, entry.kind, entry.name, name))
+    return problems
+
+
+def compare_moves(painter_texts, core, moves):
+    """[(entry, the baseline's text, the copy's text)] of every entry found on both sides."""
+    rel = "units/%s.pas" % moves.unit
+    src = PascalText(normalized(os.path.join(core, "units", moves.unit + ".pas")).decode("latin-1"), rel)
+    extents, problems = find_moves(src, moves, "unit")
+    if problems:
+        raise CheckFailed("\n".join(problems))
+    return [(entry, painter_texts[entry.name], src.text_of(extents[entry.name]))
+            for entry in moves.entries if entry.name in painter_texts]
+
+
+def print_move_differences(pairs, moves):
+    """diff's per-entry part: what the copy's unit changed in each carved text (the neutral rewrites)."""
+    changed = 0
+    for entry, old, new in pairs:
+        if old == new:
+            print("moved %s %s (%s): the same text, %d lines" % (entry.kind, entry.name, entry.mode,
+                                                                  old.count("\n")))
+            continue
+        changed += 1
+        print("moved %s %s (%s): differs from the baseline's text:" % (entry.kind, entry.name, entry.mode))
+        for line in difflib.unified_diff(old.split("\n")[:-1], new.split("\n")[:-1], "baseline %s" % PAINTER_FILE,
+                                         "copy units/%s.pas" % moves.unit, n=1, lineterm=""):
+            print("    " + line)
+    print("moved: %d entries, %d differ from the baseline's text" % (len(pairs), changed))
 
 
 # ---------------------------------------------------------------------------------------------
@@ -901,7 +1680,7 @@ def snapshot_copy(args):
     sites = conditional_sites(args.snapshot)
     problems = (check_baseline(args.snapshot) + check_units(args.snapshot) + check_unit_settings(args.snapshot)
                 + check_line_lengths(args.snapshot) + check_conditional_limit(args.snapshot, sites)
-                + check_projects())
+                + check_moves(args.snapshot) + check_projects())
     if problems:
         print_sites(sites)
         raise CheckFailed("\n".join(problems))
@@ -954,12 +1733,17 @@ def export_commit(repo, commit, folder):
 
 
 def overlay_copy(core, tycore):
-    """Puts the copy into a TyControls export; returns a line saying what was done."""
+    """Puts the copy into a TyControls export and carves its tyControls.Painter.pas by PAINTER-MOVES; returns lines
+    saying what was done."""
     source = os.path.join(tycore, "source")
+    moves = load_moves(core)
     units, extras = overlay_parts(core)
     for name in units:
         target = os.path.join(source, name)
-        if not os.path.isfile(target):
+        if name == moves.unit + ".pas":
+            if os.path.exists(target):
+                raise CheckFailed("overlay: units/%s would overwrite the baseline's file" % name)
+        elif not os.path.isfile(target):
             raise CheckFailed("overlay: units/%s is not in the baseline's source/" % name)
         shutil.copyfile(os.path.join(core, "units", name), target)
     for name in extras:
@@ -967,15 +1751,28 @@ def overlay_copy(core, tycore):
         if os.path.exists(target):
             raise CheckFailed("overlay: lazarus/%s would overwrite the baseline's file" % name)
         shutil.copyfile(os.path.join(core, "lazarus", name), target)
-    new_units = added_units(extras)
-    if new_units:
-        path = os.path.join(tycore, TY_PACKAGE)
-        with open(path, "rb") as f:
-            text = f.read().decode("utf-8")
-        with open(path, "wb") as f:
-            f.write(lpk_with_units(text, new_units).encode("utf-8"))
-    return "overlay: %d units replaced, %d files added, %d items added to %s" % (
-        len(units), len(extras), len(new_units), TY_PACKAGE)
+    painter = os.path.join(source, PAINTER_FILE)
+    if not os.path.isfile(painter):
+        raise CheckFailed("overlay: the baseline has no source/%s to carve" % PAINTER_FILE)
+    with open(painter, "rb") as f:
+        data = f.read()
+    carved, done, _texts, problems = carve_painter(data.replace(b"\r\n", b"\n").decode("latin-1"), moves,
+                                                   "overlay source/" + PAINTER_FILE)
+    if problems:
+        raise CheckFailed("\n".join(problems))
+    carved = carved.encode("latin-1")
+    with open(painter, "wb") as f:
+        f.write(carved.replace(b"\n", b"\r\n") if b"\r\n" in data else carved)
+    new_units = added_units(extras) + [moves.unit]
+    path = os.path.join(tycore, TY_PACKAGE)
+    with open(path, "rb") as f:
+        text = f.read().decode("utf-8")
+    with open(path, "wb") as f:
+        f.write(lpk_with_units(text, new_units).encode("utf-8"))
+    summary = "overlay: %d units replaced, 1 added (%s), %d files added from lazarus/, %d items added to %s, %s " \
+              "carved by %s:" % (len(units) - 1, moves.unit, len(extras), len(new_units), TY_PACKAGE, PAINTER_FILE,
+                                 MOVES_FILE)
+    return [summary] + ["  " + line for line in done]
 
 
 def engine_test_code(text):
@@ -1421,7 +2218,9 @@ def run_transcript(args, tree, timings):
         os.makedirs(folder)
         for name in TRANSCRIPT_SOURCES:
             shutil.copyfile(os.path.join(args.transcript_snapshot, name), os.path.join(folder, name))
-        code = lazbuild(args, tree, ["-B", os.path.join(folder, TRANSCRIPT_PROGRAM + ".lpi")], log_path)
+        # only the overlay tree has the copy's own unit, so only there does the program print its sections
+        define = ["--opt=-d" + TRANSCRIPT_COPY_DEFINE] if tree.side == "overlay" else []
+        code = lazbuild(args, tree, ["-B"] + define + [os.path.join(folder, TRANSCRIPT_PROGRAM + ".lpi")], log_path)
         if code != 0:
             raise build_failure(tree, step, code, log_path)
         check_built_against_tree(tree, step, log_path)
@@ -1454,12 +2253,40 @@ def transcript_differences(lines, expected, source):
     return count, notes
 
 
+def copy_sections(lines):
+    """(lines without the sections only the copy gives, {section: how many cases of it there were})."""
+    kept = []
+    found = collections.Counter()
+    skipping = False
+    for line in lines:
+        if line.startswith("== "):
+            section = line[3:].rsplit(" ", 1)[0]
+            skipping = section in TRANSCRIPT_COPY_SECTIONS
+            if skipping:
+                found[section] += 1
+        elif line == TRANSCRIPT_END:
+            skipping = False
+        if not skipping:
+            kept.append(line)
+    return kept, found
+
+
 def compare_transcripts(args, transcript, pristine_transcript, cached):
-    """The problems of the overlay's transcript: every line that differs from the pristine tree's, and
+    """The problems of the overlay's transcript: every line that differs from the pristine tree's (but for the
+    sections only the copy gives, which must be there on the overlay tree and not on the pristine one), and
     without --write every line that differs from core.txt. Prints both counts."""
-    differing, problems = transcript_differences(transcript, pristine_transcript, "the pristine tree gave")
-    print("core transcript: %d lines, %d differ from the pristine tree's (%d lines%s)" % (
-        len(transcript), differing, len(pristine_transcript), ", cached" if cached else ""))
+    shared, found = copy_sections(transcript)
+    _shared, pristine_found = copy_sections(pristine_transcript)
+    differing, problems = transcript_differences(shared, pristine_transcript, "the pristine tree gave")
+    print("core transcript: %d lines, %d of them in the copy's own sections (%s), %d of the others differ from the "
+          "pristine tree's (%d lines%s)" % (
+              len(transcript), len(transcript) - len(shared), ", ".join("%s %d" % (section, found[section])
+                                                                      for section in TRANSCRIPT_COPY_SECTIONS),
+              differing, len(pristine_transcript), ", cached" if cached else ""))
+    problems.extend("core transcript: the overlay tree gave no section %s (is %s defined there?)" % (
+        section, TRANSCRIPT_COPY_DEFINE) for section in TRANSCRIPT_COPY_SECTIONS if not found[section])
+    problems.extend("core transcript: the pristine tree gave a section %s, which only the copy can give" % section
+                    for section in TRANSCRIPT_COPY_SECTIONS if pristine_found[section])
     expected = list_lines(TRANSCRIPT_EXPECTED)
     if expected is None:
         differing, notes = 1, ["delphi/tests/expected/core.txt: missing (write it with run --write)"]
@@ -1573,7 +2400,8 @@ def run_tree(args, side, baseline, head, timings, reference=None):
         export_commit(ROOT, head, tree.chart)
     if side == "overlay":
         with stage(timings, "overlay: copy delphi/core over the export"):
-            print("    " + overlay_copy(args.snapshot, tree.tycore))
+            for line in overlay_copy(args.snapshot, tree.tycore):
+                print("    " + line)
             print("    " + widen_engine_test(args.snapshot, tree.tycore))
     with stage(timings, "%s: private Lazarus config" % side):
         write_private_config(args, tree)
@@ -1614,6 +2442,9 @@ def run_check(args, timings):
     Returns (the problems, how many suites were flaky on the overlay tree only, the transcript's lines)."""
     snapshot_copy(args)
     baseline = read_baseline(args.snapshot)
+    # the carve's errors (hashes, closure...) stop run here, before the pristine tree is built
+    _carved, done, _texts = baseline_carve(args.snapshot, baseline_files(args.ty_repo, baseline))
+    print("%s: the baseline's %s carves (%d steps)" % (MOVES_FILE, PAINTER_FILE, len(done)))
     head = git(ROOT, "rev-parse", "HEAD").decode("ascii").strip()
     cache = cache_path(args.work, baseline)
     snapshot_digest = transcript_snapshot_digest(args.transcript_snapshot)
@@ -1650,8 +2481,14 @@ def command_verify(args):
     sites = conditional_sites(core)
     print_sites(sites)
     print("Lazarus projects checked: %s" % ", ".join(lazarus_projects()))
+    moves_problems = check_moves(core)
+    moves, _problems = read_moves(core)
+    if moves is not None:
+        print("%s: %d entries, units/%s.pas checked against them; their hashes are not checked here, as they are of "
+              "TyControls' text at the baseline (diff, carve and run check them)" % (
+                  MOVES_FILE, len(moves.entries), moves.unit))
     problems = (check_baseline(core) + check_units(core) + check_unit_settings(core) + check_line_lengths(core)
-                + check_checksums(core) + check_conditionals(core, sites) + check_projects())
+                + check_checksums(core) + check_conditionals(core, sites) + moves_problems + check_projects())
     for problem in problems:
         print(problem)
     print("CORE COPY FAILED" if problems else "CORE COPY OK")
@@ -1660,7 +2497,12 @@ def command_verify(args):
 
 def command_diff(args):
     try:
-        changes = copy_changes(args.core, resolve_ty_repo(args.ty_repo))
+        ty_repo = resolve_ty_repo(args.ty_repo)
+        old_files = baseline_files(ty_repo, read_baseline(args.core))
+        changes = copy_changes(args.core, ty_repo, old_files)
+        _carved, done, texts = baseline_carve(args.core, old_files)
+        moves = load_moves(args.core)
+        pairs = compare_moves(texts, args.core, moves)
     except CheckFailed as failure:
         print(failure)
         print("CORE DIFF FAILED")
@@ -1668,10 +2510,52 @@ def command_diff(args):
     for change in changes:
         print("%s: +%d -%d%s" % ((change.path,) + change_counts(change) + (" (new)" if change.is_new else "",)))
     print(diff_total(changes))
+    for line in done:
+        print(line)
+    print_move_differences(pairs, moves)
     if args.patch:
         with open(args.patch, "wb") as f:
             f.write("".join(patch_text(change) for change in changes).encode("latin-1"))
         print("wrote %s" % args.patch)
+    return 0
+
+
+def command_carve(args):
+    """carve: the overlay tree run builds, without building it."""
+    try:
+        out = os.path.abspath(args.out)
+        if os.path.exists(out) and (not os.path.isdir(out) or os.listdir(out)):
+            raise CheckFailed("%s: exists and is not an empty folder" % out)
+        for name, folder in (("this repository", ROOT), ("the copy", args.core)):
+            if is_inside(out, folder) or is_inside(folder, out):
+                raise CheckFailed("%s: inside %s or holding it (%s)" % (out, name, folder))
+        if args.ty_src:
+            source = os.path.abspath(args.ty_src)
+            if not os.path.isfile(os.path.join(source, TY_PACKAGE)):
+                raise CheckFailed("%s: no %s, so it is not a TyControls tree" % (source, TY_PACKAGE))
+            if os.path.exists(out):
+                os.rmdir(out)
+            shutil.copytree(source, out)
+            print("copied %s to %s; it is taken to be TyControls at %s (only the hashes of %s check that)" % (
+                source, out, read_baseline(args.core), MOVES_FILE))
+        else:
+            ty_repo = resolve_ty_repo(args.ty_repo)
+            baseline = read_baseline(args.core)
+            if os.path.exists(out):
+                os.rmdir(out)
+            export_commit(ty_repo, baseline, out)
+            print("exported TyControls %s from %s to %s" % (baseline, ty_repo, out))
+        problems = check_units(args.core) + check_unit_settings(args.core) + check_moves(args.core)
+        if problems:
+            raise CheckFailed("\n".join(problems))
+        for line in overlay_copy(args.core, out):
+            print(line)
+        print(widen_engine_test(args.core, out))
+    except (CheckFailed, OSError, tarfile.TarError) as failure:
+        print(failure)
+        print("CORE CARVE FAILED")
+        return 1
+    print("CORE CARVE OK")
     return 0
 
 
@@ -1724,6 +2608,13 @@ def main():
     diff = commands.add_parser("diff", parents=[common, ty_repo], help="compare the copy with the baseline")
     diff.add_argument("--patch", help="write the differences to this file as a unified diff")
     diff.set_defaults(handler=command_diff)
+    carve = commands.add_parser("carve", parents=[common, ty_repo],
+                                help="write the overlay tree run builds (the copy over TyControls, the painter "
+                                     "carved) into a new folder, without building it")
+    carve.add_argument("--out", required=True, help="a new or empty folder for the tree")
+    carve.add_argument("--ty-src", help="a TyControls tree at the baseline to start from (default: export the "
+                                        "baseline from --ty-repo)")
+    carve.set_defaults(handler=command_carve)
     run = commands.add_parser("run", parents=[common, ty_repo],
                               help="overlay the copy on the baseline, build, test, compare with the pristine tree")
     run.add_argument("--work", help="the folder for the trees and the cache (default: in the temporary directory)")

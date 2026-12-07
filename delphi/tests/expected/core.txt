@@ -2584,4 +2584,142 @@ translated False
 months LongMonth1/Mon1 LongMonth2/Mon2 LongMonth3/Mon3 LongMonth4/Mon4 LongMonth5/Mon5 LongMonth6/Mon6 LongMonth7/Mon7 LongMonth8/Mon8 LongMonth9/Mon9 LongMonth10/Mon10 LongMonth11/Mon11 LongMonth12/Mon12
 days LongDay1/Day1 LongDay2/Day2 LongDay3/Day3 LongDay4/Day4 LongDay5/Day5 LongDay6/Day6 LongDay7/Day7
 separators [.] [,] [/]
+== blur 1
+sigma 2/4 pad 3 cell 1
+~ blur 244E6D791288D496 centre 3EE0980D corner 36EDAB36
+== blur 2
+sigma 5/4 pad 5 cell 1
+~ blur A224241159AD824D centre 3F00D88A corner 3C86265C
+== blur 3
+sigma 7/4 pad 7 cell 1
+~ blur D2FBCC74A1F6583D centre 3EF44FFA corner 3D198C50
+== blur 4
+sigma 8/4 pad 8 cell 1
+~ blur DBBC98DEC08ECD2F centre 3EE2FAE1 corner 3D3AB852
+== blur 5
+sigma 13/4 pad 11 cell 1
+~ blur C8C122BE6B5238AA centre 3E99BD4F corner 3D57EBE0
+== blur 6
+sigma 24/4 pad 17 cell 1
+~ blur 448A4CE96815BDF0 centre 3DBE15EC corner 3D03F5D3
+== blur 7
+sigma 70/4 pad 50 cell 2
+~ blur 799F477BF711FB45 centre 39B54DF1 corner 39B54DF1
+== blur 8
+sigma 130/4 pad 92 cell 4
+~ blur 98B31C80FC707D2A centre 37116EDD corner 37116EDD
+== blend 1
+mode [lighter] op 1 clears False
+~ separable 8E806276952DE7D7 nonseparable 554775DC3EEC39AB porterduff A5CDB0EF241A475D
+== blend 2
+mode [multiply] op 2 clears False
+~ separable 77FB090FFA72B9CD nonseparable 554775DC3EEC39AB porterduff A5CDB0EF241A475D
+== blend 3
+mode [screen] op 3 clears False
+~ separable 8EBDE37CE2AFC96B nonseparable 554775DC3EEC39AB porterduff A5CDB0EF241A475D
+== blend 4
+mode [overlay] op 4 clears False
+~ separable 9C1ECFD8246F77FC nonseparable 554775DC3EEC39AB porterduff A5CDB0EF241A475D
+== blend 5
+mode [darken] op 5 clears False
+~ separable F942D131A80B9049 nonseparable 554775DC3EEC39AB porterduff A5CDB0EF241A475D
+== blend 6
+mode [lighten] op 6 clears False
+~ separable A45F46F8C1477159 nonseparable 554775DC3EEC39AB porterduff A5CDB0EF241A475D
+== blend 7
+mode [color-dodge] op 7 clears False
+~ separable 596232E36CF5E1CB nonseparable 554775DC3EEC39AB porterduff A5CDB0EF241A475D
+== blend 8
+mode [color-burn] op 8 clears False
+~ separable 519333BB1869F51E nonseparable 554775DC3EEC39AB porterduff A5CDB0EF241A475D
+== blend 9
+mode [hard-light] op 9 clears False
+~ separable B4381C0E796D143C nonseparable 554775DC3EEC39AB porterduff A5CDB0EF241A475D
+== blend 10
+mode [soft-light] op 10 clears False
+~ separable 9BC58A0EC008CE4A nonseparable 554775DC3EEC39AB porterduff A5CDB0EF241A475D
+== blend 11
+mode [difference] op 11 clears False
+~ separable B05F4CC9ACD28615 nonseparable 554775DC3EEC39AB porterduff A5CDB0EF241A475D
+== blend 12
+mode [exclusion] op 12 clears False
+~ separable C836E9BB425C13AA nonseparable 554775DC3EEC39AB porterduff A5CDB0EF241A475D
+== blend 13
+mode [hue] op 13 clears False
+~ separable 8E806276952DE7D7 nonseparable 024F98DB638D6D2D porterduff A5CDB0EF241A475D
+== blend 14
+mode [saturation] op 14 clears False
+~ separable 8E806276952DE7D7 nonseparable FDDBD54459E4FCC5 porterduff A5CDB0EF241A475D
+== blend 15
+mode [color] op 15 clears False
+~ separable 8E806276952DE7D7 nonseparable 08E44CDF71DDF77D porterduff A5CDB0EF241A475D
+== blend 16
+mode [luminosity] op 16 clears False
+~ separable 8E806276952DE7D7 nonseparable 554775DC3EEC39AB porterduff A5CDB0EF241A475D
+== blend 17
+mode [source-in] op 21 clears True
+~ separable 8E806276952DE7D7 nonseparable 554775DC3EEC39AB porterduff 0CA9281E09DEF5A1
+== blend 18
+mode [source-out] op 22 clears True
+~ separable 8E806276952DE7D7 nonseparable 554775DC3EEC39AB porterduff F8BDA5827631B8F5
+== blend 19
+mode [source-atop] op 23 clears False
+~ separable 8E806276952DE7D7 nonseparable 554775DC3EEC39AB porterduff 12B55F4A43AA2BF5
+== blend 20
+mode [destination-over] op 24 clears False
+~ separable 8E806276952DE7D7 nonseparable 554775DC3EEC39AB porterduff EEAE3FC80A6485A5
+== blend 21
+mode [destination-in] op 25 clears True
+~ separable 8E806276952DE7D7 nonseparable 554775DC3EEC39AB porterduff 3974C6BA9A5B8E05
+== blend 22
+mode [destination-out] op 26 clears False
+~ separable 8E806276952DE7D7 nonseparable 554775DC3EEC39AB porterduff A79A17DBCC847049
+== blend 23
+mode [destination-atop] op 27 clears True
+~ separable 8E806276952DE7D7 nonseparable 554775DC3EEC39AB porterduff E9C2D8D288E364B9
+== blend 24
+mode [xor] op 28 clears False
+~ separable 8E806276952DE7D7 nonseparable 554775DC3EEC39AB porterduff 4169646C6E13B5C1
+== blend 25
+mode [copy] op 29 clears True
+~ separable 8E806276952DE7D7 nonseparable 554775DC3EEC39AB porterduff 7B145EC6409B65A5
+== blend 26
+mode [source-over] op 0 clears False
+~ separable 8E806276952DE7D7 nonseparable 554775DC3EEC39AB porterduff A5CDB0EF241A475D
+== blend 27
+mode [  Soft-LIGHT ] op 10 clears False
+~ separable 9BC58A0EC008CE4A nonseparable 554775DC3EEC39AB porterduff A5CDB0EF241A475D
+== blend 28
+mode [DARKEN] op 5 clears False
+~ separable F942D131A80B9049 nonseparable 554775DC3EEC39AB porterduff A5CDB0EF241A475D
+== blend 29
+mode [dar\xE2\x84\xAAen] op 0 clears False
+~ separable 8E806276952DE7D7 nonseparable 554775DC3EEC39AB porterduff A5CDB0EF241A475D
+== hairline 1
+segments 1 width 16/16
+~ touched 36 coverage 1163264 9EBE02AACD6F3F4D
+== hairline 2
+segments 1 width 16/16
+~ touched 32 coverage 966656 9BCDB3255AE6C782
+== hairline 3
+segments 1 width 16/16
+~ touched 57 coverage 1917617 1A9A24A1B30108F4
+== hairline 4
+segments 1 width 8/16
+~ touched 27 coverage 626927 E734DF5A09960370
+== hairline 5
+segments 1 width 16/16
+~ touched 36 coverage 1181450 D76F2890AA26F84A
+== hairline 6
+segments 1 width 22/16
+~ touched 66 coverage 2540621 135B1B1B530D8047
+== hairline 7
+segments 6 width 20/16
+~ touched 229 coverage 8982319 C2BD7DBD7815E880
+== hairline 8
+segments 1 width 16/16
+~ touched 0 coverage 0 CBF29CE484222325
+== hairline 9
+segments 1 width 16/16
+~ touched 31 coverage 1998818 3F3D6BB6E2245F66
 CORE TRANSCRIPT END

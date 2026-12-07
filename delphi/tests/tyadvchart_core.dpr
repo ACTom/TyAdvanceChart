@@ -25,12 +25,19 @@
   - an informational line starts with '~ ';
   - the last line is CORE TRANSCRIPT END.
 
+  The sections blur, blend and hairline run routines of tyControls.PainterMath, the copy's own unit (the routines
+  of TyControls' painter that touch no backend, delphi/core/PAINTER-MOVES), which TyControls as it is does not
+  have: the program prints them only when TY_PAINTERMATH is defined. dcc's side always defines it, and
+  scripts/core-copy-check.py run defines it on the overlay tree only and compares the pristine tree's output
+  with the overlay's without those sections. Their values computed in floating point are informational lines.
+
   This file is ASCII: non-ASCII text is built from code points by U. }
 program tyadvchart_core;
 
 {$IFDEF FPC}{$mode delphi}{$H+}{$ENDIF}
 {$APPTYPE CONSOLE}
 {$Q-}{$R-}
+{$IFNDEF FPC}{$DEFINE TY_PAINTERMATH}{$ENDIF}
 
 uses
   {$IFDEF FPC}Interfaces,{$ENDIF}
@@ -48,7 +55,8 @@ uses
   tyControls.StrConsts,
   tyControls.SubPixel,
   tyControls.FontUnits{$IFNDEF FPC},
-  tyControls.RtlCompat{$ENDIF};
+  tyControls.RtlCompat{$ENDIF}{$IFDEF TY_PAINTERMATH},
+  tyControls.PainterMath{$ENDIF};
 
 const
   FnvOffset: UInt64 = $CBF29CE484222325;
@@ -1026,6 +1034,178 @@ begin
   TyDateTimeNameSource := dnAuto;
 end;
 
+{$IFDEF TY_PAINTERMATH}
+{ ---- 8. the painter's arithmetic: tyControls.PainterMath ------------------------------------------------- }
+
+{ Every input below is a multiple of 1/16, so that it is the same Double under every compiler; the outputs
+  are summed up as FNV-1a 64 digests of their bit patterns, on informational lines. }
+
+function Sixteenths(N: Integer): Double;
+begin
+  Result := N / 16;
+end;
+
+function DigestText(AHash: UInt64): string;
+begin
+  Result := IntToHex(Int64(AHash), 16);
+end;
+
+const
+  BlurW = 13;
+  BlurH = 9;
+  { the deviations in quarters: the Gaussian kernel below 2, the three box blurs from 2, cells from 16 }
+  BlurQuarters: array[0..7] of Integer = (2, 5, 7, 8, 13, 24, 70, 130);
+
+{ ShadowBlur over a fixed 13 x 9 buffer of ink, with ShadowPad and ShadowCellSize of the same deviation. }
+procedure SectionBlur;
+var
+  buf: array of Single;
+  k, x, y, i: Integer;
+  sigma: Double;
+  h: UInt64;
+begin
+  BeginSection('blur');
+  for k := 0 to High(BlurQuarters) do
+  begin
+    NextCase;
+    sigma := BlurQuarters[k] / 4;
+    SetLength(buf, 0);
+    SetLength(buf, BlurW * BlurH);
+    for y := 1 to BlurH - 2 do
+      for x := 2 to BlurW - 3 do
+        buf[y * BlurW + x] := ((x * 3 + y * 5) mod 9) / 8;
+    Line('sigma ' + I2S(BlurQuarters[k]) + '/4 pad ' + I2S(ShadowPad(sigma)) + ' cell ' + I2S(ShadowCellSize(sigma)));
+    ShadowBlur(buf, BlurW, BlurH, sigma);
+    h := FnvOffset;
+    for i := 0 to High(buf) do
+      FnvAdd(h, SingleBits(buf[i]));
+    Info('blur ' + DigestText(h) + ' centre ' + SingleBits(buf[(BlurH div 2) * BlurW + BlurW div 2]) + ' corner '
+      + SingleBits(buf[0]));
+  end;
+end;
+
+const
+  { the 25 operators BlendOpOf knows, the default, and three spellings it must read or refuse: blanks and upper
+    case are taken; a Kelvin sign for the k of darken is not a k (FPC's and Delphi's LowerCase both keep it) }
+  BlendNames: array[0..25] of string = ('lighter', 'multiply', 'screen', 'overlay', 'darken', 'lighten',
+    'color-dodge', 'color-burn', 'hard-light', 'soft-light', 'difference', 'exclusion', 'hue', 'saturation',
+    'color', 'luminosity', 'source-in', 'source-out', 'source-atop', 'destination-over', 'destination-in',
+    'destination-out', 'destination-atop', 'xor', 'copy', 'source-over');
+
+{ One operator: its code and whether it clears outside the shape, as compared lines; then digests of the
+  separable formula over an 11 x 11 grid of channels, of the non-separable one over 6 x 6 colours and of
+  Porter-Duff's factors over 6 x 6 alphas, as an informational line. Each of the three runs for every operator,
+  whichever of them the painter would call for it. }
+procedure BlendCase(const AName: string);
+const
+  Channels: array[0..10] of Integer = (0, 1, 2, 4, 5, 8, 10, 12, 14, 15, 16);
+  Colours: array[0..5, 0..2] of Integer = ((0, 0, 0), (16, 16, 16), (3, 6, 10), (14, 2, 5), (8, 8, 8),
+    (12, 4, 16));
+  Alphas: array[0..5] of Integer = (0, 2, 4, 8, 13, 16);
+var
+  op, i, j: Integer;
+  hs, hn, hp: UInt64;
+  red, green, blue, fa, fb: Double;
+begin
+  NextCase;
+  op := BlendOpOf(AName);
+  Line('mode [' + AName + '] op ' + I2S(op) + ' clears ' + B(BlendClearsOutside(op)));
+  hs := FnvOffset;
+  for i := 0 to High(Channels) do
+    for j := 0 to High(Channels) do
+      FnvAdd(hs, DoubleBits(BlendChannel(op, Sixteenths(Channels[i]), Sixteenths(Channels[j]))));
+  hn := FnvOffset;
+  for i := 0 to High(Colours) do
+    for j := 0 to High(Colours) do
+    begin
+      BlendNonSeparable(op, Sixteenths(Colours[i, 0]), Sixteenths(Colours[i, 1]), Sixteenths(Colours[i, 2]),
+        Sixteenths(Colours[j, 0]), Sixteenths(Colours[j, 1]), Sixteenths(Colours[j, 2]), red, green, blue);
+      FnvAdd(hn, DoubleBits(red) + ' ' + DoubleBits(green) + ' ' + DoubleBits(blue));
+    end;
+  hp := FnvOffset;
+  for i := 0 to High(Alphas) do
+    for j := 0 to High(Alphas) do
+    begin
+      PorterDuffOf(op, Sixteenths(Alphas[i]), Sixteenths(Alphas[j]), fa, fb);
+      FnvAdd(hp, DoubleBits(fa) + ' ' + DoubleBits(fb));
+    end;
+  Info('separable ' + DigestText(hs) + ' nonseparable ' + DigestText(hn) + ' porterduff ' + DigestText(hp));
+end;
+
+procedure SectionBlend;
+var
+  i: Integer;
+begin
+  BeginSection('blend');
+  for i := 0 to High(BlendNames) do
+    BlendCase(BlendNames[i]);
+  BlendCase('  Soft-LIGHT ');
+  BlendCase('DARKEN');
+  BlendCase('dar' + U([$212A]) + 'en');
+end;
+
+const
+  HairW = 32;
+  HairH = 20;
+
+{ HairSegment over a fresh 32 x 20 coverage: segments of AWidth sixteenths, each four sixteenths of
+  coordinates (x0, y0, x1, y1), clipped to AClip; prints the pixels touched and a digest of their coverage. }
+procedure HairCase(AWidth: Integer; const AClip: array of Integer; const ASegments: array of Integer);
+var
+  c: THairCtx;
+  i: Integer;
+  h: UInt64;
+  sum: Int64;
+begin
+  NextCase;
+  SetLength(GHairCov, 0);
+  SetLength(GHairCov, HairW * HairH);
+  SetLength(GHairTouched, 0);
+  c.W := Sixteenths(AWidth);
+  c.Bw := HairW;
+  c.Clip.Left := AClip[0];
+  c.Clip.Top := AClip[1];
+  c.Clip.Right := AClip[2];
+  c.Clip.Bottom := AClip[3];
+  c.NTouched := 0;
+  i := 0;
+  while i + 3 <= High(ASegments) do
+  begin
+    HairSegment(c, Sixteenths(ASegments[i]), Sixteenths(ASegments[i + 1]), Sixteenths(ASegments[i + 2]),
+      Sixteenths(ASegments[i + 3]));
+    Inc(i, 4);
+  end;
+  h := FnvOffset;
+  sum := 0;
+  for i := 0 to c.NTouched - 1 do
+  begin
+    FnvAdd(h, I2S(GHairTouched[i]) + ' ' + I2S(GHairCov[GHairTouched[i]]));
+    sum := sum + GHairCov[GHairTouched[i]];
+  end;
+  Line('segments ' + I2S(Length(ASegments) div 4) + ' width ' + I2S(AWidth) + '/16');
+  Info('touched ' + I2S(c.NTouched) + ' coverage ' + IntToStr(sum) + ' ' + DigestText(h));
+end;
+
+procedure SectionHairline;
+begin
+  BeginSection('hairline');
+  { along x, along y, a diagonal, a steep one, reversed }
+  HairCase(16, [0, 0, HairW, HairH], [40, 56, 324, 56]);
+  HairCase(16, [0, 0, HairW, HairH], [88, 16, 88, 252]);
+  HairCase(16, [0, 0, HairW, HairH], [20, 28, 408, 290]);
+  HairCase(8, [0, 0, HairW, HairH], [160, 8, 196, 312]);
+  HairCase(16, [0, 0, HairW, HairH], [320, 160, 48, 64]);
+  { wide, through a smaller clip from outside the bitmap }
+  HairCase(22, [2, 1, 30, 18], [-80, 117, 640, 202]);
+  { a closed star: crossings add up, and the coverage caps at 65535 }
+  HairCase(20, [0, 0, HairW, HairH], [256, 32, 96, 288, 96, 288, 480, 112, 480, 112, 32, 112, 32, 112, 416, 288,
+    416, 288, 256, 32, 256, 32, 256, 32]);
+  { a point draws nothing; a segment that ends 1.3e8 px to the right is clipped }
+  HairCase(16, [0, 0, HairW, HairH], [80, 80, 80, 80]);
+  HairCase(16, [0, 0, HairW, HairH], [16, 16, MaxInt, 16]);
+end;
+{$ENDIF}
+
 var
   i: Integer;
 begin
@@ -1054,5 +1234,10 @@ begin
   SectionZips;
   SectionAddOns;
   SectionStrings;
+  {$IFDEF TY_PAINTERMATH}
+  SectionBlur;
+  SectionBlend;
+  SectionHairline;
+  {$ENDIF}
   Writeln('CORE TRANSCRIPT END');
 end.
