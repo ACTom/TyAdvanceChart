@@ -39,6 +39,9 @@
       <Item>
         <PackageName Value="tyadvancechart"/>
       </Item>
+      <Item>
+        <PackageName Value="SynEdit"/>
+      </Item>
     </RequiredPackages>
     <Units>
       <Unit>
