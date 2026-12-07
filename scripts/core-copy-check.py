@@ -1678,15 +1678,18 @@ def remove_work_child(work, child):
 
 
 def snapshot_copy(args):
-    """Copies the copy into the work folder and checks the result; only the snapshot is used from here on."""
+    """Copies the copy into the work folder and checks the result; only the snapshot is used from here on.
+    The copies get the time of copying, not their sources' (shutil.copy, not copy2): the work folder is often in
+    the system's temporary directory, where a cleanup such as Windows' Storage Sense deletes files by their date,
+    and it did delete a snapshot's older files in the middle of a run (2026-12-08)."""
     remove_work_child(args.work, args.snapshot)
-    shutil.copytree(args.core, args.snapshot)
+    shutil.copytree(args.core, args.snapshot, copy_function=shutil.copy)
     remove_work_child(args.work, args.transcript_snapshot)
     os.makedirs(args.transcript_snapshot)
     for name in TRANSCRIPT_SOURCES:
         shutil.copyfile(os.path.join(TESTS_DIR, name), os.path.join(args.transcript_snapshot, name))
     shutil.copytree(os.path.join(TESTS_DIR, TRANSCRIPT_FIXTURES),
-                    os.path.join(args.transcript_snapshot, TRANSCRIPT_FIXTURES))
+                    os.path.join(args.transcript_snapshot, TRANSCRIPT_FIXTURES), copy_function=shutil.copy)
     sites = conditional_sites(args.snapshot)
     problems = (check_baseline(args.snapshot) + check_units(args.snapshot) + check_unit_settings(args.snapshot)
                 + check_line_lengths(args.snapshot) + check_conditional_limit(args.snapshot, sites)
@@ -1733,12 +1736,14 @@ def changed_since_snapshot(core, snapshot):
 
 
 def export_commit(repo, commit, folder):
-    """Extracts git archive of commit into folder, which is created."""
+    """Extracts git archive of commit into folder, which is created. The files get the time of extracting, not the
+    commit's (see snapshot_copy: a cleanup of the temporary directory goes by the files' dates)."""
     os.makedirs(folder)
     archive = folder + ".tar"
     git(repo, "archive", "--format=tar", "--output=" + archive, commit)
+    now = time.time()
     with tarfile.open(archive) as tar:
-        tar.extractall(folder, filter="data")
+        tar.extractall(folder, filter=lambda member, path: tarfile.data_filter(member, path).replace(mtime=now))
     os.remove(archive)
 
 
