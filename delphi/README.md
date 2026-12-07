@@ -422,8 +422,9 @@ and what its runs give.
   for `--list` and `--all --format=plain`, line by line, but for the times and code addresses.
 - `expected/tests.txt`: the set's tests as FPC lists them, `Suite.Test` in its order; the Delphi
   runner's `--list` must give the same lines. `expected/tests.dcc64.txt` and `tests.dcc32.txt`: every
-  test that does not pass under that compiler, with its outcome (`failure`, `error`, `ignored`, or
-  `hang` for a suite, written `Suite.*`) and the reason, tab-separated.
+  test that does not pass under that compiler, with its outcome (`failure`, `error` or `ignored`) and
+  the reason, tab-separated. A suite that hangs fails `--tests` and cannot be pinned: a hang is fixed,
+  not pinned.
 
 ## Running
 

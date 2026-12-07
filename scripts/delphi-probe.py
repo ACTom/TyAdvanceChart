@@ -65,14 +65,21 @@ looks for an include next to the source file before it looks on the include path
                  --list must give the tests of delphi/tests/expected/tests.txt line by line (Suite.Test, in
                  the order FPC lists them). Then it runs every suite in a process of its own, --jobs at a
                  time (default 8), and kills a suite that runs longer than --suite-timeout seconds (default
-                 300): the suite has hung. dcc64 runs twice, as a Delphi program starts and with
-                 TY_FP_MASK_FPC=1 (the runner unmasks the floating-point exceptions an FPC program starts
-                 with unmasked), dcc32 once. The tests that did not pass must be exactly the lines of
+                 300): the suite has hung, which fails the run. A suite must print a whole report (every
+                 one of its tests, and numbers that agree with them) and exit with the code the runner
+                 gives for its failures and errors (FPC's rule: 1 for a failure, 2 for an error, 3 for
+                 both, else 0), or the run fails: a suite that dies after its report does not pass.
+                 dcc64 runs twice, as a Delphi program starts and with TY_FP_MASK_FPC=1 (the runner
+                 unmasks the floating-point exceptions an FPC program starts with unmasked, and says so
+                 on standard error: every suite of that run must write MASK_FPC_SAID there, or the run
+                 fails), dcc32 once. The tests that did not pass must be exactly the lines of
                  delphi/tests/expected/tests.dcc64.txt (both runs) or tests.dcc32.txt: the test as
-                 Suite.Test (a hung suite as Suite.*), its outcome (failure, error, ignored or hang) and
-                 why, separated by tabs, in the order of tests.txt; a why that is empty or TODO fails.
+                 Suite.Test, its outcome (failure, error or ignored) and why, separated by tabs, in the
+                 order of tests.txt; a why that is empty or TODO fails, and so does a line that pins a
+                 hang (Suite.*, hang): a hang is fixed, not pinned.
                  Prints per compiler and run a line 'tests <compiler>: run N, ignored I, failures F,
-                 errors E, hangs H'. It also builds delphi/tests/tyadvchart_fpcunit.dpr, the stand-in's
+                 errors E, hangs H', and for the TY_FP_MASK_FPC=1 run how many suites said so. It also
+                 builds delphi/tests/tyadvchart_fpcunit.dpr, the stand-in's
                  self-test, with FPC (FPC's own fpcunit and runner, no debug information: --fpc) and with
                  dcc32 and dcc64 (the stand-in), runs each with --list and with --all --format=plain, and
                  requires of dcc the exit codes and the output FPC gives, line by line, once the times and
@@ -93,8 +100,9 @@ looks for an include next to the source file before it looks on the include path
                  the set register (RegisterTest in their code), and tests.dcc32.txt and tests.dcc64.txt
                  from this run: a line pinned before with the same outcome keeps its why, any other gets
                  TODO, so that the next --tests fails until it is filled in. It writes nothing when a
-                 program does not build, the self-test or a list differs, a suite gives no report or
-                 dcc64's two runs differ.
+                 program does not build, the self-test or a list differs, a suite's report or exit code
+                 is wrong, a suite of the TY_FP_MASK_FPC=1 run does not say so or dcc64's two runs
+                 differ.
 --jobs N         with --tests: suites run at the same time (default 8).
 --suite-timeout S  with --tests: seconds a suite may run before it is killed as hung (default 300).
 --fpc PATH       FPC's command-line compiler for --fcl, --num and --tests (default: DEFAULT_FPC, FPC 3.2.2 of
@@ -175,7 +183,10 @@ FPCUNIT_DPR = os.path.join(ROOT, 'delphi', 'tests', 'tyadvchart_fpcunit.dpr')
 TESTS_UNITS = [TESTS_DIR, os.path.join(TESTS_DIR, 'support'), FPCUNIT_DIR]
 TESTS_LIST = os.path.join(ROOT, 'delphi', 'tests', 'expected', 'tests.txt')
 TESTS_PINNED = os.path.join(ROOT, 'delphi', 'tests', 'expected', 'tests.%s.txt')  # % the dcc compiler
-TESTS_OUTCOMES = ('failure', 'error', 'ignored', 'hang')
+TESTS_OUTCOMES = ('failure', 'error', 'ignored')  # what a pinned line may say; a hang is fixed, not pinned
+# what delphi/tests/fpcunit/tyconsolerunner.pas (RunTestsMain) writes on standard error when TY_FP_MASK_FPC=1
+MASK_FPC_SAID = ('TY_FP_MASK_FPC=1: invalid operation, division by zero and overflow unmasked, as an FPC '
+                 'program starts')
 TESTS_BUILD_TIMEOUT = 900
 
 MSG_RE = re.compile(r'\b([EWFH])(\d{4})\b')
@@ -611,19 +622,23 @@ def list_lines(output_lines):
 
 
 def run_capture(cmd, cwd, timeout, env=None):
-    """Runs a program with no input; returns (exit code, output lines without their carriage returns), the
-    exit code None when it was killed after TIMEOUT seconds, or (None, [why]) when it could not start."""
+    """Runs a program with no input; returns (exit code, output lines, standard error's lines), the lines
+    without their carriage returns, the exit code None when it was killed after TIMEOUT seconds, or
+    (None, [why], []) when it could not start."""
     try:
         p = subprocess.run(cmd, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                            timeout=timeout, env=env)
     except subprocess.TimeoutExpired:
-        return None, ['timeout after %d seconds' % timeout]
+        return None, ['timeout after %d seconds' % timeout], []
     except OSError as e:
-        return None, ['cannot run %s: %s' % (cmd[0], e)]
-    lines = [l.rstrip('\r') for l in p.stdout.decode('utf-8', 'replace').split('\n')]
-    if lines and lines[-1] == '':
-        lines = lines[:-1]
-    return p.returncode, lines
+        return None, ['cannot run %s: %s' % (cmd[0], e)], []
+    out = []
+    for data in (p.stdout, p.stderr):
+        lines = [l.rstrip('\r') for l in data.decode('utf-8', 'replace').split('\n')]
+        if lines and lines[-1] == '':
+            lines = lines[:-1]
+        out.append(lines)
+    return p.returncode, out[0], out[1]
 
 
 def build_dcc_program(exe, tmp, dpr, extra_units):
@@ -683,7 +698,7 @@ def selftest(exes, tmp):
             continue
         runs = []
         for args in (['--list'], ['--all', '--format=plain']):
-            rc, lines = run_capture([prog] + args, d, TIMEOUT, env)
+            rc, lines, _ = run_capture([prog] + args, d, TIMEOUT, env)
             runs.append((' '.join(args), rc, selftest_normalised(lines)))
         got[c] = runs
     if 'fpc' not in got:
@@ -714,7 +729,8 @@ def selftest(exes, tmp):
 def suite_results(suite, tests, rc, lines):
     """The outcome of each test of SUITE (TESTS, its 'Suite.Test' names in order) in a runner's plain report:
     {name: (outcome, the first line of its message)} for the tests that did not pass, the number of run
-    tests, and the problems found (empty when the report is whole and consistent)."""
+    tests, and the problems found (empty when the report is whole and consistent and RC is the exit code
+    the runner gives for it)."""
     if rc is None:
         return {suite + '.*': ('hang', lines[0] if lines else '')}, 0, []
     numbers = {}
@@ -747,22 +763,39 @@ def suite_results(suite, tests, rc, lines):
             counted['failure']):
         problems.append('%s: the report says run %s, errors %s, failures %s; its lines say otherwise' % (
             suite, numbers.get('run tests'), numbers.get('errors'), numbers.get('failures')))
+    # The runner's exit code is FPC's (tyconsolerunner.pas, TProgressWriter.GetExitCode, as consoletestrunner
+    # does): 1 when a test failed, 2 when one raised an error, 3 for both, else 0; an ignored test counts as
+    # neither. A whole report with another code is a process that died after writing it.
+    want = (1 if counted['failure'] else 0) | (2 if counted['error'] else 0)
+    if rc != want:
+        problems.append('%s: exit code %s, but the runner gives %d for %d failures and %d errors (did it die '
+                        'after its report?)' % (suite, rc, want, counted['failure'], counted['error']))
     return results, numbers['run tests'], problems
 
 
 def run_suites(prog, suites, tests_of, jobs, timeout, env):
     """Runs every suite of SUITES in a process of its own, JOBS at a time; returns ({name: (outcome, message)}
-    for every test that did not pass and every hung suite, run tests, problems)."""
+    for every test that did not pass and every hung suite, run tests, problems, how many suites wrote
+    MASK_FPC_SAID on standard error). With TY_FP_MASK_FPC=1 in ENV, a suite that ran to its end without
+    writing it is a problem: the variable did not take effect."""
+    masked = env.get('TY_FP_MASK_FPC') == '1'
+
     def one(suite):
-        rc, lines = run_capture([prog, '--suite=' + suite, '--format=plain'], TESTS_DIR, timeout, env)
-        return suite_results(suite, tests_of[suite], rc, lines)
-    results, run, problems = {}, 0, []
+        rc, lines, err = run_capture([prog, '--suite=' + suite, '--format=plain'], TESTS_DIR, timeout, env)
+        r, n, p = suite_results(suite, tests_of[suite], rc, lines)
+        said = MASK_FPC_SAID in err
+        if masked and rc is not None and not said:
+            p.append('%s: run with TY_FP_MASK_FPC=1, but the runner did not write on standard error: %s'
+                     % (suite, MASK_FPC_SAID))
+        return r, n, p, said
+    results, run, problems, said = {}, 0, [], 0
     with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as pool:
-        for r, n, p in pool.map(one, suites):
+        for r, n, p, s in pool.map(one, suites):
             results.update(r)
             run += n
             problems += p
-    return results, run, problems
+            said += s
+    return results, run, problems, said
 
 
 def read_pinned(path):
@@ -800,7 +833,9 @@ def compare_pinned_tests(results, pinned):
             diffs.append('%s: pinned as %s, but %s (%s)' % (name, pinned[name][0], results[name][0],
                                                              results[name][1][:200]))
     for name, (outcome, why) in sorted(pinned.items()):
-        if outcome not in TESTS_OUTCOMES:
+        if outcome == 'hang':
+            diffs.append('%s: pinned as hang, which is refused: a hang is fixed, not pinned' % name)
+        elif outcome not in TESTS_OUTCOMES:
             diffs.append('%s: outcome %s is none of %s' % (name, outcome, ', '.join(TESTS_OUTCOMES)))
         if why.strip() in ('', 'TODO'):
             diffs.append('%s: no reason given (%s)' % (name, why or 'empty'))
@@ -815,7 +850,7 @@ def main_tests(args, exes, tmp):
             print('the Lazarus test runner %s is not there: build tests/tyadvchart_tests.lpi first'
                   % os.path.relpath(LAZARUS_RUNNER, ROOT))
             return 1
-        rc, lines = run_capture([LAZARUS_RUNNER, '--list'], TESTS_DIR, TIMEOUT)
+        rc, lines, _ = run_capture([LAZARUS_RUNNER, '--list'], TESTS_DIR, TIMEOUT)
         suites = registered_suites(neutral_test_set())
         expected = [t for t in list_lines(lines) if t.split('.', 1)[0].lower() in suites]
         if rc != 0 or not expected:
@@ -877,7 +912,7 @@ def main_tests(args, exes, tmp):
             placed_prog = os.path.join(TESTS_DIR, 'tyadvchart_dtests_%s.exe' % c)
             shutil.copyfile(prog, placed_prog)
             placed.append(placed_prog)
-            rc, lines = run_capture([placed_prog, '--list'], TESTS_DIR, TIMEOUT, env)
+            rc, lines, _ = run_capture([placed_prog, '--list'], TESTS_DIR, TIMEOUT, env)
             listed = list_lines(lines)
             if rc != 0 or listed != expected:
                 errors += 1
@@ -895,11 +930,15 @@ def main_tests(args, exes, tmp):
                     continue
                 e = dict(env)
                 e.update(extra)
-                results, run, problems = run_suites(placed_prog, suites, tests_of, args.jobs, args.suite_timeout, e)
+                results, run, problems, said = run_suites(placed_prog, suites, tests_of, args.jobs,
+                                                          args.suite_timeout, e)
                 runs[label] = results
                 count = lambda o: sum(1 for v in results.values() if v[0] == o)
                 print('tests %s: run %d, ignored %d, failures %d, errors %d, hangs %d' % (
                     label, run, count('ignored'), count('failure'), count('error'), count('hang')))
+                if extra:
+                    print('tests %s: %d of %d suites wrote on standard error: %s' % (label, said, len(suites),
+                                                                                   MASK_FPC_SAID))
                 if problems:
                     errors += 1
                     for p in problems[:10]:
