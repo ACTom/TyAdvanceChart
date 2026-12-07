@@ -26,7 +26,7 @@ unit tyControls.AdvanceChart;
 interface
 uses
   Classes, SysUtils, Math, Types, Controls, Graphics, LCLType, ExtCtrls,
-  BGRABitmap,
+  tyControls.Bitmap,
   tyControls.Types, tyControls.Base, tyControls.Painter, tyControls.StyleModel,
   tyControls.AdvanceChart.Types, tyControls.AdvanceChart.Option, tyControls.AdvanceChart.OptionMerge,
   tyControls.AdvanceChart.Media,
@@ -425,7 +425,7 @@ type
   { [R7-AJ] an incremental layer of one zlevel (FProgLayers) }
   TTyProgLayer = record
     Level: Integer;
-    Bmp, Seen: TBGRABitmap;
+    Bmp, Seen: TTyBitmap;
     LastPos: Integer;
     InOrder, Drawn, Touched: Boolean;
   end;
@@ -583,7 +583,7 @@ type
     then on -- or leave it nil; the answer is kept (ForgetResolvedImages
     asks again). Upstream loads the URL; this control never fetches. }
   TTyChartResolveImageEvent = procedure(Sender: TObject; const AUrl: string;
-    var AImage: TBGRABitmap) of object;
+    var AImage: TTyBitmap) of object;
   { [R2-I8] one axis' BaseAxisPointer, as far as its label goes: the memo
     render() keeps (PointerDrawLabelText) }
   TTyPtrMemoEntry = record
@@ -1154,7 +1154,7 @@ type
     FProgLayerRegionOn: Boolean;
     FProgLayerRegion: TTyXYWH;
     FListTailAt: Integer;
-    FProgUnder, FProgWork: TBGRABitmap;
+    FProgUnder, FProgWork: TTyBitmap;
     FProgBlitAt, FProgCapW, FProgCapH, FProgCapPPI, FProgCapScale: Integer;
     { [R7-AJ] WHAT THE FULL PAINT DREW AFTER ITS FIRST BLIT (FProgBlitLevel's
       layer at FProgBlitAt), in its order, for a progress frame to draw
@@ -1321,12 +1321,12 @@ type
     FLnSlot: Integer;
     { [spec 242] the solving lines series' lineStyle.color as a gradient }
     FLnSeriesGrad: TTyChartGradient;
-    FTrailLayer: TBGRABitmap;
+    FTrailLayer: TTyBitmap;
     { [R7-AH] a trail's layer per zlevel (allocateZlevels gives each trail
       key a level of its own), drawn by PaintZLevelsCut }
     FTrailLevels: array of record
       Level: Integer;
-      Bmp: TBGRABitmap;
+      Bmp: TTyBitmap;
     end;
     { [R7-AB] the trail layer's elements as last painted (FTrailSnapOk):
       under useDirtyRect the next frame repaints the blocks round what
@@ -1937,8 +1937,8 @@ type
       FDrPending (something asked for a frame), FDrQueued (the flush is
       queued), FDrFlushed (the frame is prepared and its rects invalidated:
       the paint only composites). }
-    FDrWork: TBGRABitmap;
-    FDrBase: TBGRABitmap;
+    FDrWork: TTyBitmap;
+    FDrBase: TTyBitmap;
     FDrBaseOk: Boolean;
     FDrCapture: Boolean;
     { [R7-W] WHAT THE COMPONENTS DRAWN BEFORE THE LIST LEAVE ON THE CANVAS
@@ -2008,7 +2008,7 @@ type
     FCompDrawn: TTyCompPartArray;
     FDrSnap: TTyDirtySnap;
     FDrSnapOk: Boolean;
-    FDrDyn: TBGRABitmap;
+    FDrDyn: TTyBitmap;
     FDrDynTiles: TTyZrRectArray;
     { [R7-Y] THE FRAME IN MOTION AS THE DYNAMIC LAYER LAST HOLDS IT: the
       whole frame (both layers' elements) with its paint rects, while a
@@ -2435,10 +2435,10 @@ type
     procedure PaintLoading(APainter: TTyPainter; const ARect: TRect;
       APPI: Integer; const AMeasurer: ITyTextMeasurer);
     procedure ExportOptsOrRaise(const AJson: string; out AOpts: TTyChartExportOpts);
-    function RenderExport(const AOpts: TTyChartExportOpts): TBGRABitmap;
+    function RenderExport(const AOpts: TTyChartExportOpts): TTyBitmap;
     { [R5-D] answers the type it wrote: a WebP is a PNG where libwebp
       cannot be loaded }
-    function WriteExport(AStream: TStream; ABmp: TBGRABitmap;
+    function WriteExport(AStream: TStream; ABmp: TTyBitmap;
       AType: TTyExportImageType): TTyExportImageType;
     procedure SetOptionText(const AValue: string);
     function GetOptionText: string;
@@ -2680,7 +2680,7 @@ type
     procedure RebuildBody;
     procedure PaintBody;
     procedure RenderToBody(ACanvas: TCanvas; const ARect: TRect; APPI: Integer);
-    function RenderToBitmapBody(const AOptsJson: string): TBGRABitmap;
+    function RenderToBitmapBody(const AOptsJson: string): TTyBitmap;
     { The half that needs a painter, because it has to MEASURE the labels before
       it can know how much room the plot has left. }
     procedure Relayout(APainter: TTyPainter; const ARect: TTyRectF;
@@ -3925,7 +3925,7 @@ type
     function CalendarGraphPoints(ASeriesIndex: Integer;
       ACal: TTyCalendar): TTyPointFArray;
     { [R2-J2] the image scope's URL resolver: OnResolveImage, once a URL }
-    function ResolveImageUrl(const AUrl: string): TBGRABitmap;
+    function ResolveImageUrl(const AUrl: string): TTyBitmap;
     procedure SymbolItems(ASeriesIndex: Integer; const ABase: TTySymbolSpec;
       out ASpecs: TTySymbolSpecArray; out AHas: TTyBoolArray);
     { [R2-J2] a series' per-item visual callbacks ('@Name' handlers): the
@@ -4583,7 +4583,7 @@ type
       on a raster canvas, into the device-px rect on one in device px }
     procedure DrCopyStatic(ACanvas: TCanvas; const APx: TRect);
     procedure DrDrawDynamic(ACanvas: TCanvas; const APx: TRect; ADstX, ADstY: Integer);
-    procedure DrCaptureBase(ABmp: TBGRABitmap);
+    procedure DrCaptureBase(ABmp: TTyBitmap);
     procedure StaticDrop;
     procedure SetUseDirtyRect(AValue: Boolean);
     procedure SetExactRendering(AValue: Boolean);
@@ -5335,7 +5335,7 @@ type
     function GetDataURL(const AOptsJson: string = ''): string;
     { renderToCanvas: the picture, unencoded. The caller frees it; nil for an
       image with no pixels. }
-    function RenderToBitmap(const AOptsJson: string = ''): TBGRABitmap;
+    function RenderToBitmap(const AOptsJson: string = ''): TTyBitmap;
     { [R2-J2] drop every picture OnResolveImage answered (and every URL it
       left unanswered): the next draw asks again }
     procedure ForgetResolvedImages;
@@ -5667,7 +5667,7 @@ type
       chart's PPI / 96), on a canvas spanning them all;
       `connectedBackgroundColor` fills it first. Not in a connected group:
       this chart's own export. }
-    function RenderConnectedToBitmap(const AOptsJson: string = ''): TBGRABitmap;
+    function RenderConnectedToBitmap(const AOptsJson: string = ''): TTyBitmap;
     procedure SaveConnectedToStream(AStream: TStream; const AOptsJson: string = '');
     { the type as SaveToFile takes it: the options', else the extension }
     procedure SaveConnectedToFile(const AFileName: string; const AOptsJson: string = '');

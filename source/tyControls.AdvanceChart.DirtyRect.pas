@@ -45,10 +45,11 @@ unit tyControls.AdvanceChart.DirtyRect;
   (TyElementsSame, by RTTI): zrender's REDRAW_BIT is set by whoever changes
   the element, and the port's elements are records rebuilt every frame.
 
-  PURE apart from BGRABitmap for the ink scan: no LCL, no painter. }
+  PURE apart from the bitmap type for the ink scan (tyControls.Bitmap): no
+  LCL, no painter. }
 interface
 uses
-  Types, Math, TypInfo, BGRABitmap, BGRABitmapTypes,
+  Types, Math, TypInfo, tyControls.Bitmap,
   tyControls.AdvanceChart.Types, tyControls.AdvanceChart.Shape, tyControls.AdvanceChart.Paint;
 
 type
@@ -177,7 +178,7 @@ function TyDirtyDiff(const AOld, ANew: TTyDirtySnap; out ARects: TTyZrRectArray)
 
 { the tiles of ABmp (ATile px square, clipped to the bitmap) holding any
   pixel that is not fully transparent, appended to ARects }
-procedure TyInkTiles(ABmp: TBGRABitmap; ATile: Integer; var ARects: TTyZrRectArray);
+procedure TyInkTiles(ABmp: TTyBitmap; ATile: Integer; var ARects: TTyZrRectArray);
 { a pool rect as pixels, clipped to AW x AH; False when nothing is left }
 function TyZrRectToPixels(const AR: TTyXYWH; AW, AH: Integer; out APx: TRect): Boolean;
 
@@ -826,10 +827,10 @@ begin
   Result := True;
 end;
 
-procedure TyInkTiles(ABmp: TBGRABitmap; ATile: Integer; var ARects: TTyZrRectArray);
+procedure TyInkTiles(ABmp: TTyBitmap; ATile: Integer; var ARects: TTyZrRectArray);
 var
   tx, ty, x, y, x1, y1, n: Integer;
-  p: PBGRAPixel;
+  p: PTyPixel;
   found: Boolean;
   r: TTyXYWH;
 begin

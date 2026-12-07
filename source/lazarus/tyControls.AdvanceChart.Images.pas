@@ -1,5 +1,5 @@
 unit tyControls.AdvanceChart.Images;
-{$I tyControls.AdvanceChart.Compiler.inc}
+{$I ../tyControls.AdvanceChart.Compiler.inc}
 { [F6a] THE PICTURES A CHART OPTION NAMES: a `data:` URL, and an image of
   a TImageList named `image://<list>/<index>`.
 
@@ -26,6 +26,14 @@ unit tyControls.AdvanceChart.Images;
   chart itself still loads nothing. A list reference whose list nobody has
   is asked about too.
 
+  THE TWO HALVES: what needs no image list -- the data URLs, the pictures
+  the chart made itself, the resolver, TyChartImage itself -- is
+  AdvanceChart.ImageCache, which the chart's own units use; this unit, the
+  LCL's half (Lazarus only), holds the image lists and answers ImageCache's
+  list hooks, which its initialization installs. Every name ImageCache
+  declares is declared here too and goes there, so a host's
+  `uses tyControls.AdvanceChart.Images` keeps compiling.
+
   THE OWNER is the chart's, and a resolve does not take a chart: the chart
   opens a SCOPE around the work that resolves (its build, its paint, an
   export) with TyChartImageScopeEnter / Leave, and a lookup by name falls back
@@ -46,8 +54,8 @@ unit tyControls.AdvanceChart.Images;
 interface
 
 uses
-  Classes, SysUtils, Math, base64, ImgList, GraphType, LCLType,
-  BGRABitmap, BGRABitmapTypes;
+  Classes, SysUtils, Math, ImgList, GraphType, LCLType,
+  tyControls.Bitmap, tyControls.AdvanceChart.ImageCache;
 
 { the registry: AName (case-insensitive, as component names are) -> AList.
   Registering a name again replaces it; nil unregisters. The registry does
@@ -59,11 +67,12 @@ function TyChartRegisteredImageList(const AName: string): TCustomImageList;
 
 type
   { [R2-J2] A URL the chart cannot load itself, answered: the bitmap (the
-    resolver's -- do not free it, do not keep it past the scope), or nil }
-  TTyChartImageUrlResolver = function(const AUrl: string): TBGRABitmap of object;
+    resolver's -- do not free it, do not keep it past the scope), or nil
+    (AdvanceChart.ImageCache's) }
+  TTyChartImageUrlResolver = tyControls.AdvanceChart.ImageCache.TTyChartImageUrlResolver;
 
 { the resolver a URL goes to inside a chart's scope; Enter answers the one
-  it replaced, which Leave puts back }
+  it replaced, which Leave puts back (AdvanceChart.ImageCache's) }
 function TyChartImageResolverEnter(AResolver: TTyChartImageUrlResolver): TTyChartImageUrlResolver;
 procedure TyChartImageResolverLeave(APrevious: TTyChartImageUrlResolver);
 
@@ -75,7 +84,8 @@ function TyChartImageScopeOwner: TComponent;
 
 { `image://name/index` or `name/index`: the name and the index; False for
   anything else (a data URL, an http URL, a name with characters a
-  component name cannot have, a negative or missing index) }
+  component name cannot have, a negative or missing index)
+  (AdvanceChart.ImageCache's) }
 function TyChartImageListRef(const ASource: string; out AName: string;
   out AIndex: Integer): Boolean;
 { the list a name resolves to: the registry, then the scope owner's
@@ -85,16 +95,17 @@ function TyChartFindImageList(const AName: string): TCustomImageList;
 { THE PICTURE for a source, at the resolution for ADevicePx device pixels of
   width (0 or less: the list's own width), or nil (no such picture). The
   bitmap is the cache's: do not free it, do not keep it past the next
-  resolve. ANatW, ANatH: its natural size in CSS px (0 when nil). }
+  resolve. ANatW, ANatH: its natural size in CSS px (0 when nil).
+  (AdvanceChart.ImageCache's) }
 function TyChartImage(const ASource: string; ADevicePx: Double;
-  out ANatW, ANatH: Double): TBGRABitmap;
-{ the natural size alone }
+  out ANatW, ANatH: Double): TTyBitmap;
+{ the natural size alone (AdvanceChart.ImageCache's) }
 function TyChartImageSize(const ASource: string; out AW, AH: Double): Boolean;
 
 { [Batch 152] an image the chart made itself (a heatmap layer), kept under
   AKey -- a 'data:' key no decoder reads -- for TyChartImage to answer; the
-  cache owns ABmp }
-procedure TyChartImageRegisterBitmap(const AKey: string; ABmp: TBGRABitmap);
+  cache owns ABmp (AdvanceChart.ImageCache's) }
+procedure TyChartImageRegisterBitmap(const AKey: string; ABmp: TTyBitmap);
 
 { every cached image-list bitmap dropped (a test's fresh start) }
 procedure TyChartImageFlush;
@@ -105,7 +116,7 @@ procedure TyChartImageFlush;
   list it finds and the generation of the lists' pictures -- which moves
   whenever a list a picture was taken from changes or is freed -- and
   [R2-I2] the picture's own content (TyChartImagePrint). Equal stamps, the
-  same picture. }
+  same picture. (AdvanceChart.ImageCache's, answered by this unit's hook) }
 function TyChartImageStamp(const ASource: string): string;
 
 { [R2-I2] THE CONTENT OF ONE PICTURE OF A LIST, every resolution of it: a
@@ -122,8 +133,6 @@ function TyChartImagePrint(AList: TCustomImageList; AIndex: Integer): UInt64;
 function TyChartImageListCachedCount(AList: TCustomImageList): Integer;
 
 implementation
-
-uses tyControls.AdvanceChart.Symbol;
 
 type
   { the registry's and the cache's watch on the lists they hold: a list
@@ -143,12 +152,9 @@ type
 
 var
   GRegistry: TStringList = nil;   { name -> list, case-insensitive }
-  GListCache: TStringList = nil;  { 'ptr/index/width' -> TBGRABitmap, owned }
-  GDataCache: TStringList = nil;  { data URL -> TBGRABitmap (or nil), owned }
+  GListCache: TStringList = nil;  { 'ptr/index/width' -> TTyBitmap, owned }
   GWatch: TTyImgWatch = nil;
   GScope: TComponent = nil;
-  { [R2-J2] the scope's URL resolver }
-  GResolver: TTyChartImageUrlResolver = nil;
   { [R2-F] moves with every list change or free (DropList) and every flush }
   GImageGeneration: Cardinal = 0;
 
@@ -322,52 +328,20 @@ end;
 
 function TyChartImageResolverEnter(AResolver: TTyChartImageUrlResolver): TTyChartImageUrlResolver;
 begin
-  Result := GResolver;
-  GResolver := AResolver;
+  Result := tyControls.AdvanceChart.ImageCache.TyChartImageResolverEnter(AResolver);
 end;
 
 procedure TyChartImageResolverLeave(APrevious: TTyChartImageUrlResolver);
 begin
-  GResolver := APrevious;
-end;
-
-{ [R2-J2] what the scope's resolver answers for a URL, nil without one }
-function ResolvedImage(const AUrl: string): TBGRABitmap;
-begin
-  Result := nil;
-  if Assigned(GResolver) and (AUrl <> '') then Result := GResolver(AUrl);
+  tyControls.AdvanceChart.ImageCache.TyChartImageResolverLeave(APrevious);
 end;
 
 { ---- names ---- }
 
 function TyChartImageListRef(const ASource: string; out AName: string;
   out AIndex: Integer): Boolean;
-var
-  s: string;
-  slash, i, v: Integer;
 begin
-  Result := False;
-  AName := '';
-  AIndex := -1;
-  s := ASource;
-  if Copy(s, 1, 8) = 'image://' then Delete(s, 1, 8);
-  slash := Pos('/', s);
-  if (slash <= 1) or (slash = Length(s)) then Exit;
-  { a component name: a letter or an underscore, then letters, digits and
-    underscores }
-  if not (s[1] in ['A'..'Z', 'a'..'z', '_']) then Exit;
-  for i := 2 to slash - 1 do
-    if not (s[i] in ['A'..'Z', 'a'..'z', '0'..'9', '_']) then Exit;
-  v := 0;
-  for i := slash + 1 to Length(s) do
-  begin
-    if not (s[i] in ['0'..'9']) then Exit;
-    if v > 100000000 then Exit;
-    v := v * 10 + Ord(s[i]) - Ord('0');
-  end;
-  AName := Copy(s, 1, slash - 1);
-  AIndex := v;
-  Result := True;
+  Result := tyControls.AdvanceChart.ImageCache.TyChartImageListRef(ASource, AName, AIndex);
 end;
 
 function TyChartFindImageList(const AName: string): TCustomImageList;
@@ -407,11 +381,11 @@ end;
 { one image of one resolution as a BGRA bitmap: the raw image is 32-bit
   B, G, R, A top to bottom (FillDescription), read pixel by pixel so the
   platform's own BGRA order does not matter }
-function ResolutionBitmap(ARes: TCustomImageListResolution; AIndex: Integer): TBGRABitmap;
+function ResolutionBitmap(ARes: TCustomImageListResolution; AIndex: Integer): TTyBitmap;
 var
   raw: TRawImage;
   q: PRGBAQuad;
-  px: PBGRAPixel;
+  px: PTyPixel;
   x, y, w, h: Integer;
 begin
   Result := nil;
@@ -421,14 +395,14 @@ begin
   h := ARes.Height;
   if (raw.Data = nil) or (w <= 0) or (h <= 0)
     or (raw.DataSize < UIntPtr(w * h * SizeOf(TRGBAQuad))) then Exit;
-  Result := TBGRABitmap.Create(w, h);
+  Result := TTyBitmap.Create(w, h);
   q := PRGBAQuad(raw.Data);
   for y := 0 to h - 1 do
   begin
     px := Result.ScanLine[y];
     for x := 0 to w - 1 do
     begin
-      px^ := BGRA(q^.Red, q^.Green, q^.Blue, q^.Alpha);
+      px^ := TyPixel(q^.Red, q^.Green, q^.Blue, q^.Alpha);
       Inc(px);
       Inc(q);
     end;
@@ -436,7 +410,7 @@ begin
   Result.InvalidateBitmap;
 end;
 
-{$I tyControls.AdvanceChart.ChecksOff.inc}
+{$I ../tyControls.AdvanceChart.ChecksOff.inc}
 function TyChartImageListCachedCount(AList: TCustomImageList): Integer;
 var
   i: Integer;
@@ -484,10 +458,10 @@ begin
     end;
   end;
 end;
-{$I tyControls.AdvanceChart.ChecksBack.inc}
+{$I ../tyControls.AdvanceChart.ChecksBack.inc}
 
 function ListImage(AList: TCustomImageList; AIndex: Integer;
-  ADevicePx: Double): TBGRABitmap;
+  ADevicePx: Double): TTyBitmap;
 var
   res: TCustomImageListResolution;
   base, key: string;
@@ -502,7 +476,7 @@ begin
   base := ListKeyPrefix(AList) + IntToStr(AIndex) + '/' + IntToStr(res.Width) + '#';
   key := base + IntToHex(TyChartImagePrint(AList, AIndex), 16);
   if GListCache = nil then GListCache := NewCache(True);
-  if GListCache.Find(key, k) then Exit(TBGRABitmap(GListCache.Objects[k]));
+  if GListCache.Find(key, k) then Exit(TTyBitmap(GListCache.Objects[k]));
   Result := ResolutionBitmap(res, AIndex);
   if Result = nil then Exit;
   Watcher.Watch(AList);
@@ -511,136 +485,20 @@ begin
   GListCache.AddObject(key, Result);
 end;
 
-function DataImage(const ASource: string): TBGRABitmap;
-var
-  k, comma: Integer;
-  head, raw: string;
-  ms: TStringStream;
-  bmp: TBGRABitmap;
-begin
-  Result := nil;
-  if Copy(ASource, 1, 5) <> 'data:' then Exit;
-  if GDataCache = nil then GDataCache := NewCache(True);
-  if GDataCache.Find(ASource, k) then
-    Exit(TBGRABitmap(GDataCache.Objects[k]));
-  comma := Pos(',', ASource);
-  if comma <= 0 then Exit;
-  head := LowerCase(Copy(ASource, 1, comma - 1));
-  if (Length(head) < 7) or (Copy(head, Length(head) - 6, 7) <> ';base64') then Exit;
-  bmp := nil;
-  try
-    raw := DecodeStringBase64(Copy(ASource, comma + 1, MaxInt));
-    ms := TStringStream.Create(raw);
-    try
-      bmp := TBGRABitmap.Create(ms);
-    finally
-      ms.Free;
-    end;
-  except
-    FreeAndNil(bmp);
-  end;
-  { kept even when it failed, so a broken image is not decoded every frame;
-    a long-running chart cycling through patterns does not grow forever }
-  if GDataCache.Count >= 64 then GDataCache.Clear;
-  GDataCache.AddObject(ASource, bmp);
-  Result := bmp;
-end;
-
 function TyChartImage(const ASource: string; ADevicePx: Double;
-  out ANatW, ANatH: Double): TBGRABitmap;
-var
-  s, nm: string;
-  idx: Integer;
-  L: TCustomImageList;
+  out ANatW, ANatH: Double): TTyBitmap;
 begin
-  Result := nil;
-  ANatW := 0;
-  ANatH := 0;
-  s := ASource;
-  if Copy(s, 1, 8) = 'image://' then Delete(s, 1, 8);
-  if Copy(s, 1, 5) = 'data:' then
-  begin
-    Result := DataImage(s);
-    if Result <> nil then
-    begin
-      ANatW := Result.Width;
-      ANatH := Result.Height;
-    end;
-    Exit;
-  end;
-  if TyChartImageListRef(s, nm, idx) then L := TyChartFindImageList(nm)
-  else L := nil;
-  if L = nil then
-  begin
-    { [R2-J2] a URL, or a list nobody has: the host's answer }
-    Result := ResolvedImage(s);
-    if Result <> nil then
-    begin
-      ANatW := Result.Width;
-      ANatH := Result.Height;
-    end;
-    Exit;
-  end;
-  Result := ListImage(L, idx, ADevicePx);
-  if Result = nil then Exit;
-  ANatW := L.Width;
-  ANatH := L.Height;
+  Result := tyControls.AdvanceChart.ImageCache.TyChartImage(ASource, ADevicePx, ANatW, ANatH);
 end;
 
 function TyChartImageSize(const ASource: string; out AW, AH: Double): Boolean;
-var
-  s, nm: string;
-  idx: Integer;
-  L: TCustomImageList;
-  bmp: TBGRABitmap;
 begin
-  AW := 0;
-  AH := 0;
-  s := ASource;
-  if Copy(s, 1, 8) = 'image://' then Delete(s, 1, 8);
-  if Copy(s, 1, 5) = 'data:' then
-  begin
-    bmp := DataImage(s);
-    Result := bmp <> nil;
-    if Result then
-    begin
-      AW := bmp.Width;
-      AH := bmp.Height;
-    end;
-    Exit;
-  end;
-  Result := False;
-  if TyChartImageListRef(s, nm, idx) then L := TyChartFindImageList(nm)
-  else L := nil;
-  if L = nil then
-  begin
-    { [R2-J2] the host's answer for a URL }
-    bmp := ResolvedImage(s);
-    Result := bmp <> nil;
-    if Result then
-    begin
-      AW := bmp.Width;
-      AH := bmp.Height;
-    end;
-    Exit;
-  end;
-  if (idx >= L.Count) or (L.Width <= 0) or (L.Height <= 0) then Exit;
-  AW := L.Width;
-  AH := L.Height;
-  Result := True;
+  Result := tyControls.AdvanceChart.ImageCache.TyChartImageSize(ASource, AW, AH);
 end;
 
-procedure TyChartImageRegisterBitmap(const AKey: string; ABmp: TBGRABitmap);
-var k: Integer;
+procedure TyChartImageRegisterBitmap(const AKey: string; ABmp: TTyBitmap);
 begin
-  if GDataCache = nil then GDataCache := NewCache(True);
-  if GDataCache.Find(AKey, k) then
-  begin
-    ABmp.Free;
-    Exit;
-  end;
-  if GDataCache.Count >= 64 then GDataCache.Clear;
-  GDataCache.AddObject(AKey, ABmp);
+  tyControls.AdvanceChart.ImageCache.TyChartImageRegisterBitmap(AKey, ABmp);
 end;
 
 procedure TyChartImageFlush;
@@ -650,29 +508,71 @@ begin
 end;
 
 function TyChartImageStamp(const ASource: string): string;
+begin
+  Result := tyControls.AdvanceChart.ImageCache.TyChartImageStamp(ASource);
+end;
+
+{ ---- ImageCache's list hooks ---- }
+
+{ the picture of a list reference: False when no list answers to AName (the
+  resolver's to answer), else the list's picture (nil: none) and its natural
+  size }
+function ListPicture(const AName: string; AIndex: Integer; ADevicePx: Double;
+  out AImage: TTyBitmap; out ANatW, ANatH: Double): Boolean;
 var
-  nm: string;
-  idx: Integer;
+  L: TCustomImageList;
+begin
+  AImage := nil;
+  ANatW := 0;
+  ANatH := 0;
+  L := TyChartFindImageList(AName);
+  Result := L <> nil;
+  if not Result then Exit;
+  AImage := ListImage(L, AIndex, ADevicePx);
+  if AImage = nil then Exit;
+  ANatW := L.Width;
+  ANatH := L.Height;
+end;
+
+{ the natural size of a list reference: False when no list answers to AName,
+  else AHas whether the list has that picture and AW, AH its size }
+function ListSize(const AName: string; AIndex: Integer; out AHas: Boolean;
+  out AW, AH: Double): Boolean;
+var
+  L: TCustomImageList;
+begin
+  AHas := False;
+  AW := 0;
+  AH := 0;
+  L := TyChartFindImageList(AName);
+  Result := L <> nil;
+  if not Result then Exit;
+  if (AIndex >= L.Count) or (L.Width <= 0) or (L.Height <= 0) then Exit;
+  AW := L.Width;
+  AH := L.Height;
+  AHas := True;
+end;
+
+{ the stamp of a list reference (TyChartImageStamp) }
+function ListStamp(const AName: string; AIndex: Integer): string;
+var
   lst: TCustomImageList;
 begin
-  Result := '';
-  if not TyChartImageListRef(ASource, nm, idx) then Exit;
-  lst := TyChartFindImageList(nm);
+  lst := TyChartFindImageList(AName);
   if lst = nil then Exit('-');
   { watched, so that its next change moves the generation }
   Watcher.Watch(lst);
   Result := ListKeyPrefix(lst) + IntToStr(GImageGeneration) + '/'
-    + IntToHex(TyChartImagePrint(lst, idx), 16);
+    + IntToHex(TyChartImagePrint(lst, AIndex), 16);
 end;
 
 initialization
-  { the pure symbol unit's natural size (symbolKeepAspect) }
-  TySymbolImageSize := @TyChartImageSize;
+  { the image lists answer ImageCache's list references }
+  TyChartImageSetListHooks(@ListPicture, @ListSize, @ListStamp);
 
 finalization
-  TySymbolImageSize := nil;
+  TyChartImageSetListHooks(nil, nil, nil);
   FreeAndNil(GWatch);
   FreeAndNil(GListCache);
-  FreeAndNil(GDataCache);
   FreeAndNil(GRegistry);
 end.

@@ -127,6 +127,8 @@ def build(fpc, lazarus, tycontrols, bgrabitmap, units, tmp):
     src = os.path.join(ROOT, 'source')
     cmd = [fpc, '-B', '-MObjFPC', '-Scghi', '-O1', '-g', '-gl', '-al', '-s', '-vewnq',
            '-Fu' + src, '-Fi' + src]
+    # the Lazarus side of the units that exist twice (tyControls.Bitmap: Measure uses it)
+    cmd += ['-Fu' + os.path.join(src, 'lazarus')]
     # the compiled core, then its sources; Lazarus' lazutils (LazUTF8)
     cmd += ['-Fu' + os.path.join(tycontrols, 'lib', 'x86_64-win64'), '-Fu' + os.path.join(tycontrols, 'source'),
             '-Fi' + os.path.join(tycontrols, 'source')]

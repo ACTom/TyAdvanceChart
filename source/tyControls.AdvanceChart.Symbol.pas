@@ -68,7 +68,7 @@ type
 
 { [F6a] THE NATURAL SIZE OF A PICTURE, CSS px -- what upstream reads off
   the loaded image for makeImage's 'center' layout (symbolKeepAspect). Set
-  by AdvanceChart.Images, which this pure unit cannot use; nil, or False, is a
+  by AdvanceChart.ImageCache, which this pure unit cannot use; nil, or False, is a
   picture not loaded: the box is the whole symbol box, as upstream's before
   its onload. }
 type

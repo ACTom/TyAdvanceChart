@@ -425,10 +425,10 @@ begin
       or (FProgLayers[k].Bmp.Height <> AH) then
     begin
       FreeAndNil(FProgLayers[k].Bmp);
-      FProgLayers[k].Bmp := TBGRABitmap.Create(AW, AH, BGRAPixelTransparent);
+      FProgLayers[k].Bmp := TTyBitmap.Create(AW, AH, TyPixelTransparent);
     end
     else
-      FProgLayers[k].Bmp.Fill(BGRAPixelTransparent);
+      FProgLayers[k].Bmp.Fill(TyPixelTransparent);
     FProgLayers[k].LastPos := -1;
     { drawn whole, in paint order [R2-L] }
     FProgLayers[k].InOrder := True;
@@ -591,7 +591,7 @@ var
   i, idx, k, j: Integer;
   pe: PTyChartElement;
   any, sized, done: Boolean;
-  bmp: TBGRABitmap;
+  bmp: TTyBitmap;
   blitted: TTyIntegerArray;
 
   { [R7-AJ] this run of the list, for the progress frames: what the paint
@@ -672,16 +672,16 @@ begin
               paint draws, logged [was: at every blit, the last one kept] }
             if FProgCap and not FProgCapUnder then
             begin
-              if FProgUnder = nil then FProgUnder := TBGRABitmap.Create(bmp.Width, bmp.Height)
+              if FProgUnder = nil then FProgUnder := TTyBitmap.Create(bmp.Width, bmp.Height)
               else FProgUnder.SetSize(bmp.Width, bmp.Height);
-              FProgUnder.PutImage(0, 0, bmp, dmSet);
+              FProgUnder.PutImage(0, 0, bmp, tydmSet);
               for j := 0 to High(FProgLayers) do
               begin
                 if FProgLayers[j].Seen = nil then
-                  FProgLayers[j].Seen := TBGRABitmap.Create(FProgLayerW, FProgLayerH)
+                  FProgLayers[j].Seen := TTyBitmap.Create(FProgLayerW, FProgLayerH)
                 else
                   FProgLayers[j].Seen.SetSize(FProgLayerW, FProgLayerH);
-                FProgLayers[j].Seen.PutImage(0, 0, FProgLayers[j].Bmp, dmSet);
+                FProgLayers[j].Seen.PutImage(0, 0, FProgLayers[j].Bmp, tydmSet);
                 FProgLayers[j].Drawn := False;
               end;
               FProgBlitAt := i;
@@ -692,7 +692,7 @@ begin
               FProgLogOn := True;
               LogList(i + 1, pe^.ZLevel);
             end;
-            bmp.PutImage(0, 0, FProgLayers[k].Bmp, dmLinearBlend);
+            bmp.PutImage(0, 0, FProgLayers[k].Bmp, tydmLinearBlend);
           end;
         end;
       end;
@@ -780,7 +780,7 @@ end;
   [R7-AJ] Only the layers the patch changed (Touched). }
 procedure TTyCustomAdvanceChart.ProgLayerRegionRedraw;
 var
-  saved, lay: TBGRABitmap;
+  saved, lay: TTyBitmap;
   P: TTyPainter;
   R: TRect;
   zr, er: TTyXYWH;
@@ -792,7 +792,7 @@ var
   procedure Band(const ABand: TRect);
   begin
     if (ABand.Right > ABand.Left) and (ABand.Bottom > ABand.Top) then
-      lay.PutImagePart(ABand.Left, ABand.Top, saved, ABand, dmSet);
+      lay.PutImagePart(ABand.Left, ABand.Top, saved, ABand, tydmSet);
   end;
 
 begin
@@ -813,7 +813,7 @@ begin
     for k := 0 to High(FProgLayers) do FProgLayers[k].Touched := False;
     Exit;
   end;
-  saved := TBGRABitmap.Create(FProgLayerW, FProgLayerH);
+  saved := TTyBitmap.Create(FProgLayerW, FProgLayerH);
   kept := TyRenderKeptStrokes;
   TyRenderKeptStrokes := True;
   try
@@ -822,8 +822,8 @@ begin
       if not FProgLayers[k].Touched then Continue;
       FProgLayers[k].Touched := False;
       lay := FProgLayers[k].Bmp;
-      saved.PutImage(0, 0, lay, dmSet);
-      lay.FillRect(R, BGRAPixelTransparent, dmSet);
+      saved.PutImage(0, 0, lay, tydmSet);
+      lay.FillRect(R, TyPixelTransparent, tydmSet);
       P := NewPainter;
       try
         sc.Scale := s;
@@ -922,7 +922,7 @@ var
   w, h, x, y, i, idx, s, k, q, j, first: Integer;
   pa, pb: PLongWord;
   box, clip: TRect;
-  nb: TBGRABitmap;
+  nb: TTyBitmap;
   P: TTyPainter;
   pe: PTyChartElement;
   zr, er: TTyXYWH;
@@ -932,10 +932,10 @@ var
   done, wasOn: Boolean;
   wasLevel: Integer;
 
-  procedure Band(ADst: TBGRABitmap; const ABand: TRect);
+  procedure Band(ADst: TTyBitmap; const ABand: TRect);
   begin
     if (ABand.Right > ABand.Left) and (ABand.Bottom > ABand.Top) then
-      ADst.PutImagePart(ABand.Left, ABand.Top, FProgWork, ABand, dmSet);
+      ADst.PutImagePart(ABand.Left, ABand.Top, FProgWork, ABand, tydmSet);
   end;
 
 begin
@@ -998,12 +998,12 @@ begin
   if box.Right > box.Left then
   begin
     { a fresh bitmap, as BeginPaint's own is, holding the last paint }
-    nb := TBGRABitmap.Create(FProgWork.Width, FProgWork.Height);
+    nb := TTyBitmap.Create(FProgWork.Width, FProgWork.Height);
     try
-      nb.PutImage(0, 0, FProgWork, dmSet);
+      nb.PutImage(0, 0, FProgWork, tydmSet);
       nb.ClipRect := box;
-      nb.PutImage(0, 0, FProgUnder, dmSet);
-      nb.PutImage(0, 0, FProgLayers[first].Bmp, dmLinearBlend);
+      nb.PutImage(0, 0, FProgUnder, tydmSet);
+      nb.PutImage(0, 0, FProgLayers[first].Bmp, tydmLinearBlend);
       { NOT CLIPPED to the box: BGRA's antialiased fill is not the same
         inside a clip as without one -- a slanted edge's coverage is summed
         from where the clip cuts it, and rounds differently. What meets the
@@ -1061,7 +1061,7 @@ begin
                   k := ProgLayerAt(pe^.ZLevel);
                   if k < 0 then Continue;
                   nb.ClipRect := box;
-                  nb.PutImage(0, 0, FProgLayers[k].Bmp, dmLinearBlend);
+                  nb.PutImage(0, 0, FProgLayers[k].Bmp, tydmLinearBlend);
                   nb.ClipRect := clip;
                   Continue;
                 end;
@@ -1114,7 +1114,7 @@ begin
   for k := 0 to High(FProgLayers) do
     if FProgLayers[k].Drawn then
     begin
-      FProgLayers[k].Seen.PutImage(0, 0, FProgLayers[k].Bmp, dmSet);
+      FProgLayers[k].Seen.PutImage(0, 0, FProgLayers[k].Bmp, tydmSet);
       FProgLayers[k].Drawn := False;
     end;
   { blended onto the static canvas as the full paint's EndPaint blends }

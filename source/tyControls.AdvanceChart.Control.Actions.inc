@@ -1724,12 +1724,12 @@ begin
   Result.Height := Height * s;
 end;
 
-function TTyCustomAdvanceChart.RenderConnectedToBitmap(const AOptsJson: string): TBGRABitmap;
+function TTyCustomAdvanceChart.RenderConnectedToBitmap(const AOptsJson: string): TTyBitmap;
 var
   o: TTyChartExportOpts;
   charts: array of TTyCustomAdvanceChart;
   rects: TTyConnectedRectArray;
-  bmps: array of TBGRABitmap;
+  bmps: array of TTyBitmap;
   lay: TTyConnectedLayout;
   dpr: Double;
   i, n, w, h, ppi, nLine, nCol: Integer;
@@ -1771,7 +1771,7 @@ begin
       or (lay.Width > TyExportMaxSide) or (lay.Height > TyExportMaxSide) then Exit;
     w := Trunc(lay.Width);
     h := Trunc(lay.Height);
-    Result := TBGRABitmap.Create(w, h, BGRAPixelTransparent);
+    Result := TTyBitmap.Create(w, h, TyPixelTransparent);
     { the background between the charts: a rect over the whole canvas,
       filled as zrender fills it -- 'none' is no fill }
     cb := nil;
@@ -1824,7 +1824,7 @@ begin
     for i := 0 to n - 1 do
       if bmps[i] <> nil then
         Result.PutImage(Floor(lay.X[i] + 0.5), Floor(lay.Y[i] + 0.5), bmps[i],
-          dmLinearBlend);
+          tydmLinearBlend);
   finally
     for i := 0 to n - 1 do bmps[i].Free;
   end;
@@ -1833,7 +1833,7 @@ end;
 procedure TTyCustomAdvanceChart.SaveConnectedToStream(AStream: TStream; const AOptsJson: string);
 var
   o: TTyChartExportOpts;
-  bmp: TBGRABitmap;
+  bmp: TTyBitmap;
 begin
   ExportOptsOrRaise(AOptsJson, o);
   bmp := RenderConnectedToBitmap(AOptsJson);
@@ -1849,7 +1849,7 @@ procedure TTyCustomAdvanceChart.SaveConnectedToFile(const AFileName: string;
   const AOptsJson: string);
 var
   o: TTyChartExportOpts;
-  bmp: TBGRABitmap;
+  bmp: TTyBitmap;
   fs: TFileStream;
   ext: string;
 begin
@@ -1877,7 +1877,7 @@ end;
 function TTyCustomAdvanceChart.GetConnectedDataURL(const AOptsJson: string): string;
 var
   o: TTyChartExportOpts;
-  bmp: TBGRABitmap;
+  bmp: TTyBitmap;
   ms: TMemoryStream;
   raw: RawByteString;
   wrote: TTyExportImageType;

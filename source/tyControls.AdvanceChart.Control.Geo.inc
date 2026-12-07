@@ -880,8 +880,8 @@ var
   lay: TTyHeatLayer;
   lo, hi: array of Double;
   sel: array of Boolean;
-  bmp: TBGRABitmap;
-  px: PBGRAPixel;
+  bmp: TTyBitmap;
+  px: PTyPixel;
   el: TTyChartElement;
   hash: UInt64;
   mask: TFPUExceptionMask;
@@ -1021,7 +1021,7 @@ begin
     hash := (hash xor lay.Bytes[k]) * UInt64($100000001b3);
   key := Format('data:image/x-ty-heatmap;base64,%dx%d-%s', [lay.PixW, lay.PixH,
     IntToHex(hash, 16)]);
-  bmp := TBGRABitmap.Create(lay.PixW, lay.PixH);
+  bmp := TTyBitmap.Create(lay.PixW, lay.PixH);
   n := 0;
   for i := 0 to lay.PixH - 1 do
   begin

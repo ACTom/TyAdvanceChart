@@ -5953,7 +5953,7 @@ end;
 procedure TTyCustomAdvanceChart.TipLayoutNow;
 var
   P: TTyPainter;
-  bmp: TBGRABitmap;
+  bmp: TTyBitmap;
   R: TRect;
   m: ITyTextMeasurer;
 begin
@@ -5963,7 +5963,7 @@ begin
     Round(FLastRect.Bottom));
   if (R.Right <= 0) or (R.Bottom <= 0) then Exit;
   m := NewTextMeasurer(FLastPPI);
-  bmp := TBGRABitmap.Create(R.Right, R.Bottom);
+  bmp := TTyBitmap.Create(R.Right, R.Bottom);
   P := NewPainter;
   try
     P.BeginPaintOn(nil, R, FLastPPI, bmp);
@@ -8193,7 +8193,7 @@ procedure TipTextShadow(P, AMp: TTyPainter; const ARect: TRect; const AText, AFo
   ASize, AWeight: Integer; AInk, AShadow: TTyColor; ABlur, AOffsetX, AOffsetY: Double);
 var
   m, s, mw, mh: Integer;
-  mask: TBGRABitmap;
+  mask: TTyBitmap;
   sc: TTyCanvasScale;
 begin
   if (P = nil) or (AMp = nil) or (P.Bitmap = nil) or (ARect.Right <= ARect.Left)
@@ -8204,7 +8204,7 @@ begin
   s := P.DeviceScale;
   sc.Scale := s;
   sc.DeviceUnits := False;
-  mask := TBGRABitmap.Create(mw * s, mh * s, BGRAPixelTransparent);
+  mask := TTyBitmap.Create(mw * s, mh * s, TyPixelTransparent);
   try
     AMp.BeginPaintOnScaled(nil, Rect(0, 0, mw, mh), P.PPI, mask, sc);
     TyCanvasBlend(AMp);

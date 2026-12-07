@@ -38,7 +38,9 @@ uses Classes, SysUtils, Math, Types, Controls, Graphics, Forms, fpcunit, testreg
      tyControls.AdvanceChart.Shape,
      tyControls.AdvanceChart.Scale, tyControls.AdvanceChart.Color, tyControls.AdvanceChart.Layout,
      tyControls.AdvanceChart.Builder, tyControls.AdvanceChart.Coord, tyControls.AdvanceChart.Option,
-     tyControls.AdvanceChart.VisualMap, tyControls.AdvanceChart.Render, tyControls.AdvanceChart;
+     tyControls.AdvanceChart.VisualMap, tyControls.AdvanceChart.Render, tyControls.AdvanceChart,
+     { TyFillRectAntialiasExact, TyRectFillMemoNew }
+     tyControls.AdvanceChart.FastBatch;
 
 type
   TLsChart = class(TTyAdvanceChart)

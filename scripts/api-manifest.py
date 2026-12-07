@@ -37,6 +37,8 @@ SECTIONS = ('public', 'published')
 ALIASES = {
     'qword': 'UInt64', 'pqword': 'PUInt64', 'ptrint': 'IntPtr', 'ptruint': 'UIntPtr',
     'sizeint': 'IntPtr', 'longword': 'Cardinal', 'longint': 'Integer',
+    # tyControls.Bitmap's neutral name for the bitmap: TBGRABitmap itself on Lazarus
+    'ttybitmap': 'TBGRABitmap',
 }
 ALIAS_RE = re.compile(r'\b(' + '|'.join(ALIASES) + r')\b', re.IGNORECASE)
 

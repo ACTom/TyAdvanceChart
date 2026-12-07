@@ -24,7 +24,7 @@ unit tyControls.AdvanceChart.Measure;
   line boxes. }
 interface
 uses
-  SysUtils, Math, Graphics, Classes,
+  SysUtils, Math, tyControls.Bitmap, Classes,
   tyControls.AdvanceChart.Types, tyControls.Painter;
 
 type

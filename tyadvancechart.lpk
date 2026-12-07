@@ -6,7 +6,7 @@
     <CompilerOptions>
       <Version Value="11"/>
       <SearchPaths>
-        <OtherUnitFiles Value="source"/>
+        <OtherUnitFiles Value="source;source/lazarus"/>
         <UnitOutputDirectory Value="lib/$(TargetCPU)-$(TargetOS)"/>
       </SearchPaths>
       <Conditionals Value="if GetIDEValue(&apos;LAZ_FULLVERSION&apos;) &gt;= 4990000 then CustomOptions += &apos; -dTY_LCL_FROM_4_99&apos;;"/>
@@ -134,8 +134,20 @@ Homepage: https://github.com/ACTom/TyAdvanceChart"/>
         <UnitName Value="tyControls.AdvanceChart.HeatLayer"/>
       </Item>
       <Item>
-        <Filename Value="source/tyControls.AdvanceChart.Images.pas"/>
+        <Filename Value="source/tyControls.AdvanceChart.ImageCache.pas"/>
+        <UnitName Value="tyControls.AdvanceChart.ImageCache"/>
+      </Item>
+      <Item>
+        <Filename Value="source/lazarus/tyControls.AdvanceChart.Images.pas"/>
         <UnitName Value="tyControls.AdvanceChart.Images"/>
+      </Item>
+      <Item>
+        <Filename Value="source/lazarus/tyControls.Bitmap.pas"/>
+        <UnitName Value="tyControls.Bitmap"/>
+      </Item>
+      <Item>
+        <Filename Value="source/lazarus/tyControls.AdvanceChart.FastBatch.pas"/>
+        <UnitName Value="tyControls.AdvanceChart.FastBatch"/>
       </Item>
       <Item>
         <Filename Value="source/tyControls.AdvanceChart.KeyNav.pas"/>

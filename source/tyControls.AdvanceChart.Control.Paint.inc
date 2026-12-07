@@ -5002,9 +5002,9 @@ begin
       end;
       if FProgCapUnder and not FProgLogBad and (P.Bitmap <> nil) and (P.Opacity = 1.0) then
       begin
-        if FProgWork = nil then FProgWork := TBGRABitmap.Create(P.Bitmap.Width, P.Bitmap.Height)
+        if FProgWork = nil then FProgWork := TTyBitmap.Create(P.Bitmap.Width, P.Bitmap.Height)
         else FProgWork.SetSize(P.Bitmap.Width, P.Bitmap.Height);
-        FProgWork.PutImage(0, 0, P.Bitmap, dmSet);
+        FProgWork.PutImage(0, 0, P.Bitmap, tydmSet);
         FProgCapW := w;
         FProgCapH := h;
         FProgCapPPI := APPI;
@@ -5050,14 +5050,14 @@ begin
 end;
 
 { [R2-J2] the scope's URL resolver: OnResolveImage, asked once a URL }
-function TTyCustomAdvanceChart.ResolveImageUrl(const AUrl: string): TBGRABitmap;
+function TTyCustomAdvanceChart.ResolveImageUrl(const AUrl: string): TTyBitmap;
 var i: Integer;
 begin
   Result := nil;
   if FResolvedImages <> nil then
   begin
     i := FResolvedImages.IndexOf(AUrl);
-    if i >= 0 then Exit(TBGRABitmap(FResolvedImages.Objects[i]));
+    if i >= 0 then Exit(TTyBitmap(FResolvedImages.Objects[i]));
   end;
   if not Assigned(FOnResolveImage) then Exit;
   if FResolvedImages = nil then
@@ -5259,15 +5259,15 @@ begin
   Result := Copy(FDrLastRects);
 end;
 
-procedure TTyCustomAdvanceChart.DrCaptureBase(ABmp: TBGRABitmap);
+procedure TTyCustomAdvanceChart.DrCaptureBase(ABmp: TTyBitmap);
 begin
   if ABmp = nil then Exit;
   if (FDrBase = nil) or (FDrBase.Width <> ABmp.Width) or (FDrBase.Height <> ABmp.Height) then
   begin
     FreeAndNil(FDrBase);
-    FDrBase := TBGRABitmap.Create(ABmp.Width, ABmp.Height);
+    FDrBase := TTyBitmap.Create(ABmp.Width, ABmp.Height);
   end;
-  FDrBase.PutImage(0, 0, ABmp, dmSet);
+  FDrBase.PutImage(0, 0, ABmp, tydmSet);
   FDrBaseOk := True;
 end;
 
@@ -5293,10 +5293,10 @@ begin
     or (FDrWork.Height <> R.Bottom * FDrScale) then
   begin
     FreeAndNil(FDrWork);
-    FDrWork := TBGRABitmap.Create(R.Right * FDrScale, R.Bottom * FDrScale);
+    FDrWork := TTyBitmap.Create(R.Right * FDrScale, R.Bottom * FDrScale);
   end;
   { what BeginPaint's own bitmap starts as }
-  FDrWork.Fill(BGRAPixelTransparent);
+  FDrWork.Fill(TyPixelTransparent);
   FDrBaseOk := False;
   FDrSnapOk := False;
   FDrSnap := nil;
@@ -5384,7 +5384,7 @@ begin
   for i := 0 to n - 1 do
   begin
     rp := DrRaster(px[i]);
-    FDrWork.PutImagePart(rp.Left, rp.Top, FDrBase, rp, dmSet);
+    FDrWork.PutImagePart(rp.Left, rp.Top, FDrBase, rp, tydmSet);
     box.X := px[i].Left;
     box.Y := px[i].Top;
     box.W := px[i].Right - px[i].Left;
@@ -5573,7 +5573,7 @@ begin
     or (FDrDyn.Height <> R.Bottom * FDrScale) then
   begin
     FreeAndNil(FDrDyn);
-    FDrDyn := TBGRABitmap.Create(R.Right * FDrScale, R.Bottom * FDrScale, BGRAPixelTransparent);
+    FDrDyn := TTyBitmap.Create(R.Right * FDrScale, R.Bottom * FDrScale, TyPixelTransparent);
     FDrDynTiles := nil;
     FDrAnimSnapOk := False;
     AFull := True;
@@ -5586,7 +5586,7 @@ begin
   for i := 0 to High(FDrDynTiles) do
   begin
     if TyZrRectToPixels(FDrDynTiles[i], R.Right, R.Bottom, pr) then
-      FDrDyn.FillRect(DrRaster(pr), BGRAPixelTransparent, dmSet);
+      FDrDyn.FillRect(DrRaster(pr), TyPixelTransparent, tydmSet);
     TyRepaintPoolAdd(APool, FDrDynTiles[i]);
   end;
   cur := nil;
@@ -5697,7 +5697,7 @@ begin
   for i := 0 to n - 1 do
   begin
     rp := DrRaster(px[i]);
-    FDrDyn.PutImagePart(rp.Left, rp.Top, FDrBase, rp, dmSet);
+    FDrDyn.PutImagePart(rp.Left, rp.Top, FDrBase, rp, tydmSet);
     box.X := px[i].Left;
     box.Y := px[i].Top;
     box.W := px[i].Right - px[i].Left;

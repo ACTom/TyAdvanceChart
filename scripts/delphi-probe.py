@@ -26,7 +26,9 @@ dcc's unit and include paths are, in this order: source/; delphi/core-delphi (th
 units and of the include that exist twice); delphi/core/units (the copy of TyControls' core);
 delphi/fcl; delphi/tests/compile-only (the two placeholders); the --standins folder. delphi/core/lazarus
 is never on them: it holds the Lazarus side of the same names. It is a folder of its own because dcc
-looks for an include next to the source file before it looks on the include path.
+looks for an include next to the source file before it looks on the include path. Nor is source/lazarus,
+the Lazarus side of the chart's own units that exist twice (tyControls.Bitmap, AdvanceChart.Images,
+AdvanceChart.FastBatch).
 
 --standins DIR   puts DIR (compile-only stand-ins) last on the unit and include paths.
 --all            compiles every unit under source/ except the control and the units that need the LCL
@@ -138,8 +140,12 @@ SOURCE_FULL_NAMES = ['tyControls.NumberText']
 UNITS = ['Types', 'StrConsts', 'JsMath', 'JsRegExp', 'Jitter', 'Locate', 'GeoFix', 'Connect', 'Catalog', 'NativeStr',
          'HashList', 'tyControls.NumberText']
 COMPILERS = ['dcc32', 'dcc64']
-# --all leaves out the control unit itself (PREFIX without the dot) and these, which need the LCL
-EXCLUDED = ['Render', 'Images', 'DirtyRect', 'ToolboxDlg', 'KeyNav']
+# --all leaves out the control unit itself (PREFIX without the dot) and these, which need the LCL or the
+# painter. ImageCache and Measure need tyControls.Bitmap, whose Delphi side a later step of phase 2 writes
+# (delphi/painter/), and Funnel, Tooltip and TipHtml use Measure: the five come off this list then, with Render
+# and DirtyRect. AdvanceChart.Images is no longer under source/: its Lazarus side is in source/lazarus/, which
+# all_units does not read and no dcc path holds.
+EXCLUDED = ['Render', 'DirtyRect', 'ToolboxDlg', 'KeyNav', 'ImageCache', 'Measure', 'Funnel', 'Tooltip', 'TipHtml']
 CORE_PREFIX = 'tyControls.'
 CORE_TAG = 'core.'  # how --all names a unit of the core copy
 CORE_DIR = os.path.join(ROOT, 'delphi', 'core', 'units')

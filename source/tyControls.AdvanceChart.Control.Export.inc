@@ -32,7 +32,7 @@ end;
   survives. A render at another size or PPI than the window's lays the chart
   out at that size, and the window's layout is put back afterwards: the
   legend, the dataZoom and the hit test answer from it. }
-function TTyCustomAdvanceChart.RenderExport(const AOpts: TTyChartExportOpts): TBGRABitmap;
+function TTyCustomAdvanceChart.RenderExport(const AOpts: TTyChartExportOpts): TTyBitmap;
 var
   w, h, ppi, ppi0: Integer;
   bg: TTyExportBg;
@@ -42,7 +42,7 @@ var
   measurer: ITyTextMeasurer;
   el: TTyChartElement;
   drawn: TTyChartViews;
-  scratch: TBGRABitmap;
+  scratch: TTyBitmap;
 begin
   Result := nil;
   if (Width <= 0) or (Height <= 0) then Exit;
@@ -69,7 +69,7 @@ begin
   finally
     owned.Free;
   end;
-  Result := TBGRABitmap.Create(w, h, BGRAPixelTransparent);
+  Result := TTyBitmap.Create(w, h, TyPixelTransparent);
   R := Rect(0, 0, w, h);
   measurer := NewTextMeasurer(ppi);
   P := NewPainter;
@@ -114,7 +114,7 @@ begin
       if (w <> Width) or (h <> Height) or (ppi <> ppi0) then
       begin
         FExportBare := True;
-        scratch := TBGRABitmap.Create(Width, Height);
+        scratch := TTyBitmap.Create(Width, Height);
         P := NewPainter;
         try
           measurer := NewTextMeasurer(ppi0);
@@ -142,10 +142,10 @@ begin
   end;
 end;
 
-function TTyCustomAdvanceChart.WriteExport(AStream: TStream; ABmp: TBGRABitmap;
+function TTyCustomAdvanceChart.WriteExport(AStream: TStream; ABmp: TTyBitmap;
   AType: TTyExportImageType): TTyExportImageType;
 var
-  jpg: TBGRABitmap;
+  jpg: TTyBitmap;
   writer: TFPWriterJPEG;
   webp: TBGRAWriterWebP;
   ms: TMemoryStream;
@@ -183,10 +183,10 @@ begin
   end;
   { A CANVAS MAKES A JPEG OF ITS PIXELS OVER OPAQUE BLACK -- the format has
     no alpha -- at its default quality, 0.92 }
-  jpg := TBGRABitmap.Create(ABmp.Width, ABmp.Height, BGRABlack);
+  jpg := TTyBitmap.Create(ABmp.Width, ABmp.Height, TyPixelBlack);
   writer := TFPWriterJPEG.Create;
   try
-    jpg.PutImage(0, 0, ABmp, dmLinearBlend);
+    jpg.PutImage(0, 0, ABmp, tydmLinearBlend);
     writer.CompressionQuality := 92;
     TFPCustomImage(jpg).SaveToStream(AStream, writer);
   finally
@@ -195,7 +195,7 @@ begin
   end;
 end;
 
-function TTyCustomAdvanceChart.RenderToBitmap(const AOptsJson: string): TBGRABitmap;
+function TTyCustomAdvanceChart.RenderToBitmap(const AOptsJson: string): TTyBitmap;
 var prev: TComponent; prevRes: TTyChartImageUrlResolver;
 begin
   prev := TyChartImageScopeEnter(Owner);
@@ -208,7 +208,7 @@ begin
   end;
 end;
 
-function TTyCustomAdvanceChart.RenderToBitmapBody(const AOptsJson: string): TBGRABitmap;
+function TTyCustomAdvanceChart.RenderToBitmapBody(const AOptsJson: string): TTyBitmap;
 var o: TTyChartExportOpts;
 begin
   ExportOptsOrRaise(AOptsJson, o);
@@ -218,7 +218,7 @@ end;
 procedure TTyCustomAdvanceChart.SaveToStream(AStream: TStream; const AOptsJson: string);
 var
   o: TTyChartExportOpts;
-  bmp: TBGRABitmap;
+  bmp: TTyBitmap;
 begin
   ExportOptsOrRaise(AOptsJson, o);
   bmp := RenderExport(o);
@@ -247,7 +247,7 @@ end;
 procedure TTyCustomAdvanceChart.SaveToFile(const AFileName: string; const AOptsJson: string);
 var
   o: TTyChartExportOpts;
-  bmp: TBGRABitmap;
+  bmp: TTyBitmap;
   fs: TFileStream;
   ext: string;
 begin
@@ -275,7 +275,7 @@ end;
 function TTyCustomAdvanceChart.GetDataURL(const AOptsJson: string): string;
 var
   o: TTyChartExportOpts;
-  bmp: TBGRABitmap;
+  bmp: TTyBitmap;
   ms: TMemoryStream;
   raw: RawByteString;
   wrote: TTyExportImageType;
@@ -298,7 +298,7 @@ end;
 procedure TTyCustomAdvanceChart.SaveToPng(const AFileName: string);
 var
   o: TTyChartExportOpts;
-  bmp: TBGRABitmap;
+  bmp: TTyBitmap;
   fs: TFileStream;
 begin
   { the export with no options, a PNG whatever the name says }

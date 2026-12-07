@@ -3508,7 +3508,7 @@ end;
   repainted every frame]. The first frame (no snapshot) is whole. }
 procedure TTyCustomAdvanceChart.PaintTrail(APainter: TTyPainter; AList: TTyPaintList);
 var
-  bmp: TBGRABitmap;
+  bmp: TTyBitmap;
   P: TTyPainter;
   i, idx, blk, n: Integer;
   el: TTyChartElement;
@@ -3558,7 +3558,7 @@ begin
   begin
     FreeAndNil(FTrailLayer);
     FTrailSnapOk := False;
-    FTrailLayer := TBGRABitmap.Create(bmp.Width, bmp.Height, BGRAPixelTransparent);
+    FTrailLayer := TTyBitmap.Create(bmp.Width, bmp.Height, TyPixelTransparent);
   end
   else
     FTrailLayer.ApplyGlobalOpacity(Round(Max(0.0, Min(1.0, a)) * 255));
@@ -3641,7 +3641,7 @@ begin
       end;
     end;
     P.EndPaint;
-    bmp.PutImage(0, 0, FTrailLayer, dmLinearBlend);
+    bmp.PutImage(0, 0, FTrailLayer, tydmLinearBlend);
     for i := 0 to AList.Count - 1 do
     begin
       el := AList.Element(i);
@@ -3665,7 +3665,7 @@ end;
 procedure TTyCustomAdvanceChart.PaintTrailAt(APainter: TTyPainter; AList: TTyPaintList;
   ALevel: Integer);
 var
-  bmp, layer: TBGRABitmap;
+  bmp, layer: TTyBitmap;
   P: TTyPainter;
   i, k: Integer;
   el: TTyChartElement;
@@ -3705,7 +3705,7 @@ begin
   if (layer = nil) or (layer.Width <> bmp.Width) or (layer.Height <> bmp.Height) then
   begin
     FreeAndNil(FTrailLevels[k].Bmp);
-    layer := TBGRABitmap.Create(bmp.Width, bmp.Height, BGRAPixelTransparent);
+    layer := TTyBitmap.Create(bmp.Width, bmp.Height, TyPixelTransparent);
     FTrailLevels[k].Bmp := layer;
   end
   else
@@ -3729,7 +3729,7 @@ begin
   finally
     P.Free;
   end;
-  bmp.PutImage(0, 0, layer, dmLinearBlend);
+  bmp.PutImage(0, 0, layer, tydmLinearBlend);
 end;
 
 procedure TTyCustomAdvanceChart.SolveRadars(APPI: Integer);
