@@ -8,11 +8,12 @@ and a Lazarus build uses FPC's own units.
 
 ## core/ and core-delphi/
 
-`core/` is a copy of 20 core units of TyControls (the style engine), edited only so that both compilers
-compile them; `core-delphi/` holds the Delphi side of the units and the include that exist twice (the
-Lazarus side is `core/lazarus/`, which no dcc call sees). The chart's units under `source/` use them under
-Delphi. How the copy is kept honest, and what still differs from FPC, is in `core/README.md`. Lazarus
-never sees any of it: the chart builds against TyControls itself.
+`core/` is a copy of 20 core units of TyControls (the style engine) at the commit in `core/BASELINE`
+(591575de), edited only so that both compilers compile them; `core-delphi/` holds the Delphi side of the
+unit and the include that exist twice (the Lazarus side is `core/lazarus/`, which no dcc call sees). The
+chart's units under `source/` use them under Delphi. How the copy is kept honest, and what still differs
+from FPC, is in `core/README.md`. Lazarus never sees any of it: the chart builds against TyControls
+itself.
 
 ## fcl/
 
@@ -132,9 +133,10 @@ what it affects and what pins it.
   literal, a `/` or `Pi` is written `Double(...)` as a whole (113 of them, 82 in `source/`;
   `TAdvChartDelphiSyntaxTest.TestUntypedFloatConstants` keeps it so). Before that, measured on the
   constants of `source/` by FPC for Win64, dcc32 and dcc64 (the core copy has no untyped float
-  constant), 12 were Single under dcc64, which failed three tests, and 44 were `Extended` under dcc32
-  (32 with a float literal and the 12 `Pi / 180`, `2 * Pi` and `Pi * 2`). On Lazarus for Win64 the
-  rewrite changed no code (FPC's assembler, unit by unit). On FPC's 80-bit targets it changes results:
+  constant, at TyControls 126d20a2 and again at 591575de), 12 were Single under dcc64, which failed
+  three tests, and 44 were `Extended` under dcc32 (32 with a float literal and the 12 `Pi / 180`,
+  `2 * Pi` and `Pi * 2`). On Lazarus for Win64 the rewrite changed no code (FPC's assembler, unit by
+  unit). On FPC's 80-bit targets it changes results:
   those 44 constants are Doubles there now, as on Win64, whose results the tests' oracles pin; Pie no
   longer takes its second pass for a whole turn there (an all-zero pie and a rose 'area' pie, measured
   with FPC for i386 on a copy of that path). The rule does not reach a constant that only names another

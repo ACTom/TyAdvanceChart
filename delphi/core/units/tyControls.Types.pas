@@ -4,8 +4,11 @@ unit tyControls.Types;
 
 interface
 
+{ #227: this unit and the rest of the theme engine take nothing from the LCL, so that a host
+  which is not the LCL can use them (tests/test.engine.nolcl.pas holds the list of units and
+  keeps it so). System.UITypes is FPC's own; it is named first so that it shadows nothing. }
 uses
-  Classes, SysUtils, Types, tyControls.FwGraphics, tyControls.RtlCompat;
+  System.UITypes, Classes, SysUtils, Types, tyControls.RtlCompat;
 
 type
   TTyColor = type Cardinal;            // $AARRGGBB
@@ -64,6 +67,34 @@ type
   { What a double-click on the title bar does, where the platform has a setting for it. }
   TTyTitleDoubleClick = (tdcMaximize, tdcMinimize, tdcNone);
 
+  { #304. The resize edges of a borderless GTK / Qt form (tyControls.PlatformWS.
+    TySetResizeEdges): the window's outer zone, the window edges a point in it resizes -- one for
+    a side, two for a corner, none off the zone or while the window does not resize -- and what
+    the pointer did there. }
+  TTyWindowEdge = (tweLeft, tweTop, tweRight, tweBottom);
+  TTyWindowEdges = set of TTyWindowEdge;
+  TTyEdgeMouse = (
+    emHover,     // the pointer is in the zone (no button), or a press asks which edges are there
+    emPress,     // the left button went down in the zone and the form resizes the window itself
+    emDrag,      // the pointer moved with that button still down
+    emRelease);  // the button came up
+  { The form's answer. AWindowPt is in window px (0, 0 = the window's top-left), AScreenPt the
+    same point on the screen, AWindowSize the whole window's -- which on LCL-GTK2 is not the
+    form's Width x Height (see tyControls.Gtk2WS). }
+  TTyEdgeMouseEvent = function(AKind: TTyEdgeMouse; const AWindowPt, AScreenPt: TPoint;
+    const AWindowSize: TSize): TTyWindowEdges of object;
+  { Where a widgetset keeps a borderless form's resize zone (TySetResizeEdges). }
+  TTyEdgeZoneMode = (
+    { Nowhere: the form keeps the zone itself, by insetting the rectangle its children are
+      aligned in (TTyForm.AdjustClientRect). }
+    ezmNone,
+    { A ring in the window around the client, as a native frame: the client is inset by the
+      zone and every child moves with it (GTK2). }
+    ezmOutsideClient,
+    { The window's outer zone, over whatever lies there: the client is the whole window and the
+      pointer in the zone is taken before the children see it (GTK3, Qt). }
+    ezmOverClient);
+
   // tysSelected is APPENDED last so existing ordinals (and the golden baseline)
   // are unchanged; the cascade application order is set by cStateOrder in StyleModel,
   // not by this enum order. Driven by TTyButton.Down; matched by the ':selected'
@@ -110,14 +141,29 @@ type
 
   TTyProp = (tpBackground, tpTextColor, tpBorderColor, tpBorderWidth, tpBorderRadius,
              tpPadding, tpFontName, tpFontSize, tpFontWeight, tpOpacity, tpShadow,
-             tpBorderStyle, tpOutline, tpGlass, tpBgUnderTitle, tpWindowShadow, tpRenderStyle);
+             tpBorderStyle, tpOutline, tpGlass, tpBgUnderTitle, tpWindowShadow, tpRenderStyle,
+             tpWindowFrame);
   TTyPropSet = set of TTyProp;
+
+  { TyForm's window-frame token (#313). wfmAuto: the library picks the frame per Windows version
+    (none at all on 10 and older, the top-only model on 11). wfmSystem: the system keeps its frame
+    on the left, right and bottom edges, on every version, as before #313. Only Windows reads it. }
+  TTyWindowFrameMode = (wfmAuto, wfmSystem);
+
+  { What a resizable, non-maximised TTyForm's window is made of on Windows (#313); chosen by
+    TyNcFrameFor (tyControls.WindowEffects), carried out by tyControls.Win32WS. }
+  TTyNcFrameModel = (
+    nfmSystemFrame,  // the system frames all four edges (Vista / 7 with window-frame: system)
+    nfmTopOnly,      // the system frames left, right and bottom; the top is the client's
+    nfmFullClient,   // the client is the whole window; WS_CAPTION kept for shadow and snap
+    nfmNoFrame);     // the client is the whole window; no WS_CAPTION (XP, no shadow, no DWM)
 
   TTyStyleSet = record
     Present: TTyPropSet;
     Background: TTyFill;
     BackgroundUnderTitlebar: Boolean;   // TyForm only: image extends under the title bar
     WindowShadow: Boolean;              // TyForm only: toggle the OS-native window drop shadow
+    WindowFrame: TTyWindowFrameMode;    // TyForm only: window-frame (auto / system), Windows only
     TextColor: TTyColor;
     BorderColor: TTyColor;
     BorderWidth: Integer;
@@ -185,6 +231,11 @@ const
                              // the ink at ~0.9x the cap height of the 9pt body text, where
                              // Windows 11, macOS and GNOME all sit (0.6-0.93x); the old 9 was
                              // 1.22x, and the tree's slot-filling > was 1.33x
+  TyNavArrowSize     = 12;   // the length of a navigation arrow -- the open dialog's Back,
+                             // Forward and Up (--glyph-arrow-size, #264). Windows draws
+                             // these 12 px long; GNOME's and KDE's chevrons for the same
+                             // commands are 12 and 14 px tall. The arrow this replaced
+                             // filled its button: 17 px in a button of 30, 24 in one of 45
   TyChevronAlpha     = 200;  // a chevron's ink over its text colour's own alpha, 0..255
                              // (--glyph-chevron-alpha). Windows 11 draws drop and submenu
                              // marks in its secondary text colour (62%), GNOME dims trees and
@@ -192,6 +243,7 @@ const
                              // blend in sRGB and BGRA blends in linear light, which pales a
                              // partial alpha: black at 180 here peaks at 126, at 200 at 106,
                              // where the Windows 11 chevron's darkest pixel is (about 111)
+  TyTrackThumbLength = 12;   // TrackBar thumb, along the track -- --track-thumb-length (#237)
   TyTrackThickness   = 4;    // TrackBar GROOVE thickness -- the recessed band the thumb rides,
                              // not the control height (the bar used to fill its whole client
                              // rect, which is why it read as a slab and swallowed its ticks)
@@ -240,7 +292,9 @@ const
     Font can be italic, underlined or struck out, which a CSS weight cannot say. So those three
     ride above the weight's range (1..1000) and only the two font set-ups in tyControls.Painter
     read them. Anything that wants the weight as a number takes TyFontWeightOf first; a bare
-    `FontWeight >= 600` would call an italic regular font bold (test.controlfont guards it). }
+    `FontWeight >= 600` would call an italic regular font bold (test.controlfont guards it).
+    TyFontStylesOf and TyFontWeightWithStyle, which turn the flags into an LCL font's style and
+    back, are in tyControls.Painter: TFontStyles is the LCL's (#227). }
   TyFontItalic     = $10000;
   TyFontUnderline  = $20000;
   TyFontStrikeOut  = $40000;
@@ -248,16 +302,13 @@ const
 
 { The CSS weight of a style's FontWeight, without the style flags. }
 function TyFontWeightOf(AWeight: Integer): Integer;
-{ The font style a style's FontWeight draws: bold from a weight of 600 and up, and the flags. }
-function TyFontStylesOf(AWeight: Integer): TFontStyles;
-{ AWeight with a font's style laid over it: bold makes the weight 700, no bold keeps AWeight's
-  own; italic, underline and strikeout set their flags. }
-function TyFontWeightWithStyle(AWeight: Integer; AStyle: TFontStyles): Integer;
 function TyAlphaOf(c: TTyColor): Byte;
 function TyRedOf(c: TTyColor): Byte;
 function TyGreenOf(c: TTyColor): Byte;
 function TyBlueOf(c: TTyColor): Byte;
-function TyColorToLCL(c: TTyColor): TColor;
+{ c as an LCL colour: $00BBGGRR, the alpha dropped. The result is System.UITypes.TColor, which
+  is the type the LCL's TColor is (or, before FPC 3.2.3, the same range of integer). }
+function TyColorToLCL(c: TTyColor): System.UITypes.TColor;
 function TyCorners(ATL, ATR, ABR, ABL: Integer): TTyCorners;
 function TyUniformCorners(R: Integer): TTyCorners;
 function TyEffectiveCorners(const AStyle: TTyStyleSet): TTyCorners;
@@ -420,29 +471,6 @@ begin
   Result := AWeight and TyFontWeightMask;
 end;
 
-function TyFontStylesOf(AWeight: Integer): TFontStyles;
-var
-  css: Integer;
-begin
-  css := AWeight and TyFontWeightMask;
-  Result := [];
-  if css >= 600 then Include(Result, fsBold);
-  if (AWeight and TyFontItalic) <> 0 then Include(Result, fsItalic);
-  if (AWeight and TyFontUnderline) <> 0 then Include(Result, fsUnderline);
-  if (AWeight and TyFontStrikeOut) <> 0 then Include(Result, fsStrikeOut);
-end;
-
-function TyFontWeightWithStyle(AWeight: Integer; AStyle: TFontStyles): Integer;
-begin
-  if fsBold in AStyle then
-    Result := 700
-  else
-    Result := AWeight and TyFontWeightMask;
-  if fsItalic in AStyle then Result := Result or TyFontItalic;
-  if fsUnderline in AStyle then Result := Result or TyFontUnderline;
-  if fsStrikeOut in AStyle then Result := Result or TyFontStrikeOut;
-end;
-
 function TyRGBA(R, G, B, A: Byte): TTyColor;
 begin
   Result := TTyColor((Cardinal(A) shl 24) or (Cardinal(R) shl 16) or
@@ -469,10 +497,10 @@ begin
   Result := Byte(Cardinal(c) and $FF);
 end;
 
-function TyColorToLCL(c: TTyColor): TColor;
+function TyColorToLCL(c: TTyColor): System.UITypes.TColor;
 begin
   // LCL TColor is $00BBGGRR (alpha-less); drop the TTyColor alpha channel.
-  Result := RGBToColor(TyRedOf(c), TyGreenOf(c), TyBlueOf(c));
+  Result := (Integer(TyBlueOf(c)) shl 16) or (Integer(TyGreenOf(c)) shl 8) or Integer(TyRedOf(c));
 end;
 
 function TyCorners(ATL, ATR, ABR, ABL: Integer): TTyCorners;

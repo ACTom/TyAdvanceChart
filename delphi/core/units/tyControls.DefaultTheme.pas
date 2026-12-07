@@ -134,6 +134,9 @@ begin
     '  --grid-footer-bg:               none;' + LineEnding +
     '  --grid-footer-color:            var(--on-surface);' + LineEnding +
     '  --grid-footer-rule-color:       var(--border);' + LineEnding +
+    '  --grid-group-footer-bg:         none;' + LineEnding +
+    '  --grid-group-footer-color:      var(--on-surface);' + LineEnding +
+    '  --grid-group-footer-rule-color: var(--border);' + LineEnding +
     '  --scroll-handle:    var(--border);          /* resting scroll thumb/handle */' + LineEnding +
     '  --input-border-hover: var(--border-hover);  /* neutral inputs hover border */' + LineEnding +
     '  /* on-* declared here but WIRED only in the §3 bug-fix commit */' + LineEnding +
@@ -210,6 +213,7 @@ begin
     '     值必须等于代码里的 TyScrollBarEmbeddedRadiusDef。 */' + LineEnding +
     '  --radius-scroll-embedded: 0px;' + LineEnding +
     '  --font-size-base: 9px; --font-size-title: 9px;' + LineEnding +
+    '  --about-title-size: 22px; --about-icon-size: 64px; --about-width: 420px;' + LineEnding +
     '  /* Tool-bar 1px rules — TTyToolSeparator''s inset line and the tbsDropDown split divider —' + LineEnding +
     '     when the variant''s border-color resolves FULLY transparent. That is the `ghost` case a' + LineEnding +
     '     flat bar (the default) hands every tool, and a rule drawn in it is drawn in nothing; the' + LineEnding +
@@ -316,6 +320,13 @@ begin
     '  --chart-tooltip-swatch-gap: 5px;' + LineEnding +
     '  --checkbox-gap: 6px;' + LineEnding +
     '  --checkbox-size: 16px;' + LineEnding +
+    '  --colorbar-gap: 1px;' + LineEnding +
+    '  --colorbar-height: 3px;' + LineEnding +
+    '  --colorpalette-gap: 4px;' + LineEnding +
+    '  --colorpalette-padding: 8px;' + LineEnding +
+    '  --colorpalette-row-height: 26px;' + LineEnding +
+    '  --colorpalette-section-gap: 8px;' + LineEnding +
+    '  --colorpalette-swatch-size: 16px;' + LineEnding +
     '  --dialog-edit-width: 320px;' + LineEnding +
     '  --dialog-padding: 16px;' + LineEnding +
     '  --drop-arrow-width: 18px;' + LineEnding +
@@ -338,6 +349,7 @@ begin
     '  --grid-footer-rule-width: 1px;' + LineEnding +
     '  --grid-frozen-line-width: 1px;' + LineEnding +
     '  --grid-frozen-shadow-size: 0px;' + LineEnding +
+    '  --grid-group-footer-rule-width: 1px;' + LineEnding +
     '  --grid-group-indent: 14px;' + LineEnding +
     '  --grid-header-bevel: none;' + LineEnding +
     '  --grid-header-padding-end: 4px;' + LineEnding +
@@ -361,6 +373,7 @@ begin
     '  --listgroup-item-height: 24px;' + LineEnding +
     '  --listgroup-item-indent: 16px;' + LineEnding +
     '  --listgroup-item-inset: 6px;' + LineEnding +
+    '  --listgroup-separator-height: 8px;' + LineEnding +
     '  --listview-cell-padding: 3px;' + LineEnding +
     '  --listview-check-size: 14px;' + LineEnding +
     '  --listview-group-header-height: 22px;' + LineEnding +
@@ -433,6 +446,7 @@ begin
     '  --titlebar-icon-gap: 6px;' + LineEnding +
     '  --titlebar-icon-size: 16px;' + LineEnding +
     '  --titlebar-padding: 8px;' + LineEnding +
+    '  --toolbar-drop-arrow-width: 14px;' + LineEnding +
     '  --toolwindow-button-size: 22px;' + LineEnding +
     '  --toolwindow-content-min: 120px;' + LineEnding +
     '  --toolwindow-drop-size: 2px;' + LineEnding +
@@ -891,7 +905,6 @@ begin
     '  border-radius: var(--radius);' + LineEnding +
     '}' + LineEnding +
     'TyPageControl:hover  { border-color: var(--input-border-hover); }' + LineEnding +
-    'TyPageControl:focus  { border-color: var(--accent); outline: 2px var(--focus-ring); }' + LineEnding +
     'TyPageControl:disabled { opacity: var(--disabled-opacity); }' + LineEnding +
     'TyTabSheet {' + LineEnding +
     '  background: var(--surface);' + LineEnding +
@@ -905,6 +918,9 @@ begin
     '}' + LineEnding +
     'TyTab:hover  { background: var(--surface-tab-hover); }' + LineEnding +
     'TyTab:active { background: var(--surface); color: var(--accent); }' + LineEnding +
+    'TyTab:focus  { border-color: var(--focus-ring); border-width: 1px; }' + LineEnding +
+    '/* With no visible active tab to carry the focus, the page frame takes it (#324). */' + LineEnding +
+    'TyPageControl.no-active-tab:focus { outline: 2px var(--focus-ring); }' + LineEnding +
     '' + LineEnding +
     '/* ── v1.9 controls ─────────────────────────────────────────────────────── */' + LineEnding +
     '' + LineEnding +
@@ -967,6 +983,11 @@ begin
     'TyTextSelection { background: var(--selection); }' + LineEnding +
     'TyTextHint      { color: var(--muted); }' + LineEnding +
     '' + LineEnding +
+    '/* 颜色卡片(TTyColorPalette)。它的类型键 TyColorPalette 在代码里挂到 TyPanel 下面,外框、底色、' + LineEnding +
+    '   文字色都是面板的,这里没有它自己的规则,写了才用。色块大小、间距、内边距、文字行高是 :root 里的' + LineEnding +
+    '   --colorpalette-* 令牌;选中环用 --accent,悬停的文字行用 --surface-hover,键盘焦点用 --focus-ring。' + LineEnding +
+    '   各段标题的字重是 --colorpalette-caption-weight,这里不设(不设就是卡片自己的字重),写 700 就加粗。 */' + LineEnding +
+    '' + LineEnding +
     '/* 富文本(TTyRichEdit)。它的类型键 TyRichEdit 在代码里挂到 TyMemo 下面,外框、内边距、底色、字体、' + LineEnding +
     '   :focus 都是 Memo 的,这里只有它自己的三个部件。选区:就是 Memo 的选区(--selection);:focus 那份' + LineEnding +
     '   是有焦点时用的,无状态那份是失去焦点以后的,默认两份一样(像 Memo),皮肤想让失焦的淡一些就改' + LineEnding +
@@ -976,6 +997,20 @@ begin
     'TyRichEditSelection:focus { background: var(--selection); }' + LineEnding +
     'TyRichEditObject          { background: var(--surface); border-color: var(--accent); }' + LineEnding +
     'TyRichEditPlaceholder     { background: var(--surface-sunk); border-color: var(--border); }' + LineEnding +
+    '/* 输入法正在组的字(还没进文档):画在光标处,下面一条下划线(border-color,默认是正文的颜色);输入法正在转换的那一段下划线加粗一倍。 */' + LineEnding +
+    'TyRichEditComposition     { border-color: var(--on-surface); }' + LineEnding +
+    '/* 富文本的标尺(TTyRichEditRuler)。整条是 TyRichEditRuler:底色就是"用不到"的那部分(页边以外、表格' + LineEnding +
+    '   单元格两边),字号是刻度数字的。当前段落能用的那段宽度画成 TyRulerTick 的底,刻度和数字用它的' + LineEnding +
+    '   color;用不到的那部分里的刻度用 :disabled 那份。标记(首行缩进、悬挂缩进、下面那个一起挪的方块、' + LineEnding +
+    '   右缩进、制表位)是 TyRulerMarker:background 填、border-color 描边(制表位只用 border-color);' + LineEnding +
+    '   :hover 指着的、:active 正在拖的、:disabled 拖不了的时候(只读、禁用、载入中)。 */' + LineEnding +
+    'TyRichEditRuler           { background: var(--surface-chrome); color: var(--muted); font-size: var(--font-size-base); }' + LineEnding +
+    'TyRulerTick               { background: var(--input-bg); color: var(--muted); }' + LineEnding +
+    'TyRulerTick:disabled      { color: var(--border); }' + LineEnding +
+    'TyRulerMarker             { background: var(--surface); border-color: var(--on-surface); }' + LineEnding +
+    'TyRulerMarker:hover       { border-color: var(--accent); }' + LineEnding +
+    'TyRulerMarker:active      { background: var(--accent); border-color: var(--accent); }' + LineEnding +
+    'TyRulerMarker:disabled    { border-color: var(--border); }' + LineEnding +
     'TyTabClose      { background: var(--overlay-hover); border-radius: var(--radius); }' + LineEnding +
     '' + LineEnding +
     'TyScrollThumb { background: var(--scroll-handle); border-radius: var(--radius-scroll); }' + LineEnding +
@@ -1204,6 +1239,9 @@ begin
     '   declaration here would be dead. A footer hairline needs a code change first. */' + LineEnding +
     'TyGridGroupRow   { background: var(--grid-group-bg); color: var(--grid-group-color); }' + LineEnding +
     'TyGridSummaryRow { background: var(--grid-footer-bg); color: var(--grid-footer-color); }' + LineEnding +
+    '/* A group''s footer row (GroupFooters, #274): its subtotals under their columns, with a' + LineEnding +
+    '   hairline along its top (--grid-group-footer-rule-color / -width, like the summary band''s). */' + LineEnding +
+    'TyGridGroupFooter { background: var(--grid-group-footer-bg); color: var(--grid-group-footer-color); }' + LineEnding +
     '/* 格线与选区。格线单独成键,皮肤想去掉格子只需把它设成透明。 */' + LineEnding +
     'TyGridLine      { background: var(--grid-line-color); }' + LineEnding +
     '/* 单元格图形。各自成键,不借复选框/进度条的键 —— 借来的键在外观层够不着,' + LineEnding +
@@ -1495,10 +1533,13 @@ begin
     'TyListGroupHeader          { color: var(--muted); font-size: var(--font-size-base); font-weight: var(--font-weight-bold); padding: var(--pad-group-header); }' + LineEnding +
     'TyListGroupHeader:hover    { color: var(--on-surface); }' + LineEnding +
     'TyListGroupHeader:selected { color: var(--accent); }   /* the group is OPEN */' + LineEnding +
+    'TyListGroupHeader:disabled { color: alpha(var(--on-surface), 0.38); }' + LineEnding +
     'TyListGroupItem          { color: var(--on-surface); border-radius: var(--radius); font-size: var(--font-size-base); padding: var(--pad-group-header); }' + LineEnding +
     'TyListGroupItem:hover    { background: var(--surface-hover); }' + LineEnding +
     'TyListGroupItem:active   { background: var(--selection); color: var(--accent); }   /* selected: soft accent pill */' + LineEnding +
     'TyListGroupItem:disabled { color: var(--muted); }' + LineEnding +
+    '/* Omit border-color to keep the TyToolSeparator ink and border-width for a one-device-pixel line. */' + LineEnding +
+    'TyListGroupSeparator { border-style: solid; }' + LineEnding +
     '' + LineEnding +
     '/* ── ToolWindow (IDE 侧栏 / 底栏) ──────────────────────────────────────── */' + LineEnding +
     '/* 容器键写全整套属性 —— 皮肤只要给某个 typeKey 写了基础规则(无 variant、无 state),' + LineEnding +

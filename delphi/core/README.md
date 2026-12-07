@@ -2,7 +2,8 @@
 
 A copy of 20 core units of TyControls (the style engine: CSS lexer, parser and values, the style model,
 theme bundles, the controller, built-in themes), for Delphi's use only. Copied from TyControls commit
-`126d20a2193d8475ae773215ff85269bf29554fa` (the file `BASELINE`), under TyControls' licence (modified
+`591575de1ef68eba7cdbca6f27556625ddd82121` (the file `BASELINE`; first copied from `126d20a2` and moved
+to `591575de` by merging, see "Changing the copy"), under TyControls' licence (modified
 LGPL, see `COPYING.modifiedLGPL.txt` at the root). The chart under Lazarus never compiles this copy: it
 uses TyControls itself.
 
@@ -15,7 +16,8 @@ uses TyControls itself.
    `lazarus/` holds the Lazarus side, `../core-delphi/` the Delphi side.
 2. `scripts/core-copy-check.py run` overlays the copy on a pristine export of TyControls at the baseline,
    builds, and runs TyControls' tests and the chart's tests: both trees must give the same suites with
-   the same counts, all green, and the same core transcript.
+   the same counts, all green, and the same core transcript. One TyControls test is widened on the
+   overlay tree only (below).
 3. No Lazarus package or project of this repository has a path under `delphi/` (`verify` and the chart's
    test `TAdvChartCoreCopyTest` check every `.lpk` and `.lpi` outside `delphi/`, in any letter case).
 
@@ -25,11 +27,13 @@ uses TyControls itself.
   (line ends read as LF). `CONDITIONALS`: the number of conditional directives.
 - `units/`: the 20 units, CRLF, with their encoding and non-ASCII characters kept.
 - `lazarus/`: the Lazarus side of what exists twice: `tyControls.Compiler.inc` (`{$mode objfpc}{$H+}` and
-  the `classicprocvars` switch), `tyControls.FwGraphics.pas`, `tyControls.RtlCompat.pas`. In the check
-  `run` adds them to `tycontrols.lpk` of the overlay tree. They are not part of TyControls.
-- `../core-delphi/`: the Delphi side of the same names, and `tyControls.PlatformWS.pas` (TyControls has
-  its own, which is not in the copy). `../fcl/` holds the Delphi versions of the FPC units the core
-  uses (`zipper` among them).
+  the `classicprocvars` switch) and `tyControls.RtlCompat.pas`. In the check `run` adds them to the
+  overlay tree's `source/`, and the unit to its `tycontrols.lpk`. They are not part of TyControls.
+- `../core-delphi/`: the Delphi side of the same names. `../fcl/` holds the Delphi versions of the FPC
+  units the core uses (`zipper` among them). (Until the move to `591575de` there were two more:
+  `tyControls.FwGraphics`, both sides, for the names of the LCL's `Graphics` that `tyControls.Types` and
+  `tyControls.SystemTheme` used, and a Delphi `tyControls.PlatformWS` for SystemTheme. TyControls #227
+  took the LCL out of both units, so nothing names them any more.)
 - `../tests/tyadvchart_core.dpr` with `../tests/core-fixtures/`: the transcript, what the copied units give
   for a fixed set of inputs. `../tests/expected/core.txt` is FPC's output, the same on the pristine and
   the overlay tree;
@@ -38,7 +42,8 @@ uses TyControls itself.
 ## Commands (from the repository root)
 
 ```
-python -B scripts/core-copy-check.py verify   # no compiler; format, checksums, conditionals, project paths
+python -B scripts/core-copy-check.py verify   # no compiler; format, line lengths, checksums, conditionals,
+                                              # project paths
 python -B scripts/core-copy-check.py diff     # lines added and removed per file against the baseline
 python -B scripts/core-copy-check.py run      # the proof: builds and tests both trees (see below for how long)
 python -B scripts/delphi-probe.py --core      # the transcript with dcc32 and dcc64 against core.txt
@@ -52,6 +57,18 @@ a change of behaviour on Lazarus whether or not a test counts it; without `--wri
 `CORE CHECK OK`. `diff --patch FILE` writes what would go back to TyControls as a unified diff. The
 chart's test `TAdvChartCoreCopyTest` fails when `CHECKSUMS` and the files disagree, so a change to the
 copy needs `run --write` and its result committed.
+
+`run` widens one TyControls test on the overlay tree, and says so in its output (`overlay: widened
+TyControls' tests/test.engine.nolcl.pas: ...`). That test (`TEngineWithoutLclTest`, TyControls #227)
+reads the uses clauses of the theme engine's units in `source/` and allows only the engine and a fixed
+list of RTL and FCL units outside it. The copy's units also name `tyControls.RtlCompat` (it exists on
+both sides because the units hold no conditional compilation), so on the overlay tree the test would
+fail although nothing of the LCL is named. Before building the overlay tree `run` adds to that list
+every unit of `lazarus/` that a unit of the copy names, after checking that each of them names only
+units the test allows already (today `tyControls.RtlCompat`, which names only `Classes`): the test still
+proves that the copy's engine takes nothing from the LCL. If TyControls writes the list differently,
+`run` stops and says so; the pristine tree's test is never touched. The clean fix would be in
+TyControls' test.
 
 `run` takes about 20 minutes when the pristine tree's results are cached and 40 to 50 minutes when they
 are not. They are cached in the work folder with the pristine transcript, keyed on the baseline and on
@@ -79,14 +96,32 @@ What `run` needs, with the script's defaults:
 Only neutral rewrites, and the commit message says so. A change of behaviour goes into TyControls first,
 and comes here with a new baseline.
 
-Moving to a new baseline, by hand: export the old and the new baseline commit of TyControls (`git archive`);
-for each unit, `git merge-file` the copy (current), the old baseline (base) and the new baseline (other);
-put the new commit into `BASELINE`; run `run --write`.
+Moving to a new baseline, by hand:
+
+1. Export the old and the new baseline commit of TyControls (`git archive ... | tar -x -m`).
+2. For each unit, `git merge-file` the copy (current), the old baseline (base) and the new baseline
+   (other). Resolve a conflict so that FPC sees what the new baseline has and dcc still compiles it, and
+   look in `../core-delphi/` and `lazarus/` for what nothing names any more.
+3. Put the new commit into `BASELINE` and run `verify`. It checks that no line is longer than 1020 bytes:
+   dcc reads a source file in blocks of 4 KB, and a longer line that runs over the end of a block stops
+   it with F2069, so whether such a line compiles depends on what comes before it (a line of 1023 bytes
+   in `tyControls.BuiltinThemeData` compiled at `126d20a2` and did not after the merge with `591575de`).
+   Split a long string literal into two literals joined by `+`, as the copy does elsewhere. Then only the
+   checksums should be wrong.
+4. `diff --patch` before and after: the copy's own changes must be the same, but for the conflicts'
+   resolutions and the split lines.
+5. Untyped float constants: under the copy's `{$EXCESSPRECISION OFF}` dcc64 makes some of them Single,
+   and dcc32 keeps all of them Extended (`../README.md`, "Untyped float constants"). Find every untyped
+   constant whose value is a float in the new copy (a float literal, a `/`, `Pi`, a cast to a float type,
+   or the name of such a constant); if there is one, write its value `Double(...)`, a neutral rewrite.
+   At `591575de` the copy has none.
+6. `--all`, the other probe modes and `run --write`; then `delphi-probe.py --core --write-expected` and
+   `--core`, and explain every pinned line of `core.dcc32.txt` and `core.dcc64.txt` that changed.
 
 Changes that go back into TyControls need the two generators changed with them: the generated units
-`tyControls.DefaultTheme.pas` and `tyControls.BuiltinThemeData.pas` have split long lines and a
-`uses tyControls.RtlCompat`, so `scripts/gen-defaulttheme.ps1` and `scripts/gen-builtinthemes.ps1` of
-TyControls must write that too, or the next generation undoes it.
+`tyControls.DefaultTheme.pas` and `tyControls.BuiltinThemeData.pas` have long lines split to at most
+1020 bytes and a `uses tyControls.RtlCompat`, so `scripts/gen-defaulttheme.ps1` and
+`scripts/gen-builtinthemes.ps1` of TyControls must write that too, or the next generation undoes it.
 
 ## Things a maintainer would trip over
 

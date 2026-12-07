@@ -117,9 +117,34 @@ resourcestring
     DialogCaption / MoreCaption are empty. }
   rsColorButtonDialogTitle = 'Select Color';
   rsColorComboMore     = 'More…';
+  { The colour palette card's rows and section captions while their own *Caption properties
+    are empty, and the names of the theme colours' lighter and darker rows (swatch hints). }
+  rsColorPaletteAutomatic = 'Automatic';
+  rsColorPaletteNoColor   = 'No Color';
+  rsColorPaletteTheme     = 'Theme Colors';
+  rsColorPaletteStandard  = 'Standard Colors';
+  rsColorPaletteRecent    = 'Recent Colors';
+  rsColorPaletteMore      = 'More Colors…';
+  rsColorVariantLighter   = 'Lighter %d%%';
+  rsColorVariantDarker    = 'Darker %d%%';
   rsDlgFontTitle       = 'Font';
   rsDlgFindTitle       = 'Find';
   rsDlgReplaceTitle    = 'Replace';
+
+  // --- About dialog ---
+  rsDlgAboutBuild        = 'Build %s';
+  rsDlgAboutWebsite      = 'Website';
+  rsDlgAboutSupport      = 'Support';
+  rsDlgAboutReportIssue  = 'Report an issue';
+  rsDlgAboutDetails      = 'Details';
+  rsDlgAboutOverview     = 'Overview';
+  rsDlgAboutReleaseNotes = 'Release notes';
+  rsDlgAboutCredits      = 'Credits';
+  rsDlgAboutLicense      = 'License';
+  { #332: the version pill ("Version 3.0.5") and the way back from a page of the About
+    dialog. }
+  rsDlgAboutVersion      = 'Version %s';
+  rsDlgAboutBack         = 'Back';
 
   // --- Input-family dialogs (S2) — user-facing, translated ---
   rsDlgFolderPath      = 'Folder path (type or paste, then Enter)';
@@ -203,6 +228,30 @@ resourcestring
   rsFdViewSmallIcon  = 'Small icons';
   rsFdViewLargeIcon  = 'Large icons';
   rsFdViewTile       = 'Tiles';
+  // --- File dialogs: the file list's column headers and the names of its kinds (#249) ---
+  rsFdColName        = 'Name';
+  rsFdColSize        = 'Size';
+  rsFdColType        = 'Type';
+  rsFdColModified    = 'Modified';
+  rsFdTypeFolder     = 'Folder';
+  rsFdTypeFile       = 'File';
+  // %s is the file's extension in capitals: 'TXT File'.
+  rsFdTypeFileOf     = '%s File';
+  // --- File dialogs: the user's common folders, listed as places (#245) ---
+  // The names shown for them, whatever each folder is called on disk.
+  rsFdPlaceDesktop   = 'Desktop';
+  rsFdPlaceDocuments = 'Documents';
+  rsFdPlaceDownloads = 'Downloads';
+  rsFdPlacePictures  = 'Pictures';
+  rsFdPlaceMusic     = 'Music';
+  rsFdPlaceVideos    = 'Videos';
+  // --- File dialogs: the places pane (#246) ---
+  // The home folder as a place (Linux, macOS), and the headings the places are listed under.
+  rsFdPlaceHome      = 'Home';
+  rsFdGroupPlaces    = 'Places';
+  rsFdGroupDevices   = 'Devices';
+  rsFdGroupPinned    = 'Pinned';
+  rsFdGroupRecent    = 'Recent';
   rsFdOverwritePrompt = 'The file "%s" already exists.'#10'Do you want to replace it?';
   rsFdMustExist      = 'The file "%s" does not exist.';
   rsFdPathMustExist  = 'The folder "%s" does not exist.';
@@ -218,13 +267,38 @@ resourcestring
   // --- Preview box ---
   rsPvCannotPreview  = 'Cannot preview this file';
 
-  // --- TTyFormSurface (content host) ---
-  rsTySurfacePurpose = 'TTyForm content host — click for details';
+  // --- TTyFormSurface (content host, deprecated) ---
+  // The Object Inspector's Purpose value: the class's deprecation message, in the user's language.
+  rsTySurfacePurpose = 'TTyFormSurface is no longer needed and will be removed in TyControls 5.0. ' +
+    'Move its controls onto the form: "Move controls out of the Surface" on the form''s context ' +
+    'menu at design time, or scripts/remove-form-surface.py.';
   rsTySurfaceDeleted =
-    'You just deleted the form''s content host (Surface) — and with it every control it hosted.'#10#10 +
-    'Press Ctrl+Z to undo.'#10#10 +
-    'If undo does not restore it, close this form WITHOUT saving and reopen it — the Surface is not ' +
-    'on the component palette, so it cannot be dropped back.';
+    'You just deleted the form''s Surface, and with it every control it held.'#10#10 +
+    'Press Ctrl+Z to undo. If undo does not restore it, close this form WITHOUT saving and ' +
+    'reopen it.'#10#10 +
+    'To keep the controls, use "Move controls out of the Surface" on the form''s context menu ' +
+    'instead.';
+  // A 3.x form names an image collection for an Images property that takes an image list (#308).
+  rsTyImagesNeedImageList =
+    'Since TyControls 4.0 these properties take an image list, not an image collection, so ' +
+    'their references were not loaded:'#10#10'%s'#10#10 +
+    'For each collection add a TTyVirtualImageList, set its Collection to that collection and ' +
+    'AutoFill to True, and point the property at the list. Then save the form.';
+  // Why "Move controls out of the Surface" (TyDissolveFormSurface) leaves a Surface where it is.
+  rsTySurfaceMoveInherited = 'The Surface comes from the form this form inherits from. Move ' +
+    'the controls out of it in that form.';
+  rsTySurfaceMoveNotFilling = 'The Surface does not fill the form exactly (its own Align, ' +
+    'BorderSpacing, BorderWidth, Constraints or AutoSize, or the form''s BorderWidth, ' +
+    'ChildSizing or scroll range is set), so its controls would move. Make it fill the form first.';
+  rsTySurfaceMoveHidden = 'The Surface is hidden or disabled; moving its controls out would ' +
+    'show or enable them.';
+  rsTySurfaceMoveSeveral = 'The form holds more than one Surface.';
+  rsTySurfaceMoveSibling = 'Another control, %s, sits on the form beside the Surface; the ' +
+    'controls moved out would be laid out and ordered with it and could move.';
+  rsTySurfaceMoveReferenced = '%s names the Surface; that reference would be lost. Clear it ' +
+    'first.';
+  rsTySurfaceMoveOwnSetting = 'The Surface has its own %s, which its controls inherit or which ' +
+    'runs on it; moving them out would lose it. Clear it first.';
 
   // --- Badge ---
   // What a count past 99 collapses to, shared by TTyButton's built-in badge and the
@@ -249,6 +323,12 @@ resourcestring
   rsGridMinPrefix   = 'Min ';
   rsGridMaxPrefix   = 'Max ';
   rsGridCountPrefix = 'Count ';
+  { #276: gagCountDistinct (how many different values) and gagCountFilled (how many cells
+    are not empty). }
+  rsGridCountDistinctPrefix = 'Distinct ';
+  rsGridCountFilledPrefix   = 'Filled ';
+  { #277: the caption of the group of rows whose grouped cell is empty. }
+  rsGridGroupBlank  = '(blank)';
   rsGridPickColor   = 'Select colour';
   { 勾选框判真时额外认的**本地化**词(中文 .po 里是 '是')。内建的 1/true/yes/y
     永远认,不受它影响。
@@ -294,6 +374,34 @@ resourcestring
   rsRichUndoCharFormat   = 'Font formatting';
   rsRichUndoParaFormat   = 'Paragraph formatting';
   rsRichUndoInsertObject = 'Insert object';
+  rsRichUndoPaste        = 'Paste';
+  rsRichUndoReplace      = 'Replace';
+  rsRichUndoInsertTable  = 'Insert table';
+  rsRichUndoInsertRow    = 'Insert row';
+  rsRichUndoDeleteRow    = 'Delete row';
+  rsRichUndoInsertColumn = 'Insert column';
+  rsRichUndoDeleteColumn = 'Delete column';
+  rsRichUndoMergeCells   = 'Merge cells';
+  rsRichUndoSplitCell    = 'Split cell';
+  rsRichUndoDeleteTable  = 'Delete table';
+  rsRichUndoCellProps    = 'Cell properties';
+  rsRichUndoRowProps     = 'Row properties';
+  rsRichUndoColumnWidth  = 'Column width';
+  rsRichUndoRowHeight    = 'Row height';
+  rsRichUndoCellBorders  = 'Cell borders';
+  rsRichUndoTableProps   = 'Table properties';
+  rsRichUndoInsertPicture = 'Insert picture';
+  rsRichUndoResizeObject = 'Resize object';
+  rsRichUndoSettings     = 'Document settings';
+  rsRichUndoInsertContent = 'Insert content';
+  rsRichUndoMove         = 'Move';
+  rsRichUndoCopy         = 'Copy';
+  rsRichUndoInsertLink   = 'Insert link';
+  rsRichUndoEditLink     = 'Edit link';
+  rsRichUndoRemoveLink   = 'Remove link';
+  rsRichUndoAddBookmark  = 'Add bookmark';
+  rsRichUndoDeleteBookmark = 'Delete bookmark';
+  rsRichUndoRenameBookmark = 'Rename bookmark';
 
   { --- TTyRichEdit loading and saving -----------------------------------------
     What a refused save or change says (ETyRichEdit). %s is the file. }
@@ -302,9 +410,217 @@ resourcestring
   rsRichEditCannotReplace = 'The file %s could not be replaced; it was left as it was.';
   rsRichEditCannotWrite   = 'The file %s cannot be written; it was left as it was.';
   rsRichEditBusy          = 'The document cannot be replaced now: it is being loaded or saved.';
+  rsRichEditReplaceInEdit = 'The document cannot be replaced between BeginEdit and EndEdit: the block is one undo step, and a new content has no undo.';
+  { Why an edit the user asked for (a key, the menu) was not made: what
+    TTyCustomRichEdit.EditRefused and OnEditRefused are told, and what the editing methods
+    raise. }
+  rsRichEditRefusedLoading    = 'The document is still being loaded: it cannot be changed yet.';
+  rsRichEditRefusedIncomplete = 'The document holds only a part of its file (the load was cancelled): it cannot be changed.';
+  rsRichEditRefusedSaving     = 'The document is being saved: it cannot be changed meanwhile.';
+  rsRichEditRefusedFixedRow   = 'This table row holds a nested table and is kept as the file has it: its text cannot be changed.';
+  rsRichEditRefusedRange      = 'This part of the document cannot be edited.';
+  rsRichEditRefusedCells      = 'This selection across table cells cannot be cut or changed this way (cells selected alone can be cleared or typed over).';
+  rsRichEditRefusedLongPara   = 'This paragraph is too long to edit here: what is typed past the part shown would not be seen.';
+  rsRichEditRefusedPicture    = 'The picture is too large to go into the document.';
+  rsRichEditRefusedPlainPaste = 'A plain text document takes only text: a picture or formatted text cannot be pasted into it.';
+  rsRichEditRefusedMemory     = 'There is not enough memory to paste this.';
+  rsRichEditRefusedPasteRows  = 'Table rows cannot be pasted over rows of a table: paste them outside the table, or into a cell as its text.';
+  { A field's stored result (TTyRichFieldMark): the engine raises it too. }
+  rsRichEditRefusedField      = 'This text is a field''s result (a link, a page number, a table of contents). It cannot be changed here; select the whole field to delete it.';
+  { A picture inserted from code (TTyCustomRichEdit.InsertPictureFromFile and the other
+    insert methods) that cannot go in. %s is the system's message. }
+  rsRichEditRefusedPlainPicture = 'A plain text document cannot hold a picture.';
+  rsRichEditRefusedMetafile   = 'A metafile (WMF or EMF) cannot be inserted as a picture.';
+  rsRichEditRefusedNoPicture  = 'This is not a picture that can be read.';
+  rsRichEditRefusedPictureFile = 'The picture file cannot be read: %s';
+  rsRichEditRefusedPage       = 'The page''s margins leave no width for the text.';
+  { A link the user asked for (TTyCustomRichEdit.InsertLink, SetLink, RemoveLink) that cannot
+    be made, changed or removed there. }
+  rsRichEditRefusedPlainLink  = 'A plain text document cannot hold a link.';
+  rsRichEditRefusedLinkAddress = 'A link needs an address.';
+  rsRichEditRefusedLinkParagraphs = 'A link''s text lies within one paragraph: select text inside a paragraph (or a table cell).';
+  rsRichEditRefusedLinkAroundField = 'A link cannot be made around a link or another field.';
+  rsRichEditRefusedNoLink     = 'There is no link at the caret.';
+  { A bookmark the user asked for (TTyCustomRichEdit.AddBookmark, DeleteBookmark,
+    RenameBookmark) that cannot be added, deleted or renamed. }
+  rsRichEditRefusedPlainBookmark = 'A plain text document cannot hold a bookmark.';
+  rsRichEditRefusedBookmarkName = 'A bookmark''s name begins with a letter and holds only letters, digits and "_" - at most 40 of them.';
+  rsRichEditRefusedNoBookmark = 'There is no bookmark of that name.';
+  rsRichEditRefusedBookmarkExists = 'There is a bookmark of that name already.';
+  { A picture of the document handed over as an image (TTyRichPicture.AssignTo) that the
+    control itself shows as a placeholder. }
+  rsRichPictureNotShown = 'This picture cannot be made an image: it is a metafile that draws more than one bitmap, or of a format the control does not read.';
+  { A table action (TTyCustomRichEdit.InsertTable, InsertRow, DeleteColumn and the like, and
+    Tab in a table's last cell) that the table or the place does not allow. The first %d
+    is the most rows a table can have, the second (and the one of ...TableColumns) the most
+    columns. }
+  rsRichEditRefusedPlainTable    = 'A plain text document cannot hold a table.';
+  rsRichEditRefusedNoTable       = 'The caret is not in a table.';
+  rsRichEditRefusedTableInTable  = 'A table cannot be inserted into a table.';
+  rsRichEditRefusedMergedCells   = 'This table has merged cells: its rows and columns cannot be inserted or deleted.';
+  rsRichEditRefusedNestedTable   = 'This table has a table inside one of its cells: its rows and columns cannot be inserted or deleted.';
+  rsRichEditRefusedTableNotWhole = 'This table is too large, or not complete in its file, for its rows and columns to be inserted or deleted.';
+  rsRichEditRefusedDeleteNotWhole = 'This table is too large, or not complete in its file, to be deleted as a whole.';
+  rsRichEditRefusedSelectNotWhole = 'This table is too large, or not complete in its file, for a whole column or the whole table to be selected.';
+  rsRichEditRefusedResizeNotWhole = 'This table is too large, or not complete in its file, for a whole column to be resized.';
+  rsRichEditRefusedResizeNested = 'This row holds a table inside one of its cells: its cells'' widths, its height and its look cannot be changed.';
+  rsRichEditRefusedTableWidth   = 'A table can be at most %d inches wide: these columns would make it wider.';
+  rsRichEditRefusedNotRectangle = 'The selected cells do not form a rectangle: they cannot be merged into one cell.';
+  rsRichEditRefusedMergeWhich    = 'Select two or more cells of one table to merge them.';
+  rsRichEditRefusedMergeNested   = 'This table has a table inside one of its cells: its cells cannot be merged.';
+  rsRichEditRefusedSplitNested   = 'This table has a table inside one of its cells: its cells cannot be split.';
+  rsRichEditRefusedSplitNumbers  = 'A cell is split into 1 or more columns and 1 or more rows, two parts at least.';
+  rsRichEditRefusedSplitRows     = 'The rows must divide the %d rows the cell covers.';
+  rsRichEditRefusedSplitCells    = 'A row has at most %d cells.';
+  rsRichEditRefusedSplitTableRows = 'A table has at most %d rows.';
+  rsRichEditRefusedSplitWhich    = 'Put the caret in a cell, or select one cell, to split it.';
+  rsRichEditRefusedDistributeMerged = 'This table has merged cells: its columns cannot be made equally wide.';
+  rsRichEditRefusedFormatNotWhole = 'This table is too large, or not complete in its file, for all of its rows to be changed.';
+  rsRichEditPasteCellsDropped = 'Some of the pasted cells did not fit in the table''s columns and were left out.';
+  rsRichEditRefusedIrregularRows = 'The rows of this table do not all have the same number of cells: its columns cannot be inserted or deleted.';
+  rsRichEditRefusedTableSize     = 'A table can have 1 to %d rows and 1 to %d columns.';
+  rsRichEditRefusedTableColumns  = 'This table has as many columns as a table can have (%d).';
+  { What the document's engine raises when a command cannot be carried out (an edit made
+    from code sees them; the control tells the user its own reasons above). }
+  rsRichModelNestedRow        = 'This row holds a nested table and is kept as the file has it: its text cannot be changed';
+  rsRichModelPartRefused      = 'Part %d of the command (%s) cannot be carried out';
   { The line under a paragraph too long to lay out whole (more than
     CRichMaxParaLayoutChars characters). %s is how many characters are not shown. }
   rsRichEditParaNotShown  = '%s more characters of this paragraph are not shown.';
+
+  { --- TTyRichEdit's actions (tyControls.RichEdit.Actions) ----------------------
+    The captions and hints of the ready-made actions for menus and toolbars. }
+  rsRichActBold              = '&Bold';
+  rsRichActBoldHint          = 'Bold';
+  rsRichActItalic            = '&Italic';
+  rsRichActItalicHint        = 'Italic';
+  rsRichActUnderline         = '&Underline';
+  rsRichActUnderlineHint     = 'Underline';
+  rsRichActStrikeOut         = 'Stri&kethrough';
+  rsRichActStrikeOutHint     = 'Strikethrough';
+  rsRichActSuperscript       = 'Su&perscript';
+  rsRichActSuperscriptHint   = 'Superscript';
+  rsRichActSubscript         = 'Subs&cript';
+  rsRichActSubscriptHint     = 'Subscript';
+  rsRichActAlignLeft         = 'Align &Left';
+  rsRichActAlignLeftHint     = 'Align left';
+  rsRichActAlignCenter       = '&Center';
+  rsRichActAlignCenterHint   = 'Center';
+  rsRichActAlignRight        = 'Align &Right';
+  rsRichActAlignRightHint    = 'Align right';
+  rsRichActJustify           = '&Justify';
+  rsRichActJustifyHint       = 'Justify';
+  rsRichActBullets           = 'B&ullets';
+  rsRichActBulletsHint       = 'Bulleted list';
+  rsRichActNumbering         = '&Numbering';
+  rsRichActNumberingHint     = 'Numbered list';
+  rsRichActIndentIncrease    = '&Increase Indent';
+  rsRichActIndentIncreaseHint = 'Increase indent';
+  rsRichActIndentDecrease    = '&Decrease Indent';
+  rsRichActIndentDecreaseHint = 'Decrease indent';
+  rsRichActInsertPicture     = '&Picture...';
+  rsRichActInsertPictureHint = 'Insert a picture from a file';
+  rsRichActInsertTable       = '&Table';
+  rsRichActInsertTableHint   = 'Insert a table';
+  rsRichActInsertLink        = '&Link...';
+  rsRichActInsertLinkHint    = 'Insert a link, or change the link at the caret';
+  rsRichActRemoveLink        = 'Remo&ve Link';
+  rsRichActRemoveLinkHint    = 'Remove the link at the caret, keeping its text';
+  rsRichActFind              = '&Find...';
+  rsRichActFindHint          = 'Find';
+  rsRichActReplace           = '&Replace...';
+  rsRichActReplaceHint       = 'Replace';
+  rsRichActUndo              = '&Undo';
+  rsRichActUndoHint          = 'Undo';
+  rsRichActRedo              = '&Redo';
+  rsRichActRedoHint          = 'Redo';
+  rsRichActZoomIn            = 'Zoom &In';
+  rsRichActZoomInHint        = 'Zoom in';
+  rsRichActZoomOut           = 'Zoom &Out';
+  rsRichActZoomOutHint       = 'Zoom out';
+  rsRichActZoomReset         = '&100%';
+  rsRichActZoomResetHint     = 'Zoom to 100%';
+  { %s = the text looked for }
+  rsRichActNotFound          = 'Cannot find "%s".';
+  { The insert picture action's file filter: %s = the file masks of every picture format read }
+  rsRichActPictureFiles      = 'Pictures (%s)';
+  rsRichActAllFiles          = 'All files';
+  rsRichActCut               = '&Cut';
+  rsRichActCutHint           = 'Cut';
+  rsRichActCopy              = '&Copy';
+  rsRichActCopyHint          = 'Copy';
+  rsRichActPaste             = '&Paste';
+  rsRichActPasteHint         = 'Paste';
+  rsRichActSelectAll         = 'Select &All';
+  rsRichActSelectAllHint     = 'Select all';
+  rsRichActDelete            = '&Delete';
+  rsRichActDeleteHint        = 'Delete the selection';
+  rsRichActTextColor         = 'Text &Color';
+  rsRichActTextColorHint     = 'Text color';
+  rsRichActHighlightColor    = '&Highlight';
+  rsRichActHighlightColorHint= 'Highlight color';
+  rsRichActFontName          = '&Font';
+  rsRichActFontNameHint      = 'Font';
+  rsRichActFontSize          = 'Font &Size';
+  rsRichActFontSizeHint      = 'Font size';
+  rsRichActFontGrow          = '&Grow Font';
+  rsRichActFontGrowHint      = 'Larger font';
+  rsRichActFontShrink        = 'S&hrink Font';
+  rsRichActFontShrinkHint    = 'Smaller font';
+  rsRichActClearFormat       = 'Clear &Formatting';
+  rsRichActClearFormatHint   = 'Clear formatting';
+  rsRichActLineSpacing       = 'Line &Spacing';
+  rsRichActLineSpacingHint   = 'Line spacing';
+  rsRichActParaSpacing       = 'Paragraph S&pacing';
+  rsRichActParaSpacingHint   = 'Space before and after the paragraph';
+  rsRichActRowAbove          = 'Insert Row &Above';
+  rsRichActRowAboveHint      = 'Insert a row above';
+  rsRichActRowBelow          = 'Insert Row &Below';
+  rsRichActRowBelowHint      = 'Insert a row below';
+  rsRichActColumnLeft        = 'Insert Column &Left';
+  rsRichActColumnLeftHint    = 'Insert a column on the left';
+  rsRichActColumnRight       = 'Insert Column &Right';
+  rsRichActColumnRightHint   = 'Insert a column on the right';
+  rsRichActDeleteRow         = 'Delete &Row';
+  rsRichActDeleteRowHint     = 'Delete the row';
+  rsRichActDeleteColumn      = 'Delete &Column';
+  rsRichActDeleteColumnHint  = 'Delete the column';
+  rsRichActDeleteTable       = 'Delete &Table';
+  rsRichActDeleteTableHint   = 'Delete the table';
+  rsRichActSelectCell        = 'Select &Cell';
+  rsRichActSelectCellHint    = 'Select the cell';
+  rsRichActSelectRow         = 'Select &Row';
+  rsRichActSelectRowHint     = 'Select the row';
+  rsRichActSelectColumn      = 'Select Colu&mn';
+  rsRichActSelectColumnHint  = 'Select the column';
+  rsRichActSelectTable       = 'Select &Table';
+  rsRichActSelectTableHint   = 'Select the whole table';
+  rsRichActClearCells        = 'Clear Cell &Contents';
+  rsRichActClearCellsHint    = 'Clear the contents of the selected cells';
+  rsRichActMergeCells        = '&Merge Cells';
+  rsRichActMergeCellsHint    = 'Merge the selected cells into one';
+  rsRichActSplitCell         = 'S&plit Cells...';
+  rsRichActSplitCellHint     = 'Split the cell into columns and rows';
+  rsRichActCellShading = '&Shading';
+  rsRichActCellShadingHint = 'Give the selected cells a shading';
+  rsRichActCellBorders = '&Borders';
+  rsRichActCellBordersHint = 'Set the selected cells'' borders';
+  rsRichActCellPadding = 'Cell &Padding';
+  rsRichActCellPaddingHint = 'Set the selected cells'' padding';
+  rsRichActCellVAlign = 'Cell &Alignment';
+  rsRichActCellVAlignHint = 'Set where the selected cells'' content sits';
+  rsRichActTableAlign = 'Table A&lignment';
+  rsRichActTableAlignHint = 'Align the table';
+  rsRichActTableProperties = 'Table P&roperties...';
+  rsRichActTablePropertiesHint = 'Change the table''s properties';
+  rsRichActAutoFitColumn = 'Fit Column to &Contents';
+  rsRichActAutoFitColumnHint = 'Make the column as wide as its contents';
+  rsRichActDistributeColumns = 'Distribute &Columns';
+  rsRichActDistributeColumnsHint = 'Make the columns equally wide';
+  rsRichActDistributeRows = 'Distribute &Rows';
+  rsRichActDistributeRowsHint = 'Make the rows equally high';
+  rsRichActFitTableToWindow = 'Fit Table to &Window';
+  rsRichActFitTableToWindowHint = 'Make the table as wide as the text';
 
   { --- TTyTerminalView context menu ------------------------------------------
     The terminal's own four-item menu reuses Copy / Paste / Select All above; this is
@@ -345,6 +661,13 @@ resourcestring
     the up-down that already has it. }
   rsTyUpDownAlreadyAssociated =
     '"%s" is already associated with the up-down "%s".';
+
+  { --- TTyVirtualImageList -----------------------------------------------------
+    Raised (EInvalidOperation) when Names is assigned in the Object Inspector while AutoFill
+    is on: the names are the collection's then, and an edit that silently snapped back would
+    look like a bug. }
+  rsTyVirtualImageListAutoFillNames =
+    'Names follows the Collection while AutoFill is True. Set AutoFill to False to edit Names.';
 
   // --- Design-time hints (shown in the IDE designer) ---
   rsTyGraphicControlOnForm =

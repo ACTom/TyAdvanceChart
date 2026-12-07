@@ -5,10 +5,10 @@ unit tyControls.Css.Catalog;
   Change the theme and re-run the script. test.css.catalog guards the two against drift.
 
   The machine-readable tycss vocabulary for the design-time StyleOverride editor:
-    - TyCatalogTokens   : the --custom-property names a theme defines (340 of them).
+    - TyCatalogTokens   : the --custom-property names a theme defines (356 of them).
                           OPEN axis -- a theme may invent more, so the editor SUGGESTS these but
                           must not reject an unknown one.
-    - TyCatalogTypeKeys : the control selector heads (253 of them), for the
+    - TyCatalogTypeKeys : the control selector heads (259 of them), for the
                           controller-level (selector-carrying) override.
 
   Property names, colour functions and pseudo-states are closed sets and live in code beside their
@@ -18,7 +18,10 @@ unit tyControls.Css.Catalog;
 interface
 
 const
-  TyCatalogTokens: array[0..339] of string = (
+  TyCatalogTokens: array[0..355] of string = (
+    '--about-icon-size',
+    '--about-title-size',
+    '--about-width',
     '--accent',
     '--accent-active',
     '--accent-hover',
@@ -56,6 +59,13 @@ const
     '--checkbox-gap',
     '--checkbox-size',
     '--chrome-bar-bg',
+    '--colorbar-gap',
+    '--colorbar-height',
+    '--colorpalette-gap',
+    '--colorpalette-padding',
+    '--colorpalette-row-height',
+    '--colorpalette-section-gap',
+    '--colorpalette-swatch-size',
     '--control-height',
     '--danger',
     '--danger-active',
@@ -107,6 +117,10 @@ const
     '--grid-frozen-shadow-size',
     '--grid-group-bg',
     '--grid-group-color',
+    '--grid-group-footer-bg',
+    '--grid-group-footer-color',
+    '--grid-group-footer-rule-color',
+    '--grid-group-footer-rule-width',
     '--grid-group-indent',
     '--grid-header-bevel',
     '--grid-header-bg',
@@ -164,6 +178,7 @@ const
     '--listgroup-item-height',
     '--listgroup-item-indent',
     '--listgroup-item-inset',
+    '--listgroup-separator-height',
     '--listview-cell-padding',
     '--listview-check-size',
     '--listview-group-header-height',
@@ -310,6 +325,7 @@ const
     '--titlebar-icon-size',
     '--titlebar-padding',
     '--tool-rule-alpha',
+    '--toolbar-drop-arrow-width',
     '--toolwindow-badge-bg',
     '--toolwindow-badge-ink',
     '--toolwindow-bg',
@@ -360,7 +376,7 @@ const
     '--treeview-margin',
     '--warning');
 
-  TyCatalogTypeKeys: array[0..252] of string = (
+  TyCatalogTypeKeys: array[0..258] of string = (
     'TyAccordion',
     'TyAccordionSplitter',
     'TyActivityBar',
@@ -449,6 +465,7 @@ const
     'TyGridCommentMark',
     'TyGridFilterRow',
     'TyGridFixed',
+    'TyGridGroupFooter',
     'TyGridGroupRow',
     'TyGridHeader',
     'TyGridHeaderFiltered',
@@ -484,6 +501,7 @@ const
     'TyListGroupHeader',
     'TyListGroupItem',
     'TyListGroupPanel',
+    'TyListGroupSeparator',
     'TyListItem',
     'TyListView',
     'TyListViewCheckBox',
@@ -520,9 +538,13 @@ const
     'TyRibbonGallery',
     'TyRibbonGroup',
     'TyRibbonQuickAccess',
+    'TyRichEditComposition',
     'TyRichEditObject',
     'TyRichEditPlaceholder',
+    'TyRichEditRuler',
     'TyRichEditSelection',
+    'TyRulerMarker',
+    'TyRulerTick',
     'TyScrollBar',
     'TyScrollBox',
     'TyScrollContent',

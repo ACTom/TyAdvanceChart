@@ -23,7 +23,8 @@ verify needs no compiler. It checks the format of BASELINE; that units/ holds ex
 that every unit has exactly one line {$I tyControls.Compiler.inc}, includes that file in no other
 spelling ({$INCLUDE ...}, {$i ...}), and has no {$mode, {$modeswitch, {$LONGSTRINGS, {$H+ or {$H- of its
 own, also not in a list of switches such as {$R+,H-} (those belong to the include, whose Lazarus side
-is lazarus/tyControls.Compiler.inc); that
+is lazarus/tyControls.Compiler.inc); that no line of a file under units/ or lazarus/ is longer than
+LINE_LIMIT bytes, its line end not counted (dcc's F2069, see the last paragraph); that
 CHECKSUMS and the files agree one by one, with nothing extra on either side; that the number of
 conditional directives equals CONDITIONALS; and that no Lazarus package or project of this repository
 names delphi/ or delphi\\ in any letter case: every .lpk and .lpi outside the top-level delphi/ folder,
@@ -44,6 +45,17 @@ of the baseline next to an export of this repository's HEAD (the chart as commit
 
     pristine/   the baseline as it is
     overlay/    the baseline with the snapshot's units/ copied over its source/, lazarus/ added to it
+
+One TyControls test is widened on the overlay tree, and only there. TyControls' tests/test.engine.nolcl.pas
+(#227) reads the uses clauses of the theme engine's units in source/ and allows a fixed list of units
+outside the engine (AllowedOutside); the copy's units also name units of lazarus/ (tyControls.RtlCompat,
+which exists on both sides because the copy holds no conditional compilation), which that list does not
+hold. So run adds to AllowedOutside every unit of lazarus/ that a unit of the copy names, and raises the
+array's bound to match, before it builds the overlay tree. Before that it checks that each of those
+lazarus/ units names only units the test allows already, the engine's or the list's: the test then still
+proves that the copy's engine takes nothing from the LCL. The list must be found exactly once in the form
+the test writes it, or run stops; a baseline without that test is left as it is. run prints a line
+saying which units it allowed. The uses clauses are read as the test reads them (ENGINE_TEST).
 
 Each tree gets its own Lazarus configuration, builds tycontrols.lpk, tests/tytests.lpi,
 tyadvancechart.lpk and tests/tyadvchart_tests.lpi, and runs both test programs one process per suite.
@@ -103,6 +115,15 @@ are all operating-system names (OS_SYMBOLS) does not count either; one with no s
 symbol, counts once. Text inside a comment or a string is no directive. FPC nests comments in objfpc
 mode and Delphi does not, so a file is read both ways and a directive counts if either reading finds
 it: what is a comment to both compilers is not counted, what one compiler would obey is.
+
+Why LINE_LIMIT is 1020 bytes: dcc32 and dcc64 (Delphi 13) read a source file in blocks of 4 KB, and a
+line that runs over the end of a block must fit into a line buffer. From 1021 bytes on (CRLF line ends,
+the line end not counted; bytes, so a non-ASCII character counts as its UTF-8 bytes) such a line stops
+the compiler with F2069 "Line too long (more than 1023 characters)". A line inside one block compiles at
+any length, so whether a long line compiles depends on everything before it in the file; a line of at
+most 1020 bytes compiles wherever it falls. Measured on tyControls.BuiltinThemeData: one line of 1023
+bytes compiled in the copy of TyControls 126d20a2 and stopped dcc once the merge with 591575de had moved
+it over the end of a block.
 """
 import argparse
 import collections
@@ -162,10 +183,24 @@ INCLUDE_DIRECTIVE = re.compile(r"(?:INCLUDE|I)\s*(.*)$", re.IGNORECASE | re.DOTA
 INCLUDE_ONLY_DIRECTIVE = re.compile(r"(?:MODE|MODESWITCH|LONGSTRINGS)\b|(?:[A-Z]\s*[+-]\s*,\s*)*H\s*[+-]",
                                     re.IGNORECASE)
 
+# The longest line, in bytes without its line end, that dcc compiles wherever it falls in a file (the
+# docstring's last paragraph). A lone CR ends a line too, as in line_number.
+LINE_LIMIT = 1020
+LINE_BREAK = re.compile(rb"\r\n|\r|\n")
+
 SOURCE_TOKEN = re.compile(r"'|//|\{|\(\*")
 STRING_END = re.compile(r"['\r\n]")
 LINE_END = re.compile(r"[\r\n]")
 WORD = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+
+# TyControls' test that the theme engine names nothing of the LCL, and the two lists it reads in its own source:
+# the engine's units and the units allowed outside it. run widens the second on the overlay tree.
+ENGINE_TEST = "tests/test.engine.nolcl.pas"
+ENGINE_TEST_ENGINE = re.compile(r"EngineUnits: array\[0\.\.(\d+)\] of string = \((.*?)\);", re.DOTALL)
+ENGINE_TEST_ALLOWED = re.compile(r"(AllowedOutside: array\[0\.\.)(\d+)(\] of string = \()(.*?)(\);)", re.DOTALL)
+QUOTED_NAME = re.compile(r"'([^']*)'")
+# The characters of a unit name as the test reads one: a dotted name is one word.
+USES_WORD = re.compile(r"[A-Za-z0-9_.]+|;")
 
 TY_PACKAGE = "tycontrols.lpk"
 CHART_PACKAGE = "tyadvancechart.lpk"
@@ -426,6 +461,19 @@ def check_unit_settings(core):
             elif includes_compiler_settings(by_offset[offset]) and offset not in plain:
                 problems.append("%s:%d: {$%s}: the include is written %s, on a line of its own, once" % (
                     rel, line_number(text, offset), body, COMPILER_INCLUDE))
+    return problems
+
+
+def check_line_lengths(core):
+    """No line of a copied file is longer than dcc compiles wherever it falls (F2069)."""
+    problems = []
+    for rel in copied_files(core):
+        with open(os.path.join(core, rel), "rb") as f:
+            lines = LINE_BREAK.split(f.read())
+        for number, line in enumerate(lines, 1):
+            if len(line) > LINE_LIMIT:
+                problems.append("%s:%d: %d bytes; dcc stops at a line longer than %d bytes (F2069), split it"
+                                % (rel, number, len(line), LINE_LIMIT))
     return problems
 
 
@@ -929,6 +977,118 @@ def overlay_copy(core, tycore):
         len(units), len(extras), len(new_units), TY_PACKAGE)
 
 
+def engine_test_code(text):
+    """text with its comments and string literals blanked, line ends kept, as TyControls' test.engine.nolcl
+    blanks them (its CodeOnly): brace comments nest, and a directive is one of them, so that both branches of
+    a conditional stay; a string ends at the next quote."""
+    out = list(text)
+    n = len(text)
+
+    def blank(start, end):
+        for k in range(start, min(end, n)):
+            if out[k] not in "\r\n":
+                out[k] = " "
+    i = 0
+    while i < n:
+        c = text[i]
+        if c == "'":
+            end = text.find("'", i + 1)
+            end = n if end < 0 else end + 1
+            blank(i, end)
+            i = end
+        elif c == "{":
+            depth = 0
+            start = i
+            while i < n:
+                if text[i] == "{":
+                    depth += 1
+                elif text[i] == "}":
+                    depth -= 1
+                i += 1
+                if depth == 0:
+                    break
+            blank(start, i)
+        elif text.startswith("(*", i):
+            end = text.find("*)", i + 1)    # as the test: "(*)" is a whole comment
+            end = n if end < 0 else end + 2
+            blank(i, end)
+            i = end
+        elif text.startswith("//", i):
+            end = LINE_END.search(text, i)
+            end = end.start() if end else n
+            blank(i, end)
+            i = end
+        else:
+            i += 1
+    return "".join(out)
+
+
+def engine_test_uses(text):
+    """The units text names in its uses clauses, as TyControls' test.engine.nolcl reads them (its TyUsedUnits):
+    after the word uses, every word up to the next ';' but 'in', each once."""
+    found = []
+    in_uses = False
+    for match in USES_WORD.finditer(engine_test_code(text)):
+        word = match.group()
+        if word == ";":
+            in_uses = False
+        elif not in_uses:
+            in_uses = word.lower() == "uses"
+        elif word.lower() != "in" and word.lower() not in [name.lower() for name in found]:
+            found.append(word)
+    return found
+
+
+def widen_engine_test(core, tycore):
+    """On the overlay tree: lets TyControls' engine test allow the units of lazarus/ that the copy's units name,
+    once each of them is found to name only units the test allows. Returns a line saying what was done."""
+    path = os.path.join(tycore, *ENGINE_TEST.split("/"))
+    if not os.path.isfile(path):
+        return "overlay: the baseline has no %s, no test widened" % ENGINE_TEST
+    units, extras = overlay_parts(core)
+    own = {name.lower(): name for name in added_units(extras)}
+    named = {}  # the lazarus/ units the copy names, in the order met: how many of its units name each
+    for unit in units:
+        for used in engine_test_uses(normalized(os.path.join(core, "units", unit)).decode("latin-1")):
+            name = own.get(used.lower())
+            if name:
+                named[name] = named.get(name, 0) + 1
+    if not named:
+        return "overlay: no unit of the copy names a unit of lazarus/, %s left as it is" % ENGINE_TEST
+    with open(path, "rb") as f:
+        text = f.read().decode("latin-1")
+    engine = list(ENGINE_TEST_ENGINE.finditer(text))
+    allowed = list(ENGINE_TEST_ALLOWED.finditer(text))
+    if len(engine) != 1 or len(allowed) != 1:
+        raise CheckFailed("overlay: %s: expected one list EngineUnits and one list AllowedOutside written "
+                          "'<name>: array[0..<n>] of string = (...);', found %d and %d: the test changed, and run "
+                          "must learn its new form" % (ENGINE_TEST, len(engine), len(allowed)))
+    match = allowed[0]
+    accepted = set()
+    for label, bound, body in (("EngineUnits", int(engine[0].group(1)), engine[0].group(2)),
+                               ("AllowedOutside", int(match.group(2)), match.group(4))):
+        names = QUOTED_NAME.findall(body)
+        if len(names) != bound + 1:
+            raise CheckFailed("overlay: %s: %s is declared with %d names and lists %d" % (
+                ENGINE_TEST, label, bound + 1, len(names)))
+        accepted.update(name.lower() for name in names)
+    for name in named:
+        outside = [used for used in engine_test_uses(normalized(os.path.join(core, "lazarus", name + ".pas"))
+                                                      .decode("latin-1"))
+                   if used.lower() not in accepted]
+        if outside:
+            raise CheckFailed("overlay: lazarus/%s.pas names %s, which %s does not allow; the copy's units name "
+                              "%s, so its test would fail on the overlay tree, and rightly" % (
+                                  name, ", ".join(outside), ENGINE_TEST, name))
+    widened = (match.group(1) + str(int(match.group(2)) + len(named)) + match.group(3) + match.group(4)
+               + "".join(", '%s'" % name for name in named) + match.group(5))
+    with open(path, "wb") as f:
+        f.write((text[:match.start()] + widened + text[match.end():]).encode("latin-1"))
+    return "overlay: widened TyControls' %s: AllowedOutside also allows %s (lazarus/, named by units of " \
+           "the copy; each names only units the test allows)" % (
+               ENGINE_TEST, ", ".join("%s (%d units)" % (name, count) for name, count in named.items()))
+
+
 def lazbuild(args, tree, arguments, log_path):
     """Every lazbuild call goes through here: always the tree's own config, never its dependencies.
 
@@ -1407,6 +1567,7 @@ def run_tree(args, side, baseline, head, timings, reference=None):
     if side == "overlay":
         with stage(timings, "overlay: copy delphi/core over the export"):
             print("    " + overlay_copy(args.snapshot, tree.tycore))
+            print("    " + widen_engine_test(args.snapshot, tree.tycore))
     with stage(timings, "%s: private Lazarus config" % side):
         write_private_config(args, tree)
     build_tree(args, tree, timings)
@@ -1482,8 +1643,8 @@ def command_verify(args):
     sites = conditional_sites(core)
     print_sites(sites)
     print("Lazarus projects checked: %s" % ", ".join(lazarus_projects()))
-    problems = (check_baseline(core) + check_units(core) + check_unit_settings(core) + check_checksums(core)
-                + check_conditionals(core, sites) + check_projects())
+    problems = (check_baseline(core) + check_units(core) + check_unit_settings(core) + check_line_lengths(core)
+                + check_checksums(core) + check_conditionals(core, sites) + check_projects())
     for problem in problems:
         print(problem)
     print("CORE COPY FAILED" if problems else "CORE COPY OK")
