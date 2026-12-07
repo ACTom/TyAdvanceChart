@@ -58,15 +58,18 @@ what differs and by how much, what it affects, and what pins it: a pinned line o
   escapes. Pinned: the values program (`CheckJsonEscapes`) and fcl lines 1272-1324.
 - `JSONStringToString` drops the character after an unknown escape, as FPC's drops an ASCII one
   (`a\qb` gives `ab`); a non-ASCII character goes as a whole, where FPC's drops only its first UTF-8
-  byte and leaves the rest as invalid bytes. Pinned: fcl lines 1415 and 1423.
-- The options `joUTF8` and `UseUTF8` change nothing: the ports' strings are UTF-16 whatever they say. The
+  byte and leaves the rest as invalid bytes. It affects only a string with an unknown escape before a
+  non-ASCII character. Pinned: fcl lines 1415 and 1423.
+- The options `joUTF8` and `UseUTF8` change nothing: the ports' strings are UTF-16 whatever they say. It
+  affects only code that reads the strings as UTF-8 bytes, which Delphi's strings are not. The
   transcript's cases read with `joUTF8` give FPC's text (compared lines).
 - Bytes read from a stream are decoded as UTF-8, and an invalid sequence becomes U+FFFD; nothing raises.
   FPC keeps the raw bytes in its string. It affects a JSON stream that is not valid UTF-8. Pinned: the
   values program (`CheckJsonInvalidBytes`) and fcl lines 1401 and 1403.
 - `DumpJSON` writes UTF-8, as FPC's does; an unpaired surrogate the port kept comes out as the encoder's
-  replacement character (`EF BF BD`), while `AsJSON` keeps the unit. Pinned: the transcript's `DumpJSON`
-  lines (compared) and the values program (`EF BF BD` for a lone `$D83D`).
+  replacement character (`EF BF BD`), while `AsJSON` keeps the unit. It affects only a string that holds
+  an unpaired surrogate. Pinned: the transcript's `DumpJSON` lines (compared) and the values program
+  (`EF BF BD` for a lone `$D83D`).
 - Numbers and their text convert as in FPC: the JSON ports call FPC 3.2.2's own `Str`, `Val`,
   `FloatToStr`, `TryStrToFloat`, `StrToInt` family and `TryStrToBool`, ported in
   `source/tyControls.NumberText.pas`. A Double is written and read with FPC's digits and bits, the
@@ -85,16 +88,19 @@ what differs and by how much, what it affects, and what pins it: a pinned line o
   `TrueBoolStrs` and `FalseBoolStrs`, which FPC's `StrToBool` reads (the port used to call Delphi's
   `StrToBool`, which reads Delphi's arrays). Nothing pins the second.
 - Two quirks of FPC's lists on the JSON array side are not copied: setting `TJSONArray.Items[i]` to the
-  object already there frees it in FPC; `Move(i, i)` with `i` out of range raises in FPC. Nothing pins
-  them.
+  object already there frees it in FPC; `Move(i, i)` with `i` out of range raises in FPC. It affects
+  only code that does either. Nothing pins them.
 - Deliberate limits, where FPC has none, each raising the unit's own exception instead of overflowing the
   stack (the readers and the destructors recurse per level, and a Delphi program's default stack
   overflows at depths FPC survives): JSON arrays and objects nest at most 1000 levels (`EJSONParser`);
-  XML elements at most 4096 levels and XML entity references at most 64 levels (`EXMLReadError`).
-  Pinned: the values program (`CheckJsonHostile`, `CheckXmlLimits`, `CheckXmlEntities`).
+  XML elements at most 4096 levels and XML entity references at most 64 levels (`EXMLReadError`). It
+  affects only text nested deeper than that. Pinned: the values program (`CheckJsonHostile`,
+  `CheckXmlLimits`, `CheckXmlEntities`).
 - The four JSON ports are compiled without range and overflow checks (`{$R-}{$Q-}`), as FPC builds its
   fcl-json, whatever the project sets: with them on, `TJSONInt64Number` of 2^40 gives `AsInteger` 0 as
-  in FPC, not `ERangeError`. Pinned: the values program.
+  in FPC, not `ERangeError`. It affects a program built with range or overflow checks on. The values
+  program checks the value (`CheckJsonHostile`); the switch itself is checked only when that program is
+  built with `-$R+ -$Q+`, which the probe does not do (it builds it with dcc's defaults, both checks off).
 - `XMLRead` implements only the option set the chart uses (PreserveWhitespace and ExpandEntities on,
   Namespaces and Validate off) and raises `EXMLReadError` for any other. It also raises, where FPC reads
   on, for an XML 1.1 declaration; in an internal subset, for parameter entities, external entity
@@ -103,9 +109,17 @@ what differs and by how much, what it affects, and what pins it: a pinned line o
   of an internal-subset `<!ATTLIST>` (measured: `<!ATTLIST svg id CDATA "dflt">` gives the root
   `id="dflt"`); the stand-in rejects such a declaration, a known candidate for later. Its name-character
   tables follow XML 1.0 (fifth edition) and may differ from FPC's for some names outside ASCII. Its
-  error messages are its own.
+  error messages are its own. It affects an SVG map (`Geo`, `GeoSvg`) or other XML text that uses one of
+  those constructs: Lazarus reads it, Delphi raises `EXMLReadError`. Pinned: the values program
+  (`CheckXmlLimits`: ELEMENT, ATTLIST, a parameter entity declared and referred to, `version="1.1"`, the
+  nesting limit; `CheckSvgBytes`: `Namespaces` on); the transcript's invalid inputs give the same
+  exception class as FPC (compared lines). Nothing pins the refusal of external entity and NOTATION
+  declarations or of the other options, the name tables, or the messages (the transcript prints only the
+  exception's class).
 - `TTyHashList` (`source/tyControls.AdvanceChart.HashList.pas`, FPC's `TFPHashList` under FPC) is keyed
-  by `string` under Delphi, so its names are not cut at 255 bytes.
+  by `string` under Delphi, so its names are not cut at 255 bytes. It affects only a name longer than
+  255 bytes. Pinned: the values program (`CheckHashList`: a 300-character name is found, and one that
+  differs only in its last character is not).
 
 ### Numbers
 
