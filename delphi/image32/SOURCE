@@ -1,0 +1,18 @@
+# Image32, vendored for the Delphi build only (Lazarus never sees delphi/).
+# Regenerate with: python -B scripts/image32-vendor.py --src <folder holding source/ and LICENSE.txt>
+# Verify with:     python -B scripts/image32-vendor.py --check <that folder>
+# Every unit and include file is renamed with a "ty" prefix (Img32.Draw.pas -> tyImg32.Draw.pas);
+# the framework block (USING_LCL / USING_VCL_LCL / USING_FMX / USING_VCL) of Img32.inc is replaced by
+# a comment; everything else is upstream byte for byte. .generated lists the files the script wrote.
+url: https://github.com/AngusJohnson/Image32
+commit: a9afd3f75ec8d1aaa87fc64e80933b0e758aca0c
+license: Boost Software License 1.0
+
+# Units, upstream file names relative to source/. The closure of their uses clauses must be in the list.
+Img32.inc
+Img32.pas
+Img32.Draw.pas
+Img32.Vector.pas
+Img32.Transform.pas
+Img32.Fmt.BMP.pas
+Img32.Resamplers.pas   # needed by Img32 and Img32.Transform

@@ -17,3 +17,7 @@ examples/advchart/maps/** -text
 # tyControls.NumberText's text corpus (scripts/numtext-corpus.py writes it): LF, never converted, so a re-run
 # of the script gives the same bytes as the checkout.
 tests/fixtures/numtext-corpus.txt text eol=lf
+
+# Image32 as scripts/image32-vendor.py writes it (upstream's own CRLF): byte for byte, never converted,
+# so that --check compares equal on any checkout.
+delphi/image32/** -text
