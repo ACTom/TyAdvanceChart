@@ -614,7 +614,10 @@ end;
 { AValue as the Double it is when stored. A call passes it by value, eight
   bytes on the stack or in an SSE register, so where the x87 computes (dcc32,
   FPC for i386) a sum held in 80 bits arrives rounded; elsewhere this changes
-  nothing. Not inline: inlined, it would round nothing. }
+  nothing. Not inline: inlined, it would round nothing; nor must a compiler
+  inline it on its own (FPC's -Ooautoinline, a later FPC's -O3 or -O4). FPC
+  3.2.2 at -O1..-O4 and dcc32 do not (measured); where one does, only the x87
+  targets notice, and a high percentPrecision loops there. }
 function RoundedToDouble(AValue: Double): Double;
 begin
   Result := AValue;

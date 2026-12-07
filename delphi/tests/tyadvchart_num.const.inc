@@ -5,9 +5,11 @@
 
   The products of cShortD and cShortT are compared lines. Those of cShort are informational: dcc64
   computes them in single precision under the $EXCESSPRECISION OFF of the chart's include
-  (expected/num.dcc64.txt pins it), which is why every untyped constant of source/ and of the neutral
-  test set whose value has a float literal is written Double(...) as a whole
-  (TAdvChartDelphiSyntaxTest.TestUntypedFloatConstants). }
+  (expected/num.dcc64.txt pins it), and dcc32 keeps cShort Extended, as it keeps any untyped float
+  constant (a literal, a '/' or Pi: C = Pi / 180 too), so that the x87 multiplies with a 64-bit
+  mantissa (expected/num.dcc32.txt). That is why every untyped constant of source/, of the neutral
+  test set and of the core copy whose value has a float literal, a '/' or Pi, or names such a
+  constant, is written Double(...) as a whole (TAdvChartDelphiSyntaxTest.TestUntypedFloatConstants). }
 
 const
   cShort = 0.1;
@@ -17,15 +19,6 @@ const
   cConstNames: array[0..cConstCount - 1] of string = ('0.8', '1', '3', '12.34');
   cConstBits: array[0..cConstCount - 1] of UInt64 = (UInt64($3FE999999999999A), UInt64($3FF0000000000000),
     UInt64($4008000000000000), UInt64($4028AE147AE147AE));
-
-{ The bits of a Double, as NumHex writes them. }
-function ConstHex(AValue: Double): string;
-var
-  q: UInt64;
-begin
-  Move(AValue, q, SizeOf(q));
-  Result := NumHex(q);
-end;
 
 procedure SectionConst;
 var
@@ -40,11 +33,11 @@ begin
     Move(q, x, SizeOf(x));
     NextCase;
     r := x * cShortD;
-    Line('const ' + cConstNames[i] + ' * cShortD ' + ConstHex(r));
+    Line('const ' + cConstNames[i] + ' * cShortD ' + DoubleHex(r));
     r := x * cShortT;
-    Line('const ' + cConstNames[i] + ' * cShortT ' + ConstHex(r));
+    Line('const ' + cConstNames[i] + ' * cShortT ' + DoubleHex(r));
     GInfo := True;
     r := x * cShort;
-    Line('const ' + cConstNames[i] + ' * cShort ' + ConstHex(r));
+    Line('const ' + cConstNames[i] + ' * cShort ' + DoubleHex(r));
   end;
 end;

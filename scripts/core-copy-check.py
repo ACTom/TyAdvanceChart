@@ -1081,6 +1081,12 @@ def widen_engine_test(core, tycore):
             raise CheckFailed("overlay: lazarus/%s.pas names %s, which %s does not allow; the copy's units name "
                               "%s, so its test would fail on the overlay tree, and rightly" % (
                                   name, ", ".join(outside), ENGINE_TEST, name))
+    # once TyControls' own test allows a unit (its own fix), it is not added a second time
+    fresh = {name: count for name, count in named.items() if name.lower() not in accepted}
+    if not fresh:
+        return "overlay: %s already allows %s (lazarus/, named by units of the copy), left as it is" % (
+            ENGINE_TEST, ", ".join(named))
+    named = fresh
     widened = (match.group(1) + str(int(match.group(2)) + len(named)) + match.group(3) + match.group(4)
                + "".join(", '%s'" % name for name in named) + match.group(5))
     with open(path, "wb") as f:

@@ -37,6 +37,9 @@ const
   // TestTheNeutralTestSetIsComplete fails when the neutral test set holds fewer units than this
   // (the 53 test units that compile under Delphi, and test.support.rtl, when the set was made).
   MinNeutralTestUnits = 54;
+  // CopyAndDelphiUnits fails when delphi/core/units/ holds fewer units than this (the 20 units of the
+  // core copy when TestUntypedFloatConstants started to read them).
+  MinCopyUnits = 20;
 
 type
   TPascalScanTest = class(TTestCase)
@@ -159,6 +162,7 @@ type
     Segs: TTyPasSegs;
     LineStarts: array of Integer;   // offset of the first character of each line
     Where: string;                  // the folder a failure names before Name: '' for source/
+    InTestSet: Boolean;             // one of the neutral test set (AddNeutralTests)
     Header: string;                 // the directive a unit starts with, as DirectiveText gives it
   end;
 
@@ -166,6 +170,7 @@ var
   Files: TList = nil;
   TestSet: TList = nil;             // NeutralTestSet's
   AllFiles: TList = nil;            // SourceAndTests'
+  CopyUnits: TList = nil;           // CopyAndDelphiUnits'
 
 function ReadWhole(const AFileName: string): string;
 begin
@@ -378,6 +383,7 @@ begin
       try
         f.Name := names[i];
         f.Where := AWhere;
+        f.InTestSet := True;
         f.Header := AHeader;
         f.Text := ReadWhole(ADir + names[i]);
         member := False;
@@ -447,6 +453,82 @@ begin
     AllFiles := list;
   end;
   Result := AllFiles;
+end;
+
+{ Adds to AList every .pas file of ADir, sorted by name, whatever it includes; AWhere is the folder a
+  failure names before the file's name. Returns how many it added. }
+function AddUnitsOf(AList: TList; const ADir, AWhere: string): Integer;
+var
+  names: TStringList;
+  sr: TSearchRec;
+  f: TSourceFile;
+  i: Integer;
+begin
+  Result := 0;
+  names := TStringList.Create;
+  try
+    if FindFirst(ADir + '*.pas', faAnyFile, sr) = 0 then
+    begin
+      repeat
+        names.Add(sr.Name);
+      until FindNext(sr) <> 0;
+      FindClose(sr);
+    end;
+    names.Sort;
+    for i := 0 to names.Count - 1 do
+    begin
+      f := TSourceFile.Create;
+      try
+        f.Name := names[i];
+        f.Where := AWhere;
+        f.Text := ReadWhole(ADir + names[i]);
+        Prepare(f);
+      except
+        f.Free;
+        raise;
+      end;
+      AList.Add(f);
+      Inc(Result);
+    end;
+  finally
+    names.Free;
+  end;
+end;
+
+{ The units dcc compiles with the chart that are neither under source/ nor tests: the core copy,
+  delphi/core/units/, sorted by name. Read once for the life of the process. Only
+  TestUntypedFloatConstants reads them; otherwise they keep TyControls' own rules. A copy with fewer
+  than MinCopyUnits units fails here, so that the rule does not pass on nothing. }
+function CopyAndDelphiUnits: TList;
+var
+  list: TList;
+  root: string;
+  i, copied: Integer;
+begin
+  if CopyUnits = nil then
+  begin
+    root := ExpandFileName(ExtractFilePath(ParamStr(0)) + '..') + PathDelim;
+    list := TList.Create;
+    try
+      copied := AddUnitsOf(list, root + 'delphi' + PathDelim + 'core' + PathDelim + 'units' + PathDelim,
+        'delphi/core/units/');
+    except
+      for i := 0 to list.Count - 1 do
+        TSourceFile(list[i]).Free;
+      list.Free;
+      raise;
+    end;
+    if copied < MinCopyUnits then
+    begin
+      for i := 0 to list.Count - 1 do
+        TSourceFile(list[i]).Free;
+      list.Free;
+      TTestCase.Fail(Format('found %d units in delphi/core/units/, expected at least %d', [copied,
+        MinCopyUnits]));
+    end;
+    CopyUnits := list;
+  end;
+  Result := CopyUnits;
 end;
 
 type
@@ -1235,6 +1317,17 @@ begin
       Result := True;
 end;
 
+{ True when one of the tokens AFirst..ALast of ATokens is a word in ANames (sorted). }
+function NamesOneOf(const ATokens: TCodeTokens; AFirst, ALast: Integer; ANames: TStringList): Boolean;
+var
+  k, at: Integer;
+begin
+  Result := False;
+  for k := AFirst to ALast do
+    if (ATokens[k].Kind = ctkWord) and ANames.Find(ATokens[k].Text, at) then
+      Exit(True);
+end;
+
 { True when the tokens AFirst..ALast of ATokens are a float expression that no compiler reads as an
   integer: a float value by its look (IsFloatValue: a float literal, a '/' or Pi) made of integer and
   float literals and names, joined by + - * / and parentheses, with no call (no name followed by
@@ -1359,38 +1452,76 @@ end;
   under every compiler and on every target (on Win64 FPC compiles the same code for each
   spelling). Which literals dcc64 shortens follows no rule one could keep, so every untyped
   constant whose value has a float literal, a '/' or Pi (IsFloatValue) is Double( ... ) as a whole
-  (delphi/tests/tyadvchart_num.const.inc shows both effects on a literal). A failure lists every
+  (delphi/tests/tyadvchart_num.const.inc shows both effects on a literal). So is one whose value
+  names such a constant (C2 = C1 * 3: dcc32 folds it in Extended), the names matched across every
+  file read, until no more are found. The rule reads source/, the neutral test set and the core
+  copy (CopyAndDelphiUnits), which dcc compiles under the same switches. A failure lists every
   place, with the constant's name. }
 procedure TAdvChartDelphiSyntaxTest.TestUntypedFloatConstants;
 var
   finds: TFinds;
   scanned: TList;
+  floats: TStringList;
+  toks: array of TCodeTokens;
+  consts: array of TUntypedConsts;
   f: TSourceFile;
-  toks: TCodeTokens;
-  consts: TUntypedConsts;
   i, k: Integer;
+  grew: Boolean;
+  name: string;
+
+  function IsFloatConst(AFile, AConst: Integer): Boolean;
+  begin
+    Result := IsFloatValue(toks[AFile], consts[AFile][AConst].ValueFirst, consts[AFile][AConst].ValueLast) or
+      NamesOneOf(toks[AFile], consts[AFile][AConst].ValueFirst, consts[AFile][AConst].ValueLast, floats);
+  end;
+
 begin
-  scanned := SourceAndTests;
+  scanned := TList.Create;
+  floats := TStringList.Create;
   finds := TFinds.Create;
   try
+    for i := 0 to SourceAndTests.Count - 1 do
+      scanned.Add(SourceAndTests[i]);
+    for i := 0 to CopyAndDelphiUnits.Count - 1 do
+      scanned.Add(CopyAndDelphiUnits[i]);
+    SetLength(toks, scanned.Count);
+    SetLength(consts, scanned.Count);
+    for i := 0 to scanned.Count - 1 do
+    begin
+      toks[i] := CodeTokens(TSourceFile(scanned[i]).Code);
+      consts[i] := UntypedConsts(toks[i]);
+    end;
+    floats.Sorted := True;
+    repeat
+      grew := False;
+      for i := 0 to scanned.Count - 1 do
+        for k := 0 to High(consts[i]) do
+        begin
+          name := toks[i][consts[i][k].NameTok].Text;
+          if (floats.IndexOf(name) < 0) and IsFloatConst(i, k) then
+          begin
+            floats.Add(name);
+            grew := True;
+          end;
+        end;
+    until not grew;
     finds.Limit := MaxInt;
     for i := 0 to scanned.Count - 1 do
     begin
       f := TSourceFile(scanned[i]);
-      toks := CodeTokens(f.Code);
-      consts := UntypedConsts(toks);
-      for k := 0 to High(consts) do
-        if IsFloatValue(toks, consts[k].ValueFirst, consts[k].ValueLast) and
-           not IsWholeDoubleCast(toks, consts[k]) then
-          finds.Add(f, LineOf(f, toks[consts[k].NameTok].Start),
-            Copy(f.Code, toks[consts[k].NameTok].Start, Length(toks[consts[k].NameTok].Text)));
+      for k := 0 to High(consts[i]) do
+        if IsFloatConst(i, k) and not IsWholeDoubleCast(toks[i], consts[i][k]) then
+          finds.Add(f, LineOf(f, toks[i][consts[i][k].NameTok].Start),
+            Copy(f.Code, toks[i][consts[i][k].NameTok].Start, Length(toks[i][consts[i][k].NameTok].Text)));
     end;
-    finds.Check('untyped constants whose value has a float literal, a / or Pi but is not Double( ... ) as ' +
-      'a whole (under the chart''s $EXCESSPRECISION OFF dcc64 makes an untyped constant such as C = 0.1 a ' +
-      'Single, and dcc32 makes C = 0.1 and C = Pi / 180 Extended: write C = Double(0.1), ' +
-      'C = Double(Pi / 180))', ExpUntypedFloatConstants);
+    finds.Check('untyped constants whose value has a float literal, a / or Pi, or names such a constant, but ' +
+      'is not Double( ... ) as a whole (under the chart''s $EXCESSPRECISION OFF dcc64 makes an untyped ' +
+      'constant such as C = 0.1 a Single, and dcc32 makes C = 0.1, C = Pi / 180 and C2 = C1 * 3 Extended: ' +
+      'write C = Double(0.1), C = Double(Pi / 180), C2 = Double(C1 * 3))', ExpUntypedFloatConstants);
   finally
     finds.Free;
+    floats.Free;
+    scanned.Free;
   end;
 end;
 
@@ -1632,7 +1763,7 @@ var
     k: Integer;
   begin
     if not RunIsWholeUtf8(runValues, runCount) and
-       not ((f.Where <> '') and InFpcBranch(f, runStart)) then
+       not (f.InTestSet and InFpcBranch(f, runStart)) then
       for k := 0 to runCount - 1 do
         if (runValues[k] >= 128) and (runValues[k] <= 255) then
           finds.Add(f, runLines[k]);
@@ -2044,7 +2175,8 @@ end;
 type
   { A call of LoadFromFile or LoadFromStream as a method: a '.' before the name and a '(' after it,
     white space allowed between. test.support.rtl, whose TyTestLoadLines is the place that reads a
-    file so, does not count. }
+    file so, does not count. A call with no '.' before it (with sl do LoadFromFile(...)) gets
+    through; the set has none. }
   TLoadCallCounter = class(TWordWalker)
     procedure OnWord(AFile: TSourceFile; const AWord: string; AStart, AEnd: Integer); override;
   end;

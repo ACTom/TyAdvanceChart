@@ -72,6 +72,15 @@ begin
   Result := IntToHex(Int64(AValue), 16);
 end;
 
+{ The bits of a Double, as NumHex writes them. }
+function DoubleHex(AValue: Double): string;
+var
+  bits: UInt64;
+begin
+  Move(AValue, bits, SizeOf(bits));
+  Result := NumHex(bits);
+end;
+
 { One result line; informational while GInfo is set. Blanks at its end are dropped. }
 procedure Line(const S: string);
 begin

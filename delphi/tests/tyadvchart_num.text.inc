@@ -61,14 +61,6 @@ var
   GTextDoubleCount: Integer;
   GTextClassStart: array[0..cTextClasses] of Integer;
 
-function TextHex(const AValue: Double): string;
-var
-  bits: UInt64;
-begin
-  Move(AValue, bits, SizeOf(bits));
-  Result := NumHex(bits);
-end;
-
 function TextDouble(ABits: UInt64): Double;
 begin
   Move(ABits, Result, SizeOf(Result));
@@ -311,7 +303,7 @@ begin
       Result := 'False';
   end;
   NumDigestAdd(ADigest, d, SizeOf(d));
-  Result := Result + ' ' + TextHex(d);
+  Result := Result + ' ' + DoubleHex(d);
 end;
 
 function TextWriterOutcome(AWriter: Integer; const X: Double): string;
@@ -369,7 +361,7 @@ begin
         TextDigestText(digest, outcome);
         if i - GTextClassStart[c] < 3 then
           first[i - GTextClassStart[c] + 1] := 'text ' + cTextWriterNames[r] + ' ' + cTextClassNames[c] + ' ' +
-            IntToStr(i - GTextClassStart[c] + 1) + ' ' + TextHex(GTextDoubles[i]) + ' = [' + outcome + ']';
+            IntToStr(i - GTextClassStart[c] + 1) + ' ' + DoubleHex(GTextDoubles[i]) + ' = [' + outcome + ']';
       end;
       NextCase;
       // g17 and g%: the precision clamp follows the target (the header)

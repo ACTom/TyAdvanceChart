@@ -172,14 +172,6 @@ begin
   end;
 end;
 
-function JsMathHex(AValue: Double): string;
-var
-  bits: UInt64;
-begin
-  Move(AValue, bits, SizeOf(bits));
-  Result := NumHex(bits);
-end;
-
 procedure SectionJsMath;
 var
   f, i: Integer;
@@ -200,12 +192,12 @@ begin
       begin
         first[i] := 'jsmath ' + cJsMathNames[f] + ' ' + IntToStr(i);
         if f = 8 then
-          first[i] := first[i] + ' ' + JsMathHex(y) + ' ' + JsMathHex(x)
+          first[i] := first[i] + ' ' + DoubleHex(y) + ' ' + DoubleHex(x)
         else if f = 9 then
-          first[i] := first[i] + ' ' + JsMathHex(x) + ' ' + JsMathHex(y)
+          first[i] := first[i] + ' ' + DoubleHex(x) + ' ' + DoubleHex(y)
         else
-          first[i] := first[i] + ' ' + JsMathHex(x);
-        first[i] := first[i] + ' = ' + JsMathHex(r);
+          first[i] := first[i] + ' ' + DoubleHex(x);
+        first[i] := first[i] + ' = ' + DoubleHex(r);
       end;
     end;
     NextCase;

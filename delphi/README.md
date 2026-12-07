@@ -50,22 +50,22 @@ what differs and by how much, what it affects, and what pins it: a pinned line o
 
 - JSON object member names are not cut at 255 bytes. FPC keeps them as `ShortString`s: a longer name is
   cut, and two names that differ only after byte 255 are a duplicate, which raises. It affects only a
-  member name longer than 255 bytes. Pinned: the values program (`CheckJsonLongKeys`) and fcl lines
-  221-232.
+  member name longer than 255 bytes. Pinned: the values program (`CheckJsonLongKeys`) and fcl cases
+  `json 12` and `json 13`.
 - Each `\uXXXX` escape is one UTF-16 code unit, appended as it is: a valid surrogate pair stays a pair, an
   unpaired surrogate is kept, `\u0000` is kept as `#0`. FPC 3.2.2 damages a valid pair that follows an odd
   number of escapes, drops unpaired surrogates and drops `\u0000`. It affects JSON text with those
-  escapes. Pinned: the values program (`CheckJsonEscapes`) and fcl lines 1272-1324.
+  escapes. Pinned: the values program (`CheckJsonEscapes`) and fcl cases `jsonstr 14` to `jsonstr 20`.
 - `JSONStringToString` drops the character after an unknown escape, as FPC's drops an ASCII one
   (`a\qb` gives `ab`); a non-ASCII character goes as a whole, where FPC's drops only its first UTF-8
   byte and leaves the rest as invalid bytes. It affects only a string with an unknown escape before a
-  non-ASCII character. Pinned: fcl lines 1415 and 1423.
+  non-ASCII character. Pinned: fcl cases `jsonstr 33` and `jsonstr 34`.
 - The options `joUTF8` and `UseUTF8` change nothing: the ports' strings are UTF-16 whatever they say. It
   affects only code that reads the strings as UTF-8 bytes, which Delphi's strings are not. The
   transcript's cases read with `joUTF8` give FPC's text (compared lines).
 - Bytes read from a stream are decoded as UTF-8, and an invalid sequence becomes U+FFFD; nothing raises.
   FPC keeps the raw bytes in its string. It affects a JSON stream that is not valid UTF-8. Pinned: the
-  values program (`CheckJsonInvalidBytes`) and fcl lines 1401 and 1403.
+  values program (`CheckJsonInvalidBytes`) and fcl case `jsonstr 31`.
 - `DumpJSON` writes UTF-8, as FPC's does; an unpaired surrogate the port kept comes out as the encoder's
   replacement character (`EF BF BD`), while `AsJSON` keeps the unit. It affects only a string that holds
   an unpaired surrogate. Pinned: the transcript's `DumpJSON` lines (compared) and the values program
@@ -160,7 +160,7 @@ what it affects and what pins it.
 - The square root of an expression FPC types as Single, stored in a Double: FPC takes it in single
   precision, dcc64 in double, so the results differ (the transcript's `d:=Sqrt(a*a)`, 200,000 inputs).
   No unit of `source/` or of the core copy takes such a square root (counted in FPC's assembler and in
-  the sources); new code must not either. Pinned: line 34 of `expected/num.dcc64.txt`.
+  the sources); new code must not either. Pinned: case `single 11` of `expected/num.dcc64.txt`.
 - Untyped float constants. Under the `{$EXCESSPRECISION OFF}` of the chart's include, dcc64 gives an
   untyped constant declared with some short float literals (`const C = 0.1`; 0.05, 0.3 and 0.8 too, not
   0.123456 or 1e-4) only single precision, so that `x * C` multiplies a Double by 0.100000001490116.
@@ -179,8 +179,8 @@ what it affects and what pins it.
   type is Double (Win64) does it make all of these Doubles. A constant written `Double(0.1)` or
   `Double(Pi / 180)`, or a typed one, is a Double under every compiler and on every target. Which
   literals dcc64 shortens follows no rule, so every untyped constant of `source/` and of the neutral
-  test set whose value has a float literal, a `/` or `Pi` is written `Double(...)` as a whole (113 of
-  them, 82 in `source/`; `TAdvChartDelphiSyntaxTest.TestUntypedFloatConstants` keeps it so). Before
+  test set whose value has a float literal, a `/` or `Pi`, or names such a constant, is written
+  `Double(...)` as a whole (113 of them, 82 in `source/`; `TAdvChartDelphiSyntaxTest.TestUntypedFloatConstants` keeps it so). Before
   that, measured on the constants of `source/` by FPC for Win64, dcc32 and dcc64 (the core copy has no
   untyped float constant, at TyControls 126d20a2 and again at 591575de), 12 were Single under dcc64,
   which failed three tests, and 44 held a value no Double holds under dcc32, whose untyped float
@@ -188,13 +188,14 @@ what it affects and what pins it.
   On Lazarus for Win64 the rewrite changed no code (FPC's assembler, unit by unit). On FPC's 80-bit
   targets it changes results: those 44 constants are Doubles there now, as on Win64, whose results the
   tests' oracles pin; Pie no longer takes its second pass for a whole turn there (an all-zero pie and a
-  rose 'area' pie, measured with FPC for i386 on a copy of that path). The rule does not reach a
-  constant that only names another (`C = cOther * 3`, `Extended` under dcc32 even when `cOther` is
-  `Double(...)`; there is none) nor a float expression written inline (the dcc32 item above). Pinned:
+  rose 'area' pie, measured with FPC for i386 on a copy of that path). The rule also reaches a
+  constant that names another (`C = cOther * 3` is `Extended` under dcc32 even when `cOther` is
+  `Double(...)`, so it is written `Double(cOther * 3)`; there is none) and reads the core copy as well;
+  it does not reach a float expression written inline (the dcc32 item above). Pinned:
   the `const` section of the number transcript, whose compared lines multiply four Doubles by
   `Double(0.1)` and by a typed 0.1, and whose informational `cShort` lines multiply them by an untyped
-  0.1: lines 1316, 1320, 1324 and 1328 of `expected/num.dcc64.txt` (single precision) and lines 1316 and
-  1324 of `expected/num.dcc32.txt` (`Extended`). The probe builds the number transcript with one FPC,
+  0.1: cases `const 1` to `const 4` of `expected/num.dcc64.txt` (single precision) and `const 1` and
+  `const 3` of `expected/num.dcc32.txt` (`Extended`). The probe builds the number transcript with one FPC,
   Lazarus's for Win64 unless `--fpc` names another, and `expected/num.txt` is that build's output, so
   no FPC target with an 80-bit `Extended` is compared.
 - Floating-point exceptions. FPC starts a program with invalid operation, division by zero and
@@ -239,7 +240,7 @@ what it affects and what pins it.
   writes a number with more than 15 significant digits, or an integer in a shape only FPC reads
   (`%101`, `&17`), may read differently under Delphi, and the message of a failed float conversion
   differs (`core/README.md` lists it with the other exception texts). Pinned: the core transcript,
-  line 227 of `expected/core.dcc32.txt` and `core.dcc64.txt` for the message. The copy's other
+  case `values 23` of `expected/core.dcc32.txt` and `core.dcc64.txt` for the message. The copy's other
   differences (the lexer's columns and tokens after non-ASCII text, exception texts, bytes that are not
   UTF-8, `\u` escapes in `theme.json`) are in `core/README.md`, pinned by the other 42 lines of each.
 - `TyChartNumToStr` (`source/tyControls.AdvanceChart.Handlers.pas`) formats with the RTL's
@@ -251,7 +252,7 @@ what it affects and what pins it.
   `TryStrToBool` does, which raises `EInvalidOp` under FPC, where invalid operations trap, and gives
   True under Delphi (and under FPC in an application that masks them). It affects a text read as a
   Boolean that reads as a NaN (`NaN`, `nan`, `-NaN`, ...), such as a JSON string's `AsBoolean`.
-  Pinned: line 1312 of `expected/num.dcc32.txt` and `num.dcc64.txt`.
+  Pinned: case `int 141` of `expected/num.dcc32.txt` and `num.dcc64.txt`.
 - FPC's own errors, on both sides. NumberText copies FPC 3.2.2's conversions, which are not correctly
   rounded (Grisu1 without a fallback), so Lazarus and Delphi now share their errors: measured before
   the port, FPC's `Str` gets the 17th digit one off for 246 of 202,828 doubles (all of them still read
@@ -464,12 +465,15 @@ under both (The tests, above). `--all` needs no placeholder folder of its own: t
 - The painter (phase 2). `Graphics` and `tyControls.Painter` have no Delphi implementation, only the
   compile-only placeholders, which are wrong at run time: no canvas on Image32, no Windows text, no
   neutral bitmap type, and no pixel tests comparing Delphi's drawing with Lazarus's.
-- The controls (phase 3 for VCL, phase 4 for FMX): the base classes, the chart control itself and the
+- The controls (phase 3, VCL and FMX together): the base classes, the chart control itself and the
   units that need the LCL or BGRABitmap (the control unit, Render, Images, DirtyRect, ToolboxDlg, KeyNav),
   the "save as image" and data view dialogs, the examples, the design-time packages, and the high-DPI
   checks (phase 0 left the real high-DPI screen unverified).
+- The rest of the Delphi acceptance, also phase 3: a performance comparison with Lazarus on the same
+  charts, a check that a Delphi build needs no DLL, FMX built with `dccosx64` and `dccosxarm64`, and the
+  installation and usage documentation.
 - `tyControls.Controller` of the core copy, which needs the painter and the control classes (phase 3).
 - The other 252 units of `tests/` and `tests/support/` (249 test units, 3 support units): they need the
   LCL, BGRABitmap or the control (and `test.danglingrefs` is written for FPC's memory manager), are
   `{$mode objfpc}` and run under Lazarus only. A unit joins the neutral set when what blocks it exists
-  under Delphi (phases 2 to 4), converted as the section tests/ says.
+  under Delphi (phases 2 and 3), converted as the section tests/ says.

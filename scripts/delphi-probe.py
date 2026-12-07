@@ -357,6 +357,19 @@ def compare_transcript(compiler, got, expected):
     return diffs, info
 
 
+def show_capped(lines, limit, indent='    ', width=None):
+    """Prints the first LIMIT of LINES, each cut to WIDTH characters when given, and how many it left out."""
+    for line in lines[:limit]:
+        print(indent + (line[:width] if width else line))
+    if len(lines) > limit:
+        print(indent + '... and %d more' % (len(lines) - limit))
+
+
+def plural(n, word):
+    """'1 failure', '2 failures'."""
+    return '%d %s%s' % (n, word, '' if n == 1 else 's')
+
+
 def read_lines(path):
     """The lines of a UTF-8 file, trailing carriage returns dropped, without a last empty line."""
     with open(path, encoding='utf-8', newline='') as f:
@@ -422,8 +435,7 @@ def main_transcript(args, exes, tmp, name):
         if diffs:
             errors += 1
             print('%-9s %-6s TRANSCRIPT DIFFERS (%d differences)' % (name, c, len(diffs)))
-            for dline in diffs[:10]:
-                print('    ' + dline)
+            show_capped(diffs, 10)
             continue
         if c == 'fpc':
             print('%-9s %-6s TRANSCRIPT OK (%d lines, 0 informational lines differ)' % (name, c, len(lines)))
@@ -438,8 +450,7 @@ def main_transcript(args, exes, tmp, name):
             errors += 1
             print('%-9s %-6s PINNED LINES DIFFER (%d differences from %s)'
                   % (name, c, len(diffs), os.path.relpath(pinned_path % c, ROOT)))
-            for dline in diffs[:10]:
-                print('    ' + dline)
+            show_capped(diffs, 10)
         else:
             print('%-9s %-6s TRANSCRIPT OK (%d lines, %d informational lines differ, pinned)'
                   % (name, c, len(lines), len(info)))
@@ -494,8 +505,7 @@ def main_core(args, exes, tmp):
         if diffs:
             errors += 1
             print('%-9s %-6s TRANSCRIPT DIFFERS (%d differences)' % ('core', c, len(diffs)))
-            for dline in diffs[:10]:
-                print('    ' + dline[:400])
+            show_capped(diffs, 10, width=400)
             continue
         if args.write_expected:
             written[c] = info
@@ -507,8 +517,7 @@ def main_core(args, exes, tmp):
             errors += 1
             print('%-9s %-6s PINNED LINES DIFFER (%d differences from %s)'
                   % ('core', c, len(diffs), os.path.relpath(CORE_PINNED % c, ROOT)))
-            for dline in diffs[:10]:
-                print('    ' + dline[:400])
+            show_capped(diffs, 10, width=400)
         else:
             print('%-9s %-6s TRANSCRIPT OK (%d lines, %d informational lines differ, pinned)'
                   % ('core', c, len(lines), len(info)))
@@ -701,8 +710,8 @@ def selftest(exes, tmp):
             rc, lines, _ = run_capture([prog] + args, d, TIMEOUT, env)
             runs.append((' '.join(args), rc, selftest_normalised(lines)))
         got[c] = runs
-    if 'fpc' not in got:
-        return errors + 1
+    if 'fpc' not in got:  # FPC's build failed, already counted above
+        return errors
     for c in COMPILERS:
         if c not in got:
             continue
@@ -718,8 +727,7 @@ def selftest(exes, tmp):
         if diffs:
             errors += 1
             print('%-9s %-6s SELFTEST DIFFERS FROM FPC (%d differences)' % ('fpcunit', c, len(diffs)))
-            for dline in diffs[:10]:
-                print('    ' + dline[:400])
+            show_capped(diffs, 10, width=400)
         else:
             print('%-9s %-6s SELFTEST OK (%s lines as FPC prints them)' % (
                 'fpcunit', c, ' and '.join('%d' % len(r[2]) for r in got[c])))
@@ -768,8 +776,9 @@ def suite_results(suite, tests, rc, lines):
     # neither. A whole report with another code is a process that died after writing it.
     want = (1 if counted['failure'] else 0) | (2 if counted['error'] else 0)
     if rc != want:
-        problems.append('%s: exit code %s, but the runner gives %d for %d failures and %d errors (did it die '
-                        'after its report?)' % (suite, rc, want, counted['failure'], counted['error']))
+        problems.append('%s: exit code %s, but the runner gives %d for %s and %s (did it die after its '
+                        'report?)' % (suite, rc, want, plural(counted['failure'], 'failure'),
+                                      plural(counted['error'], 'error')))
     return results, numbers['run tests'], problems
 
 
@@ -941,8 +950,7 @@ def main_tests(args, exes, tmp):
                                                                                    MASK_FPC_SAID))
                 if problems:
                     errors += 1
-                    for p in problems[:10]:
-                        print('    ' + p)
+                    show_capped(problems, 10, indent='    ')
                     continue
                 if args.write_expected:
                     continue
@@ -951,8 +959,7 @@ def main_tests(args, exes, tmp):
                     errors += 1
                     print('%-9s %-6s RESULTS DIFFER FROM %s (%d differences)' % (
                         'tests', label, os.path.relpath(TESTS_PINNED % c, ROOT), len(diffs)))
-                    for dline in diffs[:20]:
-                        print('    ' + dline)
+                    show_capped(diffs, 20)
                 else:
                     print('%-9s %-6s RESULTS AS PINNED (%d lines)' % ('tests', label, len(pinned[c])))
     finally:
@@ -971,6 +978,12 @@ def main_tests(args, exes, tmp):
             for name in sorted(set(a) | set(b)):
                 if a.get(name) != b.get(name):
                     print('    %s: %s / %s' % (name, a.get(name, 'passed'), b.get(name, 'passed')))
+        hung = sorted('%s: %s' % (label, name) for label, r in runs.items() for name, v in r.items()
+                      if v[0] == 'hang')
+        if hung:
+            errors += 1
+            print('suites that hung (a hang is fixed, not pinned, so none is written):')
+            show_capped(hung, 20)
         if errors or any(c not in runs for c in COMPILERS):
             print('nothing written')
             return errors or 1

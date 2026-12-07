@@ -843,7 +843,7 @@ begin
 end;
 
 { TyTextToInt, TyTextToInt64, TyTextToUInt and TyTextToUInt64 are TryStrToInt, TryStrToInt64,
-  TryStrToUInt and TryStrToUInt64, and TyTextToUInt64 is TryStrToQWord too (TryStrToUInt64 calls it):
+  TryStrToUInt and TryStrToUInt64 (FPC's TryStrToUInt64 calls TryStrToQWord, so that one is covered too):
   the same result and the same value in the out variable, which holds the same sentinel before both
   calls (FPC's write Val's 0 when they refuse). }
 procedure TAdvChartNumberTextTest.TestTextToIntsAreFpcTryStrTo;
@@ -895,12 +895,6 @@ begin
       Inc(diffs.Compared);
       if (r1 <> r2) or (q1 <> q2) then
         diffs.Add(Format('%s %s: TryStrToUInt64 %s %s, TyTextToUInt64 %s %s', [SectionOf(i), Shown(t),
-          BoolToStr(r1, True), UIntToStr(q1), BoolToStr(r2, True), UIntToStr(q2)]));
-      q1 := cUInt64Sentinel;
-      r1 := TryStrToUInt64(t, q1);
-      Inc(diffs.Compared);
-      if (r1 <> r2) or (q1 <> q2) then
-        diffs.Add(Format('%s %s: TryStrToQWord %s %s, TyTextToUInt64 %s %s', [SectionOf(i), Shown(t),
           BoolToStr(r1, True), UIntToStr(q1), BoolToStr(r2, True), UIntToStr(q2)]));
     end;
     diffs.Check(Self, 'TyTextToInt, TyTextToInt64, TyTextToUInt and TyTextToUInt64 against TryStrTo*');

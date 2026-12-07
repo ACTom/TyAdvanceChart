@@ -111,10 +111,10 @@ Moving to a new baseline, by hand:
 4. `diff --patch` before and after: the copy's own changes must be the same, but for the conflicts'
    resolutions and the split lines.
 5. Untyped float constants: under the copy's `{$EXCESSPRECISION OFF}` dcc64 makes some of them Single,
-   and dcc32 keeps all of them Extended (`../README.md`, "Untyped float constants"). Find every untyped
-   constant whose value is a float in the new copy (a float literal, a `/`, `Pi`, a cast to a float type,
-   or the name of such a constant); if there is one, write its value `Double(...)`, a neutral rewrite.
-   At `591575de` the copy has none.
+   and dcc32 keeps all of them Extended (`../README.md`, "Untyped float constants"). Build the Lazarus
+   test program and run `TAdvChartDelphiSyntaxTest`: its `TestUntypedFloatConstants` reads `units/` too
+   and lists every untyped constant whose value has a float literal, a `/` or `Pi`, or names such a
+   constant. Write each value it lists `Double(...)`, a neutral rewrite. At `591575de` the copy has none.
 6. `--all`, the other probe modes and `run --write`; then `delphi-probe.py --core --write-expected` and
    `--core`, and explain every pinned line of `core.dcc32.txt` and `core.dcc64.txt` that changed.
 
@@ -137,7 +137,7 @@ Changes that go back into TyControls need the two generators changed with them: 
   the unit's branch for other systems: the scheme comes back `tssUnknown`, and a theme that follows the
   system keeps its mode. `tyControls.Controller`, which does not compile under Delphi yet, would take its
   branch for other systems there too and not seed `PingFang SC` as the fallback font. Both need a unit
-  of the same name on each side; it is to come with Controller's Delphi side (phase 3).
+  of the same name on each side; it is to come with Controller's Delphi side (phase 3, the controls).
 - The conditional count treats a directive whose symbols are all operating-system names as one by
   operating system. But in the copy `DARWIN`, `UNIX` and `BSD` are defined only by FPC, `POSIX` and
   `MACOS` only by Delphi (`WINDOWS` by both: the Delphi include defines it from `MSWINDOWS`), so away from

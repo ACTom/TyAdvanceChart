@@ -3,7 +3,7 @@ unit test.pascalscan;
 //  that count constructs in source text. It knows the lexical rules only, nothing of any
 //  project. Brace comments nest (as FPC does in objfpc mode); a '{$' at depth 0 starts a
 //  directive that ends at the first '}'; '(* *)' does not nest; '//' runs to the end of the
-//  line; in a string '' is an escaped quote, and an unclosed string ends with its line. 
+//  line; in a string '' is an escaped quote, and an unclosed string ends with its line.
 {$I ../tyadvchart.tests.inc}
 interface
 
