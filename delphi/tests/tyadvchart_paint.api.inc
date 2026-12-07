@@ -2,7 +2,8 @@
   (the text the chart lays out by), Scale and ScaleF, the frame's DeviceScale, PPI and Opacity,
   PathBounds and PathContains (test.painter.vector's hit tests, and at 2x test.devicescale.painter's),
   the canvas helpers with no canvas (TyCanvasDeviceScale, TyCanvasRect, TyDrawRasterBitmap: phase 3
-  brings the framework's canvases) and TyColorToBGRA. One line each, 'A' and a tab first; numbers that
+  brings the framework's canvases), TyColorToBGRA, and FastStrokes and StrokePathByDistance on another
+  thread. One line each, 'A' and a tab first; numbers that
   are not whole with four decimals. }
 
 function ApiF(AValue: Double): string;
@@ -13,6 +14,97 @@ end;
 function ApiB(AValue: Boolean): string;
 begin
   if AValue then Result := 'True' else Result := 'False';
+end;
+
+{ FastStrokes and StrokePathByDistance off the main thread. TyControls' painter takes its hairline and
+  band rasterisers on the main thread only (FastStrokePen: GetCurrentThreadId <> MainThreadID; they keep
+  process-global scratch), so on another thread thin strokes are the pen's with FastStrokes on or off,
+  and a band by distance is StrokePathKept's stroke, byte for byte. On the main thread both differ from
+  the pen's: that is what makes the comparison mean something. }
+type
+  TApiStrokeThread = class(TThread)
+  protected
+    procedure Execute; override;
+  public
+    Answer: string;
+  end;
+
+{ AKind 0: hairlines, FastStrokes off; 1: the same, FastStrokes on; 2: 3 px spokes by StrokePathKept;
+  3: the same by StrokePathByDistance }
+function ApiStrokes(AKind: Integer): TTyBitmap;
+var
+  p: TTyPainter;
+  i: Integer;
+  a: Double;
+begin
+  Result := NewBitmap(80, 60, TyRGBA(255, 255, 255, 255));
+  p := TTyPainter.Create;
+  try
+    p.BeginPaintOn(nil, Rect(0, 0, 80, 60), 96, Result);
+    p.FastStrokes := AKind = 1;
+    p.BeginPath;
+    for i := 0 to 7 do
+    begin
+      a := i * Pi / 8;
+      p.MoveTo(40 + 5 * Cos(a), 30 + 5 * Sin(a));
+      p.LineTo(40 + 28 * Cos(a), 30 + 28 * Sin(a));
+    end;
+    case AKind of
+      0, 1: p.StrokePath(TyRGBA(30, 30, 30, 255), 0.5);
+      2: p.StrokePathKept(TyRGBA(30, 30, 30, 255), 3);
+    else
+      p.StrokePathByDistance(TyRGBA(30, 30, 30, 255), 3);
+    end;
+    p.EndPaint;
+  finally
+    p.Free;
+  end;
+end;
+
+function ApiSame(A, B: TTyBitmap): string;
+var
+  x, y: Integer;
+  ca, cb: TTyPixel;
+begin
+  Result := 'same';
+  for y := 0 to A.Height - 1 do
+    for x := 0 to A.Width - 1 do
+    begin
+      ca := A.GetPixel(x, y);
+      cb := B.GetPixel(x, y);
+      if (ca.red <> cb.red) or (ca.green <> cb.green) or (ca.blue <> cb.blue) or (ca.alpha <> cb.alpha) then
+      begin
+        Result := 'differ';
+        Exit;
+      end;
+    end;
+end;
+
+function ApiStrokeAnswers: string;
+var
+  b: array[0..3] of TTyBitmap;
+  k: Integer;
+begin
+  for k := 0 to 3 do
+    b[k] := nil;
+  try
+    for k := 0 to 3 do
+      b[k] := ApiStrokes(k);
+    Result := 'hairline ' + ApiSame(b[0], b[1]) + #9'band ' + ApiSame(b[2], b[3]);
+  finally
+    for k := 0 to 3 do
+      b[k].Free;
+  end;
+end;
+
+procedure TApiStrokeThread.Execute;
+begin
+  try
+    Answer := ApiStrokeAnswers;
+  except
+    on E: Exception do
+      Answer := 'raises ' + E.ClassName;
+  end;
 end;
 
 procedure ApiTranscript(AOut: TStrings);
@@ -34,6 +126,7 @@ var
   r: TRect;
   c: TTyPixel;
   texts: array[0..3] of string;
+  th: TApiStrokeThread;
 begin
   texts[0] := 'Ag';
   texts[1] := 'Category 42';
@@ -142,5 +235,14 @@ begin
     end;
     AOut.Add('A'#9'color'#9 + IntToStr(k) + #9 + IntToStr(c.red) + ',' + IntToStr(c.green) + ','
       + IntToStr(c.blue) + ',' + IntToStr(c.alpha));
+  end;
+  { the fast strokes on this thread and on another (see TApiStrokeThread) }
+  AOut.Add('A'#9'faststrokes'#9'main thread'#9 + ApiStrokeAnswers);
+  th := TApiStrokeThread.Create(False);
+  try
+    th.WaitFor;
+    AOut.Add('A'#9'faststrokes'#9'other thread'#9 + th.Answer);
+  finally
+    th.Free;
   end;
 end;

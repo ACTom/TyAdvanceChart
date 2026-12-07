@@ -155,7 +155,7 @@ function TyRasterSampleBilinear(AImage: TTyBitmap; AX, AY: Double;
 implementation
 
 uses
-  System.Math, tyImg32.Vector, tyControls.PainterMath;
+  System.Math, System.Classes, tyImg32.Vector, tyControls.PainterMath;
 
 const
   { BGRA's EmptyPointF: a sub-path separator in a flat list of points }
@@ -3901,7 +3901,9 @@ var
 
 begin
   Result := False;
-  { FastStrokePen }
+  { FastStrokePen; off the main thread it answers False (7058: the fast strokes keep process-global
+    scratch), so the painter strokes there with the pen, as the original does }
+  if TThread.CurrentThread.ThreadID <> MainThreadID then Exit;
   if (FState.StrokePaint.Kind <> rpkColor) or HasShadow or (FCompositeOp <> 0)
     or (Length(FState.Dash) > 0) then Exit;
   m := FState.StrokeMatrix;
@@ -4170,7 +4172,9 @@ var
 
 begin
   Result := False;
-  { FastStrokePen }
+  { FastStrokePen; off the main thread it answers False (7058: the fast strokes keep process-global
+    scratch), so the painter strokes there with the pen, as the original does }
+  if TThread.CurrentThread.ThreadID <> MainThreadID then Exit;
   if (FState.StrokePaint.Kind <> rpkColor) or HasShadow or (FCompositeOp <> 0)
     or (Length(FState.Dash) > 0) then Exit;
   m := FState.StrokeMatrix;

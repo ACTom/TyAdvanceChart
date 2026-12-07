@@ -58316,3 +58316,5 @@ A	color	1	255,255,255,255
 A	color	2	0,0,0,0
 A	color	3	255,128,0,128
 A	color	4	2,3,4,1
+A	faststrokes	main thread	hairline differ	band differ
+A	faststrokes	other thread	hairline same	band same
