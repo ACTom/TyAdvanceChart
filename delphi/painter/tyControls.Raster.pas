@@ -260,6 +260,13 @@ type
       nothing drawn, when the pen is not one: a paint that is not a colour, a shadow, a
       compositing operation, a dash, a non-uniform pen matrix, or a width of 1 px or more. }
     function StrokeHairline: Boolean; virtual; abstract;
+    { the painter's StrokePathByDistance: every pixel whose centre lies within half the width (and half a
+      pixel) of the path takes the coverage a straight band that wide gives it, the pen's joins (a
+      miter within its limit, else round) and caps, laid once with the stroke colour through the clip
+      and the global alpha. False, with nothing drawn, when the pen is not one it draws (a paint that is
+      not a colour, a shadow, a compositing operation, a dash, a pen matrix that is no uniform scale and
+      turn) or the box is too large; True with nothing drawn when the path is empty. }
+    function StrokeByDistance: Boolean; virtual; abstract;
     { AImage drawn through the clip, the global alpha, the compositing operation and the
       shadow: the rectangle of its pixels mapped by AImageToUser under the current matrix,
       filled with it as a pattern (no repeat) }

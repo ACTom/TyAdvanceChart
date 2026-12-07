@@ -1,48 +1,42 @@
 unit tyControls.Raster.Image32;
 
-{ THE RASTER ON IMAGE32 (Delphi only): tyControls.Raster's canvas, implemented with Image32's polygon
-  rasteriser (delphi/image32, ty-prefixed) and BGRABitmap's arithmetic. The class registers itself as
-  every TTyBitmap's Canvas2D when this unit is linked in.
+{ THE RASTER (Delphi only): tyControls.Raster's canvas, implemented with ports of BGRABitmap's polygon
+  filler, its pen and its arithmetic. The unit keeps the name it got when its shapes were filled by
+  Image32's rasteriser (see "Why BGRA's filler"). The class registers itself as every TTyBitmap's
+  Canvas2D when this unit is linked in.
 
   HOW A SHAPE IS DRAWN. A fill takes the path's sub-paths as polygons; a stroke takes the outline of
   the pen around them, a port of BGRA's ComputeWidePolylinePoints and ApplyPenStyle (bgrapen.pas)
-  filled by the non-zero rule, as BGRA's canvas does. The polygons' coverage is collected into a mask
-  the size of the shape's box by Image32's scanline rasteriser (Rasterize, unweighted), copied into
-  this unit -- see "Image32's traps". Then one loop of this unit lays the mask on the bitmap: the
-  clip, the global alpha, the paint (a colour, a gradient, a pattern) and BGRA's blend -- the
-  arithmetic BGRA's brushes use, case by case (a colour or a texture, clipped or not, linear or
-  gamma). A shape under a compositing operation goes instead through the painter's BlendCanvasOp,
-  ported, with PainterMath's BlendChannel, BlendNonSeparable, PorterDuffOf and BlendClearsOutside; a
-  shadow through the painter's CastCanvasShadow and ShadowComposite with PainterMath's ShadowBlur,
-  ShadowPad and ShadowCellSize; a hairline through the painter's StrokeHairline with PainterMath's
-  HairSegment.
+  filled by the non-zero rule, as BGRA's canvas does. The polygons' coverage comes from a port of
+  BGRA's antialiased filler ("BGRA's antialiased polygon filler, ported", below), row by row, into one
+  loop of this unit that lays it on the bitmap: the clip, the global alpha, the paint (a colour, a
+  gradient, a pattern) and BGRA's blend -- the arithmetic BGRA's brushes use, case by case (a colour
+  or a texture, clipped or not, linear or gamma). A shape under a compositing operation goes instead
+  through the painter's BlendCanvasOp, ported, with PainterMath's BlendChannel, BlendNonSeparable,
+  PorterDuffOf and BlendClearsOutside; a shadow through the painter's CastCanvasShadow and
+  ShadowComposite with PainterMath's ShadowBlur, ShadowPad and ShadowCellSize; a hairline through the
+  painter's StrokeHairline with PainterMath's HairSegment; a stroke by distance through the painter's
+  MakeDistanceBand (StrokeByDistance).
 
-  IMAGE32'S TRAPS, AND WHAT IS DONE ABOUT THEM.
-  * Rasterize's coverage is Trunc(running sum * 255), and the running sum of a pixel well inside a
-    shape with slanted edges comes out a hair under 1 (0.9999999): coverage 254 inside every such
-    shape, and 1 inside the holes of an even-odd shape (winding 1.9999999). Its fill-byte routines
-    are private to tyImg32.Draw, so Rasterize and its helpers are copied here with a tolerance of
-    1E-9 added before truncating; nothing else changed. (Measured against BGRA: a filled circle had
-    1864 inside pixels one level too light, an even-odd star 420 pixels of alpha 1 in its hole.)
-  * unweighted = True's arithmetic is the one copied (the weighted one adds a quarter to each edge).
-  * RenderProc's x2 is inclusive: no renderer is used any more; the copy writes runs itself.
-  * MinStrokeWidth (0.5 upstream) is set to 0 at start-up -- a global of this ty-prefixed copy,
-    touching no other Image32 -- although nothing here strokes through Image32: its RoughOutline also
-    clamps the miter limit (<= 0 is 4, < 2 is 2), bevels every join of a line under 2 px and cuts an
-    over-long miter at half the width, none of which BGRA does, so the pen is BGRA's, ported.
-  * Radial gradients in a frame, patterns under a matrix and the clip are this unit's own code; a
-    clip that is a rectangle on whole pixels is kept as a rectangle (no mask).
+  WHY BGRA'S FILLER. Image32's Rasterize (copied here at first, with a tolerance against its coverage
+  of 254 inside slanted shapes) gives each pixel its exact area; BGRA's filler samples 16
+  sub-scanlines in Single precision where an edge bends, and sorts its edges with pivots from FPC's
+  Random. Measured on the paint scenes (delphi/tests/tyadvchart_paint), the exact areas left edge
+  pixels a level or two off and slivers of alpha 1 against 0 at a shape's extremes -- isolated pixels
+  near 0.1% on big scatters -- and thin strokes visibly lighter; the port gives BGRA's coverage word
+  for word. Image32 still stores and reads BMP for tyControls.Bitmap; this unit sets its
+  MinStrokeWidth (0.5 upstream, a global of the ty-prefixed copy) to 0 at start-up, so that a caller
+  stroking through Image32 does not find thin lines widened.
 
-  WHAT DIFFERS FROM BGRA. Coverage: the exact area under each edge, truncated to a byte; BGRA samples
-  16 sub-scanlines on rows where an edge bends, so an edge pixel may differ by a level or two, and
-  a sliver at a shape's extremes may be alpha 1 on one side and 0 on the other. Curves and arcs are
-  flattened with BGRA's point counts but exact sines and cosines (BGRA uses tables of 65536 steps).
-  Everything is computed in Double where BGRA computes in Single.
+  WHAT DIFFERS FROM BGRA. Radial gradients in a frame, patterns under a matrix and the clip are this
+  unit's own code (a clip that is a rectangle on whole pixels is kept as a rectangle, with no mask).
+  The pen, the paints and the matrices compute in Double where BGRA computes in Single, so a pixel
+  may differ by a level here and there; the filler, the arcs (BGRA's sine table, Sin65536) and the
+  canvas' half-pixel offset are BGRA's, in Single.
 
   CREDIT. The arithmetic and algorithms named as BGRABitmap's are translated from BGRABitmap 11.6.6
   (by Johann Elsass, "circular", and contributors; LGPL-3.0 with the linking exception, the same
-  modified LGPL this project is under). The rasteriser copied from Image32 carries Image32's notice where
-  it starts. }
+  modified LGPL this project is under). }
 
 {$EXCESSPRECISION OFF}
 {$POINTERMATH ON}
@@ -56,6 +50,8 @@ uses
 
 type
   TTyDoubleArray = array of Double;
+  { a shape's coverage: the word BGRA's filler hands its brush, per pixel of a box, row by row }
+  TTyWordArray = array of Word;
 
   TTyRasterImage32State = record
     Matrix, StrokeMatrix: TTyRasterMatrix;
@@ -92,7 +88,6 @@ type
     function ClipValue(AX, AY: Integer): Byte; inline;
     procedure PaintPolygons(const APolys: TTyRasterPaths; AEvenOdd: Boolean;
       const APaint: TTyRasterPaint);
-    procedure LayCoverage(const ABox: TRect; const ACov: TBytes; const APaint: TTyRasterPaint);
     procedure BlendOp(const APolys: TTyRasterPaths; AEvenOdd: Boolean;
       const APaint: TTyRasterPaint);
     procedure CastShadow(const APolys: TTyRasterPaths; AEvenOdd: Boolean;
@@ -145,6 +140,7 @@ type
     procedure Stroke; override;
     procedure Clip(ARule: TTyRasterFillRule); override;
     function StrokeHairline: Boolean; override;
+    function StrokeByDistance: Boolean; override;
     procedure DrawImage(AImage: TTyBitmap; const AImageToUser: TTyRasterMatrix); override;
     procedure BlendCoverage(AX, AY, AWidth, AHeight: Integer; ACoverage: PByte;
       AStride, ABytesPerPixel: Integer; const AColor: TTyPixel; AClipped: Boolean); override;
@@ -174,14 +170,6 @@ type
     Origin, Dir: TPt;
   end;
 
-  { Image32's scanline rasteriser (tyImg32.Draw, Rasterize and its helpers), copied: a fragment is
-    the part of an edge inside one scanline }
-  TFragment = record
-    BotX, TopX, Dy, Dydx: Double;
-  end;
-  TScanLineRec = record
-    Y, MinX, MaxX, FragCnt, FragOffset: Integer;
-  end;
 
 { ---------------------------------------------------------------------------------------------- }
 { points }
@@ -279,15 +267,52 @@ end;
 
 { ComputeArc65536: the arc from AStart to AEnd (in 65536ths of a turn, anticlockwise, y up),
   BGRA's point count; exact trigonometry where BGRA reads its Cos65536 table }
-function ComputeArc65536(AX, AY, ARX, ARY: Double; AStart, AEnd: Integer): TPtArray;
+{ BGRA's Sin65536 (bgrabitmaptypes.pas 1124-1152): the sine of value / 65536 turn as an integer from 1
+  to 65536 (65536 x (sin + 1) / 2), from a table of the first half turn; Cos65536 a quarter turn on }
+var
+  GSinTab65536: array of Word;
+
+function Sin65536(AValue: Integer): Integer;
+var
+  b, i: Integer;
+begin
+  if GSinTab65536 = nil then
+  begin
+    SetLength(GSinTab65536, 32768);
+    for i := 0 to 32767 do
+      GSinTab65536[i] := Word(Round((Sin(i * 2 * Pi / 65536) + 1) * 65536 / 2) - 1);
+  end;
+  AValue := AValue and $FFFF;
+  if AValue >= 32768 then
+  begin
+    b := AValue xor 32768;
+    Result := Word(not GSinTab65536[b]);
+  end
+  else
+    Result := GSinTab65536[AValue] + 1;
+end;
+
+function Cos65536(AValue: Integer): Integer;
+begin
+  Result := Sin65536((AValue + 16384) and $FFFF);
+end;
+
+{ ComputeArc65536: the points of a turn's 65536ths at BGRA's count, BGRA's sines and cosines from its
+  table; the coordinates as Single, which BGRA's are }
+function ComputeArc65536(AX, AY, ARX, ARY: Single; AStart, AEnd: Integer): TPtArray;
 var
   i, nb, arclen: Integer;
   pos: Integer;
-  a: Double;
+  t: Single;
 begin
   if AEnd > AStart then arclen := AEnd - AStart
   else arclen := 65536 - (AStart - AEnd);
-  nb := Round(((ARX + ARY) * 2 + 8) * arclen / 65536) and not 3;
+  t := ARX + ARY;
+  t := t * 2;
+  t := t + 8;
+  t := t * arclen;
+  t := t / 65536;
+  nb := Round(t) and not 3;
   if arclen <= 16384 then
   begin
     if nb < 2 then nb := 2;
@@ -306,27 +331,36 @@ begin
   for i := 0 to nb - 1 do
   begin
     pos := (AStart + Int64(i) * arclen div (nb - 1)) and $FFFF;
-    a := pos * (2 * Pi / 65536);
-    Result[i] := Pt(AX + ARX * Cos(a), AY - ARY * Sin(a));
+    t := AX + Double(ARX) * (Cos65536(pos) - 32768) / 32768;
+    Result[i].X := t;
+    t := AY - Double(ARY) * (Sin65536(pos) - 32768) / 32768;
+    Result[i].Y := t;
   end;
 end;
 
 { ComputeArcRad: radians anticlockwise (y up); equal angles in 65536ths but different angles are
   a two-point arc, equal angles the whole ellipse; the end points exact }
-function ComputeArcRad(AX, AY, ARX, ARY, AStartRadCCW, AEndRadCCW: Double): TPtArray;
+function ComputeArcRad(AX, AY, ARX, ARY, AStartRadCCW, AEndRadCCW: Single): TPtArray;
 var
   s, e: Int64;
+  t: Single;
 begin
   s := Round(AStartRadCCW * 32768 / Pi);
   e := Round(AEndRadCCW * 32768 / Pi);
   if (s = e) and (AStartRadCCW <> AEndRadCCW) then SetLength(Result, 2)
   else Result := ComputeArc65536(AX, AY, ARX, ARY, Integer(s and $FFFF), Integer(e and $FFFF));
-  Result[0] := Pt(AX + Cos(AStartRadCCW) * ARX, AY - Sin(AStartRadCCW) * ARY);
-  Result[High(Result)] := Pt(AX + Cos(AEndRadCCW) * ARX, AY - Sin(AEndRadCCW) * ARY);
+  t := AX + Cos(AStartRadCCW) * ARX;
+  Result[0].X := t;
+  t := AY - Sin(AStartRadCCW) * ARY;
+  Result[0].Y := t;
+  t := AX + Cos(AEndRadCCW) * ARX;
+  Result[High(Result)].X := t;
+  t := AY - Sin(AEndRadCCW) * ARY;
+  Result[High(Result)].Y := t;
 end;
 
 { ComputeEllipse: the whole of it }
-function ComputeEllipse(AX, AY, ARX, ARY: Double): TPtArray;
+function ComputeEllipse(AX, AY, ARX, ARY: Single): TPtArray;
 begin
   Result := ComputeArc65536(AX, AY, ARX, ARY, 0, 0);
 end;
@@ -1116,365 +1150,970 @@ begin
   ABox := System.Types.Rect(Floor(x0), Floor(y0), Ceil(x1) + 1, Ceil(y1) + 1);
 end;
 
-{ The routines from here to Coverage are copied from Image32 4.9 (tyImg32.Draw, upstream
-  Img32.Draw.pas at a9afd3f), Copyright Angus Johnson 2019-2025, under this licence:
-
-    Boost Software License - Version 1.0 - August 17th, 2003
-
-    Permission is hereby granted, free of charge, to any person or organization
-    obtaining a copy of the software and accompanying documentation covered by
-    this license (the "Software") to use, reproduce, display, distribute,
-    execute, and transmit the Software, and to prepare derivative works of the
-    Software, and to permit third-parties to whom the Software is furnished to
-    do so, all subject to the following:
-
-    The copyright notices in the Software and this entire statement, including
-    the above license grant, this restriction and the following disclaimer,
-    must be included in all copies of the Software, in whole or in part, and
-    all derivative works of the Software, unless such copies or derivative
-    works are solely in the form of machine-executable object code generated by
-    a source language processor.
-
-    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-    FITNESS FOR A PARTICULAR PURPOSE, TITLE AND NON-INFRINGEMENT. IN NO EVENT
-    SHALL THE COPYRIGHT HOLDERS OR ANYONE DISTRIBUTING THE SOFTWARE BE LIABLE
-    FOR ANY DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE,
-    ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
-    DEALINGS IN THE SOFTWARE. }
-
-{ ---- IMAGE32'S RASTERISER, COPIED (tyImg32.Draw: AllocateScanlines, SplitEdgeIntoFragments,
-  InitializeScanlines, ProcessScanlineFragments, FillByteBufferNonZero / EvenOdd unweighted, Rasterize).
-  Each edge is split into one fragment per scanline; a scanline's fragments add the area they leave
-  to their right into a row of winding accumulators; the row's running sum is the coverage. One
-  change: Image32 truncates the running sum times 255, and a sum that should be 1 (or 2) comes out
-  a hair under it -- 0.9999999 -- so the inside of every shape with a slanted edge had coverage 254,
-  and the hole of an even-odd shape coverage 1. A tolerance of 1E-9 is added before truncating.
-  Everything else, the clipping of edges against the box included, is Image32's. ---- }
+{ ---- BGRA'S ANTIALIASED POLYGON FILLER, PORTED: FillPolyAntialias = FillShapeAntialias (bgrapolygon.pas
+  301-578, density256.inc) over a TOnePassFillPolyInfo (bgrafillinfo.pas 778-1046, 1168-1374), with
+  ComputeAndSort, SortIntersection, InternalQuickSortIntersection and ConvertFromNonZeroWinding (643-777),
+  ComputeWinding (667) and BGRAShapeComputeMinMax (288). What it gives is the word BGRA's filler hands the
+  brush for each pixel: on a row where no vertex lies and each span's two edges stay within 1/512 of a
+  pixel, the exact covered length (times 65535); else the coverage of 16 sub-scanlines, counted in 1/256 of
+  a pixel, as density256.inc renders it. Single precision where BGRA's is, one operation per statement (so
+  dcc32's x87 rounds as FPC's SSE does), and the edges sorted by y with FPC's own Random seeded as
+  TyPinBgraRandom pins it (TOnePassFillPolyInfo.PartitionByY takes its pivots from Random, and edges that
+  tie on y come out in the order the pivots give, which decides which intersections a row keeps).
+  The coordinates come in as this unit's corners; BGRA holds them as Single less half a pixel (its canvas'
+  offset) and adds the half back (pixel-centred coordinates): (c - 0.5) + 0.5, each rounded to Single. ---- }
 
 const
-  CAccumTol = Double(1E-9);
+  CBgraEmptySingle: Single = -3.402823e38;  // BGRA's EmptySingle
+  CBgraPrecision = 16;                      // AntialiasPrecision
+  CBgraPrecisionShift = 4;
+  CBgraPinnedSeed = Cardinal($6A09E667);    // TyControls' CBgraPinnedSeed
+  CMtN = 624;
+  CMtM = 397;
 
-procedure AllocateScanlines(const APolys: TTyRasterPaths; var AScan: array of TScanLineRec;
-  var AFrags: TArray<TFragment>; AClipBottom, AClipRight: Integer);
-var
-  i, j, highJ, y1, y2, fragOff: Integer;
+type
+  TCoverage = TTyWordArray;
+
+  { FPC 3.2.2's Random (rtl/inc/system.inc: libmtwist), from the moment TyPinBgraRandom set RandSeed }
+  TFpcRandom = record
+    State: array[0..CMtN - 1] of Cardinal;
+    Index: Integer;
+  end;
+
+  { TCustomPointRecord }
+  TBgraEdge = record
+    X, Y, X2, Y2, Slope: Single;
+    Empty, IncStart, IncEnd: Boolean;
+    Next, Winding: Integer;
+    NextWaiting, NextDrawing: Integer;   // TOnePassRecord's lists, by edge index (-1: nil)
+  end;
+
+  PBgraEdge = ^TBgraEdge;
+
+  { TIntersectionInfo }
+  TBgraInter = record
+    X: Single;
+    SegW: Integer;           // the edge's index times 4, plus its winding plus 1 (8 bytes a record)
+  end;
+  PBgraInter = ^TBgraInter;
+  TBgraInters = array of TBgraInter;
+
+  TBgraPoly = record
+    E: array of TBgraEdge;
+    Sorted: array of Integer;
+    FirstWaiting, FirstDrawing, SliceIndex: Integer;
+    BoundsL, BoundsT, BoundsR, BoundsB: Single;
+    Rnd: TFpcRandom;
+  end;
+
+function FpcTwist(U, V: Cardinal): Cardinal; inline;
 begin
-  for i := 0 to High(APolys) do
+  Result := (((U and Cardinal($80000000)) or (V and Cardinal($7FFFFFFF))) shr 1)
+    xor (Cardinal(-Integer(V and 1)) and Cardinal($9908B0DF));
+end;
+
+var
+  { the pinned generator's state as it stands when the first number is drawn: the seed spread over the
+    state (mtwist_init) and the state twisted once (mtwist_update_state) -- the same every time, so made
+    once }
+  GPinnedState: array[0..CMtN - 1] of Cardinal;
+  GPinnedStateMade: Boolean = False;
+
+procedure FpcRandomPin(var R: TFpcRandom);
+var
+  i, k: Integer;
+begin
+  if not GPinnedStateMade then
   begin
-    highJ := High(APolys[i]);
-    if highJ < 2 then Continue;
-    y1 := Trunc(APolys[i][highJ].Y);
-    for j := 0 to highJ do
+    GPinnedState[0] := CBgraPinnedSeed;
+    for i := 1 to CMtN - 1 do
+      GPinnedState[i] := Cardinal(1812433253) * (GPinnedState[i - 1] xor (GPinnedState[i - 1] shr 30))
+        + Cardinal(i);
+    for k := 0 to CMtN - CMtM - 1 do
+      GPinnedState[k] := GPinnedState[k + CMtM] xor FpcTwist(GPinnedState[k], GPinnedState[k + 1]);
+    for k := CMtN - CMtM to CMtN - 2 do
+      GPinnedState[k] := GPinnedState[k + (CMtM - CMtN)] xor FpcTwist(GPinnedState[k], GPinnedState[k + 1]);
+    GPinnedState[CMtN - 1] := GPinnedState[CMtM - 1] xor FpcTwist(GPinnedState[CMtN - 1], GPinnedState[0]);
+    GPinnedStateMade := True;
+  end;
+  Move(GPinnedState, R.State, SizeOf(GPinnedState));
+  R.Index := 0;
+end;
+
+function FpcRandomU32(var R: TFpcRandom): Cardinal;
+var
+  k: Integer;
+begin
+  if R.Index >= CMtN then
+  begin
+    for k := 0 to CMtN - CMtM - 1 do
+      R.State[k] := R.State[k + CMtM] xor FpcTwist(R.State[k], R.State[k + 1]);
+    for k := CMtN - CMtM to CMtN - 2 do
+      R.State[k] := R.State[k + (CMtM - CMtN)] xor FpcTwist(R.State[k], R.State[k + 1]);
+    R.State[CMtN - 1] := R.State[CMtM - 1] xor FpcTwist(R.State[CMtN - 1], R.State[0]);
+    R.Index := 0;
+  end;
+  Result := R.State[R.Index];
+  Inc(R.Index);
+  Result := Result xor (Result shr 11);
+  Result := Result xor ((Result shl 7) and Cardinal($9D2C5680));
+  Result := Result xor ((Result shl 15) and Cardinal($EFC60000));
+  Result := Result xor (Result shr 18);
+end;
+
+{ random(l) for l > 0 }
+function FpcRandom(var R: TFpcRandom; L: Integer): Integer;
+begin
+  Result := Integer((Int64(FpcRandomU32(R)) * L) shr 32);
+end;
+
+{ Floor of a Single in the coordinates' range, inline }
+function FloorS(AX: Single): Integer; inline;
+begin
+  Result := Trunc(AX);
+  if AX < Result then Dec(Result);
+end;
+
+function BgraWinding(AY1, AY2: Single): Integer; inline;
+begin
+  if AY2 > AY1 then Result := 1
+  else if AY2 < AY1 then Result := -1
+  else Result := 0;
+end;
+
+function BgraIsEmpty(const AX: Single): Boolean; inline;
+begin
+  Result := AX = CBgraEmptySingle;
+end;
+
+{ TCustomFillPolyInfo.Create (InitPoints and the rest), then TOnePassFillPolyInfo.Create; False: nothing to
+  fill }
+function BgraPolyInit(const APolys: TTyRasterPaths; out P: TBgraPoly): Boolean;
+const
+  CMinDist: Single = 0.00390625;
+var
+  pts: array of TBgraEdge;
+  nb, first, cur, i, j, k, n: Integer;
+  sx, sy, h: Single;
+  tb: Boolean;
+
+  function AlmostEqual(AI: Integer; AX, AY: Single): Boolean;
+  var
+    d: Single;
+  begin
+    d := pts[AI].X - AX;
+    Result := Abs(d) < CMinDist;
+    if Result then
     begin
-      y2 := Trunc(APolys[i][j].Y);
-      if y1 < y2 then
+      d := pts[AI].Y - AY;
+      Result := Abs(d) < CMinDist;
+    end;
+  end;
+
+  procedure EndOfSubPolygon;
+  begin
+    if first <> -1 then
+    begin
+      if (nb >= first + 2) and AlmostEqual(first, pts[nb - 1].X, pts[nb - 1].Y) then Dec(nb);
+      if nb <= first + 2 then
       begin
-        if (y2 >= 0) and (y1 <= AClipBottom) then
+        nb := first;
+        first := -1;
+      end;
+    end;
+  end;
+
+  procedure AddEmpty;
+  begin
+    EndOfSubPolygon;
+    if first <> -1 then
+    begin
+      pts[nb].X := CBgraEmptySingle;
+      pts[nb].Y := CBgraEmptySingle;
+      Inc(nb);
+      first := -1;
+    end;
+  end;
+
+  procedure SortByY;
+  var
+    cnt, a, b, x: Integer;
+    tv: Single;
+
+    function Partition(ALeft, ARight: Integer): Integer;
+    var
+      pi, si, t, q: Integer;
+      pv: Single;
+    begin
+      pi := ALeft + FpcRandom(P.Rnd, ARight - ALeft + 1);
+      pv := P.E[P.Sorted[pi]].Y;
+      t := P.Sorted[pi]; P.Sorted[pi] := P.Sorted[ARight]; P.Sorted[ARight] := t;
+      si := ALeft;
+      for q := ALeft to ARight - 1 do
+        if P.E[P.Sorted[q]].Y <= pv then
         begin
-          if y1 > 0 then Dec(AScan[y1 - 1].FragCnt);
-          if y2 >= AClipBottom then Inc(AScan[AClipBottom].FragCnt)
-          else Inc(AScan[y2].FragCnt);
+          t := P.Sorted[q]; P.Sorted[q] := P.Sorted[si]; P.Sorted[si] := t;
+          Inc(si);
         end;
-      end
-      else
-      begin
-        if (y1 >= 0) and (y2 <= AClipBottom) then
-        begin
-          if y2 > 0 then Dec(AScan[y2 - 1].FragCnt);
-          if y1 >= AClipBottom then Inc(AScan[AClipBottom].FragCnt)
-          else Inc(AScan[y1].FragCnt);
-        end;
-      end;
-      y1 := y2;
+      t := P.Sorted[si]; P.Sorted[si] := P.Sorted[ARight]; P.Sorted[ARight] := t;
+      Result := si;
     end;
-  end;
-  j := 0;
-  fragOff := 0;
-  for i := High(AScan) downto 0 do
-  begin
-    Inc(j, AScan[i].FragCnt);
-    if j > 0 then
-    begin
-      AScan[i].FragOffset := fragOff;
-      Inc(fragOff, j);
-    end
-    else
-      AScan[i].FragOffset := -1;
-    AScan[i].FragCnt := 0;
-    AScan[i].MinX := AClipRight;
-    AScan[i].MaxX := 0;
-    AScan[i].Y := i;
-  end;
-  SetLength(AFrags, fragOff);
-end;
 
-procedure SplitEdgeIntoFragments(const APt1, APt2: TPt; var AScan: array of TScanLineRec;
-  var AFrags: TArray<TFragment>; AMaxX, AMaxY: Integer);
-var
-  x, y, dx, dy, absDx, dydx, dxdy: Double;
-  i, scanlineY, botY, topY, k: Integer;
-  bot, top: TPt;
-begin
-  dy := APt1.Y - APt2.Y;
-  if dy > 0 then
-  begin
-    if dy < 0.0001 then Exit;
-    bot := APt1; top := APt2;
-  end
-  else
-  begin
-    if dy > -0.0001 then Exit;
-    bot := APt2; top := APt1;
-  end;
-  botY := Trunc(bot.Y);
-  topY := Trunc(top.Y);
-  if (topY >= AMaxY) or (bot.Y <= 0) then Exit;
-  dx := APt2.X - APt1.X;
-  absDx := Abs(dx);
-  if absDx < 0.000001 then
-  begin
-    top.X := bot.X;
-    if bot.X > AMaxX then
+    procedure QuickSort(ALeft, ARight: Integer);
+    var
+      m: Integer;
     begin
-      for i := Min(AMaxY, botY) downto Max(0, topY) do AScan[i].MaxX := AMaxX;
-      Exit;
-    end;
-    dxdy := 0;
-    if dy > 0 then dydx := 1 else dydx := -1;
-  end
-  else
-  begin
-    dxdy := dx / dy;
-    dydx := dy / absDx;
-  end;
-  if bot.X >= AMaxX then
-  begin
-    if top.X >= AMaxX then
-    begin
-      for i := Min(AMaxY, botY) downto Max(0, topY) do AScan[i].MaxX := AMaxX;
-      Exit;
-    end;
-    y := bot.Y - (bot.X - AMaxX) * Abs(dydx);
-    for i := Min(AMaxY, botY) downto Max(0, Trunc(y)) do AScan[i].MaxX := AMaxX;
-    bot.Y := y;
-    if bot.Y <= 0 then Exit;
-    bot.X := AMaxX;
-  end
-  else if top.X > AMaxX then
-  begin
-    y := top.Y + (top.X - AMaxX) * Abs(dydx);
-    for i := Min(AMaxY, Trunc(y)) downto Max(0, topY) do AScan[i].MaxX := AMaxX;
-    top.Y := y;
-    if top.Y >= AMaxY then Exit;
-    top.X := AMaxX;
-  end;
-  if bot.Y > AMaxY then
-  begin
-    bot.X := bot.X + dxdy * (bot.Y - AMaxY);
-    if bot.X > AMaxX then Exit;
-    bot.Y := AMaxY;
-  end;
-  if top.Y < 0 then
-  begin
-    top.X := top.X + (dxdy * top.Y);
-    if top.X > AMaxX then Exit;
-    top.Y := 0;
-  end;
-  scanlineY := Trunc(bot.Y);
-  if bot.Y = scanlineY then Dec(scanlineY);
-  if scanlineY < 0 then Exit;
-  if AScan[scanlineY].FragOffset < 0 then Exit;
-  k := AScan[scanlineY].FragOffset + AScan[scanlineY].FragCnt;
-  Inc(AScan[scanlineY].FragCnt);
-  AFrags[k].BotX := bot.X;
-  if scanlineY <= top.Y then
-  begin
-    AFrags[k].TopX := top.X;
-    AFrags[k].Dy := bot.Y - top.Y;
-    AFrags[k].Dydx := dydx;
-    Exit;
-  end;
-  x := bot.X + (bot.Y - scanlineY) * dxdy;
-  AFrags[k].TopX := x;
-  AFrags[k].Dy := bot.Y - scanlineY;
-  AFrags[k].Dydx := dydx;
-  Dec(scanlineY);
-  while AScan[scanlineY].Y > top.Y do
-  begin
-    k := AScan[scanlineY].FragOffset + AScan[scanlineY].FragCnt;
-    Inc(AScan[scanlineY].FragCnt);
-    AFrags[k].BotX := x;
-    x := x + dxdy;
-    AFrags[k].TopX := x;
-    AFrags[k].Dy := 1;
-    AFrags[k].Dydx := dydx;
-    Dec(scanlineY);
-  end;
-  k := AScan[scanlineY].FragOffset + AScan[scanlineY].FragCnt;
-  Inc(AScan[scanlineY].FragCnt);
-  AFrags[k].BotX := x;
-  AFrags[k].TopX := top.X;
-  AFrags[k].Dy := AScan[scanlineY].Y + 1 - top.Y;
-  AFrags[k].Dydx := dydx;
-end;
-
-procedure ProcessScanlineFragments(var AScan: TScanLineRec; const AFrags: TArray<TFragment>;
-  var ABuffer: array of Double);
-var
-  i, j, leftXi, rightXi, k: Integer;
-  fracX, yy, q, left, right, dy, dydx: Double;
-begin
-  for i := 0 to AScan.FragCnt - 1 do
-  begin
-    k := AScan.FragOffset + i;
-    left := AFrags[k].BotX;
-    right := AFrags[k].TopX;
-    dy := AFrags[k].Dy;
-    dydx := AFrags[k].Dydx;
-    if left > right then
-    begin
-      q := left;
-      left := right;
-      right := q;
-    end;
-    leftXi := Max(0, Trunc(left));
-    rightXi := Max(0, Trunc(right));
-    if leftXi = rightXi then
-    begin
-      if dydx < 0 then dy := -dy;
-      if leftXi < AScan.MinX then AScan.MinX := leftXi;
-      if rightXi > AScan.MaxX then AScan.MaxX := rightXi;
-      if left <= 0 then
-        ABuffer[leftXi] := ABuffer[leftXi] + dy
-      else
+      if ARight > ALeft + 9 then
       begin
-        q := (left + right) * 0.5 - leftXi;
-        ABuffer[leftXi] := ABuffer[leftXi] + (1 - q) * dy;
-        ABuffer[leftXi + 1] := ABuffer[leftXi + 1] + q * dy;
+        m := Partition(ALeft, ARight);
+        QuickSort(ALeft, m - 1);
+        QuickSort(m + 1, ARight);
       end;
-    end
-    else
-    begin
-      if leftXi < AScan.MinX then AScan.MinX := leftXi;
-      if rightXi > AScan.MaxX then AScan.MaxX := rightXi;
-      fracX := leftXi + 1 - left;
-      yy := dydx * fracX;
-      q := fracX * yy * 0.5;
-      ABuffer[leftXi] := ABuffer[leftXi] + q;
-      q := yy - q;
-      for j := leftXi + 1 to rightXi - 1 do
+    end;
+
+  begin
+    SetLength(P.Sorted, Length(P.E));
+    cnt := 0;
+    for a := 0 to High(P.E) do
+      if not P.E[a].Empty then
       begin
-        ABuffer[j] := ABuffer[j] + q + dydx * 0.5;
-        q := dydx * 0.5;
+        P.Sorted[cnt] := a;
+        Inc(cnt);
       end;
-      fracX := right - rightXi;
-      yy := fracX * dydx;
-      ABuffer[rightXi] := ABuffer[rightXi] + q + (1 - fracX * 0.5) * yy;
-      ABuffer[rightXi + 1] := ABuffer[rightXi + 1] + fracX * 0.5 * yy;
+    SetLength(P.Sorted, cnt);
+    if cnt >= 10 then
+    begin
+      { the generator is drawn from only here }
+      FpcRandomPin(P.Rnd);
+      QuickSort(0, cnt - 1);
+    end;
+    for a := 1 to cnt - 1 do
+    begin
+      x := P.Sorted[a];
+      tv := P.E[x].Y;
+      b := a;
+      while (b > 0) and (P.E[P.Sorted[b - 1]].Y > tv) do
+      begin
+        P.Sorted[b] := P.Sorted[b - 1];
+        Dec(b);
+      end;
+      P.Sorted[b] := x;
     end;
   end;
-end;
 
-{ the coverage of APolys over ABox (a byte a pixel, row by row; nil when there is none): polygons
-  of fewer than three points and points that are not finite are left out }
-function Coverage(const APolys: TTyRasterPaths; const ABox: TRect; AEvenOdd: Boolean): TBytes;
-var
-  polys: TTyRasterPaths;
-  i, j, n, w, h, maxW, maxH, xli, xri, x, v, row: Integer;
-  ok: Boolean;
-  x0, y0, x1, y1, accum: Double;
-  box2: TRect;
-  scan: array of TScanLineRec;
-  frags: TArray<TFragment>;
-  wind: array of Double;
 begin
-  Result := nil;
-  w := ABox.Right - ABox.Left;
-  h := ABox.Bottom - ABox.Top;
-  if (w <= 0) or (h <= 0) then Exit;
-  { the polygons kept, and their bounds as Image32's GetBounds takes them }
+  Result := False;
   n := 0;
-  SetLength(polys, Length(APolys));
-  x0 := 0; y0 := 0; x1 := 0; y1 := 0;
+  for i := 0 to High(APolys) do Inc(n, Length(APolys[i]) + 1);
+  SetLength(pts, n);
+  nb := 0;
+  first := -1;
   for i := 0 to High(APolys) do
   begin
-    if Length(APolys[i]) < 3 then Continue;
-    ok := True;
+    { a sub-path with a point that is not finite, or farther than 1E8 px, is left out }
+    tb := False;
     for j := 0 to High(APolys[i]) do
-      if not IsFinitePt(APolys[i][j]) or (Abs(APolys[i][j].X) > 1E8)
-        or (Abs(APolys[i][j].Y) > 1E8) then ok := False;
-    if not ok then Continue;
-    polys[n] := APolys[i];
+      if not IsFinitePt(APolys[i][j]) or (Abs(APolys[i][j].X) > 1E8) or (Abs(APolys[i][j].Y) > 1E8) then
+        tb := True;
+    if tb then Continue;
     for j := 0 to High(APolys[i]) do
-      if (n = 0) and (j = 0) then
+    begin
+      { BGRA's point: the device corner less half a pixel, as a Single }
+      sx := APolys[i][j].X - 0.5;
+      sy := APolys[i][j].Y - 0.5;
+      if (first = -1) or not AlmostEqual(nb - 1, sx, sy) then
       begin
-        x0 := APolys[i][j].X; x1 := x0;
-        y0 := APolys[i][j].Y; y1 := y0;
+        if first = -1 then first := nb;
+        pts[nb].X := sx;
+        pts[nb].Y := sy;
+        Inc(nb);
+      end;
+    end;
+    AddEmpty;
+  end;
+  EndOfSubPolygon;
+  if (nb > 0) and BgraIsEmpty(pts[nb - 1].X) then Dec(nb);
+  if nb = 0 then Exit;
+  SetLength(P.E, nb);
+  for i := 0 to nb - 1 do
+  begin
+    P.E[i] := Default(TBgraEdge);
+    P.E[i].X := pts[i].X;
+    P.E[i].Y := pts[i].Y;
+    P.E[i].Next := -1;
+    P.E[i].NextWaiting := -1;
+    P.E[i].NextDrawing := -1;
+  end;
+  { successors, the pixel-centred half pixel back }
+  cur := -1;
+  first := -1;
+  for i := 0 to nb - 1 do
+    if not BgraIsEmpty(P.E[i].X) then
+    begin
+      P.E[i].Empty := False;
+      sx := P.E[i].X + 0.5;
+      sy := P.E[i].Y + 0.5;
+      P.E[i].X := sx;
+      P.E[i].Y := sy;
+      if cur <> -1 then P.E[cur].Next := i;
+      if first = -1 then first := i;
+      cur := i;
+    end
+    else
+    begin
+      if (first <> -1) and (cur <> first) then P.E[cur].Next := first;
+      P.E[i].Empty := True;
+      P.E[i].Next := -1;
+      cur := -1;
+      first := -1;
+    end;
+  if (first <> -1) and (cur <> first) then P.E[cur].Next := first;
+  P.BoundsL := P.E[0].X;
+  P.BoundsR := P.E[0].X;
+  P.BoundsT := P.E[0].Y;
+  P.BoundsB := P.E[0].Y;
+  for i := 0 to nb - 1 do
+  begin
+    if not P.E[i].Empty then
+    begin
+      if P.E[i].X < P.BoundsL then P.BoundsL := P.E[i].X
+      else if P.E[i].X > P.BoundsR then P.BoundsR := P.E[i].X;
+      if P.E[i].Y < P.BoundsT then P.BoundsT := P.E[i].Y
+      else if P.E[i].Y > P.BoundsB then P.BoundsB := P.E[i].Y;
+    end;
+    if P.E[i].Next <> -1 then
+    begin
+      P.E[i].X2 := P.E[P.E[i].Next].X;
+      P.E[i].Y2 := P.E[P.E[i].Next].Y;
+    end;
+  end;
+  { slopes }
+  for i := 0 to nb - 1 do
+    if not P.E[i].Empty then
+    begin
+      P.E[i].Winding := BgraWinding(P.E[i].Y, P.E[i].Y2);
+      if P.E[i].Winding <> 0 then
+      begin
+        sx := P.E[i].X2 - P.E[i].X;
+        sy := P.E[i].Y2 - P.E[i].Y;
+        h := sx / sy;
+        P.E[i].Slope := h;
+      end
+      else
+        P.E[i].Slope := CBgraEmptySingle;
+    end
+    else
+      P.E[i].Slope := CBgraEmptySingle;
+  { whether the end points are included }
+  for i := 0 to nb - 1 do
+    if not P.E[i].Empty then
+    begin
+      j := P.E[i].Next;
+      if P.E[i].Winding > 0 then
+        P.E[i].IncEnd := P.E[j].Winding < 0
+      else if P.E[i].Winding < 0 then
+        P.E[i].IncEnd := P.E[j].Winding >= 0
+      else
+        P.E[i].IncStart := False;
+      if P.E[j].Winding > 0 then
+        P.E[j].IncStart := True
+      else if P.E[j].Winding < 0 then
+        P.E[j].IncStart := P.E[i].Winding <> 0;
+    end;
+  { top to bottom }
+  for i := 0 to nb - 1 do
+    if P.E[i].Winding < 0 then
+    begin
+      sx := P.E[i].X; P.E[i].X := P.E[i].X2; P.E[i].X2 := sx;
+      sy := P.E[i].Y; P.E[i].Y := P.E[i].Y2; P.E[i].Y2 := sy;
+      tb := P.E[i].IncStart; P.E[i].IncStart := P.E[i].IncEnd; P.E[i].IncEnd := tb;
+    end;
+  { TOnePassFillPolyInfo: sorted by y (pinned Random), the waiting list }
+  SortByY;
+  P.SliceIndex := 0;
+  P.FirstWaiting := -1;
+  P.FirstDrawing := -1;
+  k := -1;
+  for i := 0 to High(P.Sorted) do
+    if P.E[P.Sorted[i]].Slope <> CBgraEmptySingle then
+    begin
+      if k <> -1 then P.E[k].NextWaiting := P.Sorted[i] else P.FirstWaiting := P.Sorted[i];
+      k := P.Sorted[i];
+    end;
+  Result := True;
+end;
+
+{ TOnePassFillPolyInfo.ComputeIntersection, then ComputeAndSort's sort and non-zero conversion }
+{ InternalQuickSortIntersection: BGRA's quicksort of the intersections (middle pivot, runs of fewer than
+  ten left for the insertion sort after it) }
+procedure BgraQuickSortInters(AInter: PBgraInter; ALo, AHi: Integer);
+var
+  lo, hi, m: Integer;
+  mv: Single;
+  tt: TBgraInter;
+begin
+  lo := ALo;
+  hi := AHi;
+  m := (lo + hi) div 2;
+  mv := AInter[m].X;
+  repeat
+    while AInter[lo].X < mv do Inc(lo);
+    while mv < AInter[hi].X do Dec(hi);
+    if lo <= hi then
+    begin
+      tt := AInter[lo]; AInter[lo] := AInter[hi]; AInter[hi] := tt;
+      Inc(lo);
+      Dec(hi);
+    end;
+  until lo > hi;
+  if hi >= ALo + 10 - 1 then BgraQuickSortInters(AInter, ALo, hi);
+  if lo + 10 - 1 <= AHi then BgraQuickSortInters(AInter, lo, AHi);
+end;
+
+procedure BgraComputeAndSort(var P: TBgraPoly; ACurY: Single; var AInter: TBgraInters; out ACount: Integer;
+  AWinding: Boolean);
+var
+  q, prev, nxt, i, j, k, sum, prevSum, kept: Integer;
+  t: Single;
+  tmp: TBgraInter;
+  E, pe: PBgraEdge;
+  R, pr: PBgraInter;
+begin
+  ACount := 0;
+  E := @P.E[0];
+  q := P.FirstWaiting;
+  while q <> -1 do
+  begin
+    if ACurY >= E[q].Y then
+    begin
+      t := E[q].Y2 + 1;
+      if ACurY <= t then
+      begin
+        E[q].NextDrawing := P.FirstDrawing;
+        P.FirstDrawing := q;
+        Inc(P.SliceIndex);
+      end;
+    end
+    else
+      Break;
+    q := E[q].NextWaiting;
+  end;
+  P.FirstWaiting := q;
+  if Length(AInter) < Length(P.E) then SetLength(AInter, Length(P.E));
+  R := @AInter[0];
+  q := P.FirstDrawing;
+  prev := -1;
+  while q <> -1 do
+  begin
+    pe := @E[q];
+    nxt := pe^.NextDrawing;
+    if ((ACurY > pe^.Y) and (ACurY < pe^.Y2)) or (pe^.IncStart and (ACurY = pe^.Y))
+      or (pe^.IncEnd and (ACurY = pe^.Y2)) then
+    begin
+      t := ACurY - pe^.Y;
+      t := t * pe^.Slope;
+      t := t + pe^.X;
+      pr := @R[ACount];
+      pr^.X := t;
+      pr^.SegW := q * 4 + pe^.Winding + 1;
+      Inc(ACount);
+    end
+    else
+    begin
+      t := pe^.Y2 + 1;
+      if ACurY > t then
+      begin
+        if prev <> -1 then E[prev].NextDrawing := nxt else P.FirstDrawing := nxt;
+        q := nxt;
+        Inc(P.SliceIndex);
+        Continue;
+      end;
+    end;
+    prev := q;
+    q := nxt;
+  end;
+  if ACount < 2 then Exit;
+  { SortIntersection }
+  if ACount > 10 then BgraQuickSortInters(R, 0, ACount - 1);
+  for i := 1 to ACount - 1 do
+  begin
+    t := R[i].X;
+    j := i;
+    while (j > 0) and (t < R[j - 1].X) do Dec(j);
+    if j <> i then
+    begin
+      tmp := R[i];
+      for k := i - 1 downto j do R[k + 1] := R[k];
+      R[j] := tmp;
+    end;
+  end;
+  { ConvertFromNonZeroWinding }
+  if AWinding then
+  begin
+    sum := 0;
+    kept := 0;
+    for i := 0 to ACount - 1 do
+    begin
+      prevSum := sum;
+      Inc(sum, (R[i].SegW and 3) - 1);
+      if (sum = 0) xor (prevSum = 0) then
+      begin
+        if kept <> i then
+        begin
+          tmp := R[kept]; R[kept] := R[i]; R[i] := tmp;
+        end;
+        Inc(kept);
+      end;
+    end;
+    ACount := kept;
+  end;
+end;
+
+type
+  { where the filler hands its rows: ARow[0..AX1 - AX0] the words of pixels AX0..AX1 of row AY (0: none) }
+  TCoverageSink = class
+    procedure Row(AY, AX0, AX1: Integer; ARow: PWord); virtual; abstract;
+  end;
+
+  { the rows collected into one array over a box }
+  TCoverageBuffer = class(TCoverageSink)
+    Box: TRect;
+    Words: TCoverage;
+    procedure Row(AY, AX0, AX1: Integer; ARow: PWord); override;
+  end;
+
+procedure TCoverageBuffer.Row(AY, AX0, AX1: Integer; ARow: PWord);
+var
+  w: Integer;
+begin
+  if Words = nil then SetLength(Words, (Box.Right - Box.Left) * (Box.Bottom - Box.Top));
+  w := Box.Right - Box.Left;
+  Move(ARow^, Words[(AY - Box.Top) * w + (AX0 - Box.Left)], (AX1 - AX0 + 1) * SizeOf(Word));
+end;
+
+{ BGRA's FillPolyAntialias of APolys (non-zero unless AEvenOdd) on a surface whose clip rect is ALimit: the
+  brush word of each pixel of ABox (inside ALimit) handed to ASink row by row, the part of each row from the
+  first pixel the filler touched to the last (0: none) }
+procedure FillCoverage(const APolys: TTyRasterPaths; const ALimit, ABox: TRect; AEvenOdd: Boolean;
+  ASink: TCoverageSink);
+const
+  COneOver512: Single = 1 / 512;
+  CFirst: Single = 1 / 256;
+  CLast: Single = 255 / 256;
+  CHalf: Single = 0.5;
+  CFull = Single(65535);
+  C256 = Single(256);
+var
+  P: TBgraPoly;
+  inter, firstInter, lastInter: TBgraInters;
+  nInter, nFirst, nLast, firstSlice, lastSlice: Integer;
+  minx, miny, maxx, maxy, densMinX, densMaxX, bw, bh: Integer;
+  density: array of Integer;
+  yb, yc, i, ix1, ix2, cnt: Integer;
+  x1, x2, x1b, x2b, tmp, cury: Single;
+  optimised, joinDensity, nextJoinDensity, winding: Boolean;
+  bl, bt, br, bbm, rx0, rx1, k: Integer;
+  fminx, fmaxx1, fx1, fx2: Single;
+  pd: PInteger;
+  rowW: array of Word;
+
+  procedure Put(AX: Integer; AW: Cardinal; ACount: Integer);
+  var
+    kk, a, b: Integer;
+  begin
+    a := AX;
+    b := AX + ACount - 1;
+    if a < ABox.Left then a := ABox.Left;
+    if b > ABox.Right - 1 then b := ABox.Right - 1;
+    if a > b then Exit;
+    if a < rx0 then rx0 := a;
+    if b > rx1 then rx1 := b;
+    for kk := a to b do rowW[kk - ABox.Left] := Word(AW);
+  end;
+
+  { density256.inc's INCLUDE_FILLDENSITY for one span }
+  { (both ends are clamped to minx and more, which is 0 and more -- a bitmap's clip -- so Trunc is Floor) }
+  procedure FillDensity(AX1, AX2: Single);
+  var
+    d1, d2, j1, j2: Integer;
+    t: Single;
+    pd: PInteger;
+  begin
+    if (AX1 <> AX2) and (AX1 < fmaxx1) and (AX2 >= fminx) then
+    begin
+      if AX1 < fminx then AX1 := fminx;
+      if AX2 >= fmaxx1 then AX2 := fmaxx1;
+      j1 := Trunc(AX1);
+      j2 := Trunc(AX2);
+      if j1 < densMinX then densMinX := j1;
+      if j2 > densMaxX then densMaxX := j2;
+      pd := @density[j1 - minx];
+      if j1 = j2 then
+      begin
+        t := AX2 - j2;
+        t := t * C256;
+        d2 := Round(t);
+        t := AX1 - j1;
+        t := t * C256;
+        d1 := Round(t);
+        Inc(pd^, d2 - d1);
       end
       else
       begin
-        x0 := Min(x0, APolys[i][j].X);
-        x1 := Max(x1, APolys[i][j].X);
-        y0 := Min(y0, APolys[i][j].Y);
-        y1 := Max(y1, APolys[i][j].Y);
+        t := AX1 - j1;
+        t := t * C256;
+        Inc(pd^, 256 - Round(t));
+        if j2 <= maxx then
+        begin
+          t := AX2 - j2;
+          t := t * C256;
+          Inc(density[j2 - minx], Round(t));
+        end;
+        for d1 := j1 + 1 to j2 - 1 do
+        begin
+          Inc(pd);
+          Inc(pd^, 256);
+        end;
       end;
-    Inc(n);
-  end;
-  SetLength(polys, n);
-  if n = 0 then Exit;
-  box2 := System.Types.Rect(Floor(x0 + 1E-12), Floor(y0 + 1E-12), Ceil(x1 - 1E-12),
-    Ceil(y1 - 1E-12));
-  if not IntersectRect(box2, box2, ABox) then Exit;
-  { the polygons moved to the box' corner }
-  for i := 0 to n - 1 do
-  begin
-    polys[i] := Copy(polys[i]);
-    for j := 0 to High(polys[i]) do
-    begin
-      polys[i][j].X := polys[i][j].X - box2.Left;
-      polys[i][j].Y := polys[i][j].Y - box2.Top;
     end;
   end;
-  maxW := box2.Right - box2.Left;
-  maxH := box2.Bottom - box2.Top;
-  SetLength(scan, maxH + 1);
-  SetLength(wind, maxW + 2);
-  AllocateScanlines(polys, scan, frags, maxH, maxW - 1);
-  for i := 0 to n - 1 do
-    for j := 0 to High(polys[i]) do
-      if j = 0 then SplitEdgeIntoFragments(polys[i][High(polys[i])], polys[i][0], scan, frags, maxW, maxH)
-      else SplitEdgeIntoFragments(polys[i][j - 1], polys[i][j], scan, frags, maxW, maxH);
-  SetLength(Result, w * h);
-  for i := 0 to maxH do
-  begin
-    if scan[i].FragCnt = 0 then Continue;
-    ProcessScanlineFragments(scan[i], frags, wind);
-    xli := scan[i].MinX;
-    xri := Min(maxW - 1, scan[i].MaxX + 1);
-    row := box2.Top + i - ABox.Top;
-    accum := 0;
-    for x := xli to xri do
+
+  { FillShapeAntialias' SubTriangleDensity }
+  procedure SubTriangleDensity(AX1, ADensity1, AX2, ADensity2: Single);
+  var
+    jx1, jx2, nn, nv: Integer;
+    slope, curdens, t, u: Single;
+
+    function DensityAt(AX: Single): Single;
+    var
+      s: Single;
     begin
-      accum := accum + wind[x];
-      wind[x] := 0;
-      if AEvenOdd then
+      s := AX - AX1;
+      s := s * slope;
+      Result := s + ADensity1;
+    end;
+
+    function Clamped(AV: Integer): Integer; inline;
+    begin
+      if AV < 0 then Result := 0 else if AV > 256 then Result := 256 else Result := AV;
+    end;
+
+  begin
+    if (AX1 <> AX2) and (AX1 < maxx + 1) and (AX2 >= minx) then
+    begin
+      t := ADensity2 - ADensity1;
+      u := AX2 - AX1;
+      slope := t / u;
+      if AX1 < minx then
       begin
-        v := Trunc((Abs(accum) + CAccumTol) * 255) mod 510;
-        if v > 255 then v := 510 - v;
+        ADensity1 := DensityAt(minx);
+        AX1 := minx;
+      end;
+      if AX2 >= maxx + 1 then
+      begin
+        ADensity2 := DensityAt(maxx + 1);
+        AX2 := maxx + 1;
+      end;
+      jx1 := FloorS(AX1);
+      jx2 := FloorS(AX2);
+      if jx1 = jx2 then
+      begin
+        t := AX2 - AX1;
+        u := ADensity1 + ADensity2;
+        t := t * u;
+        t := t / 2;
+        nv := density[jx1 - minx] - Round(t);
+        density[jx1 - minx] := Clamped(nv);
       end
       else
       begin
-        v := Trunc((Abs(accum) + CAccumTol) * 255);
-        if v > 255 then v := 255;
+        t := AX1 - jx1;
+        t := 1 - t;
+        u := DensityAt(jx1 + 1);
+        u := ADensity1 + u;
+        t := t * u;
+        t := t / 2;
+        nv := density[jx1 - minx] - Round(t);
+        density[jx1 - minx] := Clamped(nv);
+        if jx2 <= maxx then
+        begin
+          t := AX2 - jx2;
+          u := DensityAt(jx2);
+          u := ADensity2 + u;
+          t := t * u;
+          t := t / 2;
+          nv := density[jx2 - minx] - Round(t);
+          density[jx2 - minx] := Clamped(nv);
+        end;
       end;
-      if (row >= 0) and (row < h) then
-        Result[row * w + box2.Left + x - ABox.Left] := Byte(v);
+      if jx2 > jx1 + 1 then
+      begin
+        curdens := DensityAt(jx1 + 1.5);
+        for nn := jx1 + 1 to jx2 - 1 do
+        begin
+          nv := density[nn - minx] - Round(curdens);
+          density[nn - minx] := Clamped(nv);
+          curdens := curdens + slope;
+        end;
+      end;
     end;
-    { what lies past the processed run is left for the next row: nothing (Image32 clears only
-      the run; a closed polygon sums to nought over it) }
-    for x := xri + 1 to maxW + 1 do wind[x] := 0;
   end;
+
+  { density256.inc's INCLUDE_RENDERDENSITY }
+  procedure RenderDensity(AFactor: Boolean);
+  var
+    d, full, xb, xe: Integer;
+    w: Cardinal;
+    pdn: PInteger;
+  begin
+    if densMinX > densMaxX then Exit;
+    if densMinX < minx then densMinX := minx;
+    if densMaxX > maxx then densMaxX := maxx;
+    if AFactor then full := 256 shl CBgraPrecisionShift else full := 256;
+    xb := Max(densMinX, ABox.Left);
+    xe := Min(densMaxX, ABox.Right - 1);
+    if xb > xe then Exit;
+    pdn := @density[xb - minx];
+    while xb <= xe do
+    begin
+      d := pdn^;
+      if d <> 0 then
+      begin
+        if d >= full then w := 65535
+        else if AFactor then
+          w := Cardinal((d - 1) shl (8 - CBgraPrecisionShift)) + Cardinal((d - 1) shr (2 * CBgraPrecisionShift))
+        else w := Cardinal((d - 1) shl 8) + Cardinal(d - 1);
+        if w <> 0 then
+        begin
+          if xb < rx0 then rx0 := xb;
+          if xb > rx1 then rx1 := xb;
+          rowW[xb - ABox.Left] := Word(w);
+        end;
+      end;
+      Inc(pdn);
+      Inc(xb);
+    end;
+  end;
+
+begin
+  if (ABox.Right <= ABox.Left) or (ABox.Bottom <= ABox.Top) then Exit;
+  if not BgraPolyInit(APolys, P) then Exit;
+  { GetBounds, BGRAShapeComputeMinMax }
+  bl := Floor(P.BoundsL);
+  bt := Floor(P.BoundsT);
+  br := Ceil(P.BoundsR);
+  bbm := Ceil(P.BoundsB);
+  if (br <= bl) or (bbm <= bt) then Exit;
+  miny := bt;
+  maxy := bbm - 1;
+  minx := bl;
+  maxx := br - 1;
+  if minx < ALimit.Left then minx := ALimit.Left;
+  if maxx < ALimit.Left then Exit;
+  if maxx > ALimit.Right - 1 then maxx := ALimit.Right - 1;
+  if minx > ALimit.Right - 1 then Exit;
+  if miny < ALimit.Top then miny := ALimit.Top;
+  if maxy < ALimit.Top then Exit;
+  if maxy > ALimit.Bottom - 1 then maxy := ALimit.Bottom - 1;
+  if miny > ALimit.Bottom - 1 then Exit;
+  bw := ABox.Right - ABox.Left;
+  bh := ABox.Bottom - ABox.Top;
+  fminx := minx;
+  fmaxx1 := maxx + 1;
+  SetLength(rowW, bw);
+  winding := not AEvenOdd;
+  SetLength(density, maxx - minx + 2);
+  SetLength(inter, Length(P.E) + 8);
+  SetLength(firstInter, Length(P.E) + 8);
+  SetLength(lastInter, Length(P.E) + 8);
+  for yb := miny to maxy do
+  begin
+    if yb >= ABox.Bottom then Break;
+    rx0 := MaxInt;
+    rx1 := -MaxInt;
+    densMinX := maxx + 1;
+    densMaxX := minx - 1;
+    cury := yb + CFirst;
+    BgraComputeAndSort(P, cury, firstInter, nFirst, winding);
+    firstSlice := P.SliceIndex;
+    cury := yb + CLast;
+    BgraComputeAndSort(P, cury, lastInter, nLast, winding);
+    lastSlice := P.SliceIndex;
+    optimised := (firstSlice = lastSlice) and (nFirst = nLast);
+    if optimised then
+      for i := 0 to nFirst - 1 do
+        if firstInter[i].SegW shr 2 <> lastInter[i].SegW shr 2 then
+        begin
+          optimised := False;
+          Break;
+        end;
+    if yb < ABox.Top then Continue;
+    if optimised then
+    begin
+      nextJoinDensity := False;
+      for i := 0 to nFirst div 2 - 1 do
+      begin
+        joinDensity := nextJoinDensity;
+        x1 := firstInter[i + i].X;
+        x1b := lastInter[i + i].X;
+        x2 := firstInter[i + i + 1].X;
+        x2b := lastInter[i + i + 1].X;
+        nextJoinDensity := not ((i + i + 2 >= nFirst) or ((firstInter[i + i + 2].X >= x2 + 1)
+          and (lastInter[i + i + 2].X >= x2b + 1)));
+        tmp := x1 - x1b;
+        cury := x2 - x2b;
+        if (Abs(tmp) < COneOver512) and (Abs(cury) < COneOver512) and not joinDensity
+          and not nextJoinDensity then
+        begin
+          tmp := x1 + x1b;
+          x1 := tmp * CHalf;
+          tmp := x2 + x2b;
+          x2 := tmp * CHalf;
+          if x1 < minx then x1 := minx;
+          ix1 := FloorS(x1);
+          if x2 >= maxx + 1 then
+          begin
+            x2 := maxx + 1;
+            ix2 := maxx;
+          end
+          else
+            ix2 := FloorS(x2);
+          if ix2 > maxx then ix2 := maxx;
+          if ix1 > ix2 then Continue;
+          if ix1 = ix2 then
+          begin
+            tmp := x2 - x1;
+            tmp := tmp * CFull;
+            Put(ix1, Cardinal(Round(tmp)), 1);
+          end
+          else
+          begin
+            tmp := ix1 + 1 - x1;
+            tmp := tmp * CFull;
+            Put(ix1, Cardinal(Round(tmp)), 1);
+            Inc(ix1);
+            tmp := x2 - ix2;
+            tmp := tmp * CFull;
+            cnt := Round(tmp);
+            if cnt < 65535 then
+            begin
+              Dec(ix2);
+              if ix2 >= ix1 then Put(ix1, 65535, ix2 - ix1 + 1);
+              Put(ix2 + 1, Cardinal(cnt), 1);
+            end
+            else
+              Put(ix1, 65535, ix2 - ix1 + 1);
+          end;
+          Continue;
+        end
+        else
+        begin
+          if x1 > x1b then
+          begin
+            tmp := x1; x1 := x1b; x1b := tmp;
+          end;
+          if x2 < x2b then
+          begin
+            tmp := x2; x2 := x2b; x2b := tmp;
+          end;
+          FillDensity(x1, x2);
+          SubTriangleDensity(x1, 256, x1b, 0);
+          SubTriangleDensity(x2b, 0, x2, 256);
+        end;
+      end;
+      RenderDensity(False);
+    end
+    else
+    begin
+      for yc := 0 to CBgraPrecision - 1 do
+      begin
+        cury := yb + (yc * 2 + 1) / (CBgraPrecision * 2);
+        BgraComputeAndSort(P, cury, inter, nInter, winding);
+        { FillDensity, written out here: this loop is the filler's hottest }
+        for i := 0 to nInter div 2 - 1 do
+        begin
+          fx1 := inter[i + i].X;
+          fx2 := inter[i + i + 1].X;
+          if (fx1 <> fx2) and (fx1 < fmaxx1) and (fx2 >= fminx) then
+          begin
+            if fx1 < fminx then fx1 := fminx;
+            if fx2 >= fmaxx1 then fx2 := fmaxx1;
+            ix1 := Trunc(fx1);
+            ix2 := Trunc(fx2);
+            if ix1 < densMinX then densMinX := ix1;
+            if ix2 > densMaxX then densMaxX := ix2;
+            pd := @density[ix1 - minx];
+            if ix1 = ix2 then
+            begin
+              tmp := fx2 - ix2;
+              tmp := tmp * C256;
+              cnt := Round(tmp);
+              tmp := fx1 - ix1;
+              tmp := tmp * C256;
+              Inc(pd^, cnt - Round(tmp));
+            end
+            else
+            begin
+              tmp := fx1 - ix1;
+              tmp := tmp * C256;
+              Inc(pd^, 256 - Round(tmp));
+              if ix2 <= maxx then
+              begin
+                tmp := fx2 - ix2;
+                tmp := tmp * C256;
+                Inc(density[ix2 - minx], Round(tmp));
+              end;
+              for k := ix1 + 1 to ix2 - 1 do
+              begin
+                Inc(pd);
+                Inc(pd^, 256);
+              end;
+            end;
+          end;
+        end;
+      end;
+      RenderDensity(True);
+    end;
+    { the density back to nought where it was written (BGRA clears the whole row) }
+    if densMinX <= densMaxX then
+    begin
+      k := Max(densMinX, minx);
+      FillChar(density[k - minx], (Min(densMaxX + 1, maxx + 1) - k + 1) * SizeOf(Integer), 0);
+    end;
+    if rx0 <= rx1 then
+    begin
+      ASink.Row(yb, rx0, rx1, @rowW[rx0 - ABox.Left]);
+      FillChar(rowW[rx0 - ABox.Left], (rx1 - rx0 + 1) * SizeOf(Word), 0);
+    end;
+  end;
+end;
+
+{ FillCoverage into one array over ABox (nil when the filler touched nothing) }
+function Coverage(const APolys: TTyRasterPaths; const ALimit, ABox: TRect; AEvenOdd: Boolean): TCoverage;
+var
+  sink: TCoverageBuffer;
+begin
+  sink := TCoverageBuffer.Create;
+  try
+    sink.Box := ABox;
+    FillCoverage(APolys, ALimit, ABox, AEvenOdd, sink);
+    Result := sink.Words;
+  finally
+    sink.Free;
+  end;
+end;
+
+{ the byte BGRA's TGrayscaleMask gets when its solid white brush is laid at the word AW on black
+  (bgragrayscalemask.pas ByteMaskChunkSetPixels): the clip's mask, a shadow's, a compositing operation's }
+function MaskByte(AW: Word): Byte; inline;
+var
+  a: Cardinal;
+begin
+  if AW = 0 then Exit(0);
+  if AW = 65535 then Exit(255);
+  a := AW;
+  if a > 32768 then Inc(a);
+  Result := Byte((255 * a + 32768) shr 16);
 end;
 
 { ---------------------------------------------------------------------------------------------- }
@@ -1700,21 +2339,72 @@ begin
 end;
 
 type
-  { a paint ready to be sampled at device pixels }
+  { a paint ready to be sampled at device pixels. A linear ramp's position is affine in the pixel's
+    coordinates (LinA x + LinB y + LinC, the half pixel in LinC); a ramp of two stops at 0 and 1 takes
+    its colour from the 1024 levels of BGRA's simple ramp (Ramp2, by the word shr 6) }
   TPaintSampler = record
     Paint: TTyRasterPaint;
     Inverse: TTyRasterMatrix;
     Valid: Boolean;
     LinDX, LinDY, LinLen2: Double;
+    LinA, LinB, LinC: Double;
+    TwoStops: Boolean;
+    Ramp2: array of TTyPixel;
   end;
 
 procedure PrepareSampler(const APaint: TTyRasterPaint; out AS_: TPaintSampler);
+var
+  b, b2: Cardinal;
+  c1, c2: TTyPixel;
+  k: Integer;
 begin
   AS_.Paint := APaint;
   AS_.Valid := TyRasterInverse(APaint.Matrix, AS_.Inverse);
   AS_.LinDX := APaint.X1 - APaint.X0;
   AS_.LinDY := APaint.Y1 - APaint.Y0;
   AS_.LinLen2 := AS_.LinDX * AS_.LinDX + AS_.LinDY * AS_.LinDY;
+  AS_.TwoStops := False;
+  if (APaint.Kind = rpkLinear) and AS_.Valid and (AS_.LinLen2 <> 0) then
+  begin
+    { u = Inverse (x + 0.5, y + 0.5); t = ((u.x - X0) dx + (u.y - Y0) dy) / len2 }
+    AS_.LinA := (AS_.Inverse[1, 1] * AS_.LinDX + AS_.Inverse[2, 1] * AS_.LinDY) / AS_.LinLen2;
+    AS_.LinB := (AS_.Inverse[1, 2] * AS_.LinDX + AS_.Inverse[2, 2] * AS_.LinDY) / AS_.LinLen2;
+    AS_.LinC := ((AS_.Inverse[1, 1] * 0.5 + AS_.Inverse[1, 2] * 0.5 + AS_.Inverse[1, 3] - APaint.X0) * AS_.LinDX
+      + (AS_.Inverse[2, 1] * 0.5 + AS_.Inverse[2, 2] * 0.5 + AS_.Inverse[2, 3] - APaint.Y0) * AS_.LinDY)
+      / AS_.LinLen2;
+  end;
+  if (APaint.Kind in [rpkLinear, rpkRadial]) and (Length(APaint.Stops) = 2) and (APaint.Stops[0].Pos = 0)
+    and (APaint.Stops[1].Pos = 1) then
+  begin
+    AS_.TwoStops := True;
+    SetLength(AS_.Ramp2, 1024);
+    c1 := APaint.Stops[0].Color;
+    c2 := APaint.Stops[1].Color;
+    for k := 0 to 1023 do
+    begin
+      b := Cardinal(k);
+      b2 := 1024 - b;
+      AS_.Ramp2[k].red := (c1.red * b2 + c2.red * b + 511) shr 10;
+      AS_.Ramp2[k].green := (c1.green * b2 + c2.green * b + 511) shr 10;
+      AS_.Ramp2[k].blue := (c1.blue * b2 + c2.blue * b + 511) shr 10;
+      AS_.Ramp2[k].alpha := (c1.alpha * b2 + c2.alpha * b + 511) shr 10;
+    end;
+  end;
+end;
+
+{ GradientColorAt for a sampler: the two-stop ramp from its table }
+function SamplerColorAt(const AS_: TPaintSampler; AT: Double): TTyPixel; inline;
+var
+  w: Integer;
+begin
+  if not AS_.TwoStops then Exit(GradientColorAt(AS_.Paint.Stops, AT));
+  if AT <> AT then Exit(TyPixelTransparent);
+  if AT <= 0 then Exit(AS_.Paint.Stops[0].Color);
+  if AT >= 1 then Exit(AS_.Paint.Stops[1].Color);
+  w := Round(AT * 65535);
+  if w = 0 then Exit(AS_.Paint.Stops[0].Color);
+  if w = 65535 then Exit(AS_.Paint.Stops[1].Color);
+  Result := AS_.Ramp2[Cardinal(w) shr 6];
 end;
 
 { the canvas' two-circle gradient: the largest t whose circle passes through (AX, AY) with a radius
@@ -1764,9 +2454,8 @@ begin
     rpkLinear:
       begin
         if not AS_.Valid or (AS_.LinLen2 = 0) then Exit(GradientColorAt(AS_.Paint.Stops, 0.5));
-        u := MapPt(AS_.Inverse, Pt(AX + 0.5, AY + 0.5));
-        t := ((u.X - AS_.Paint.X0) * AS_.LinDX + (u.Y - AS_.Paint.Y0) * AS_.LinDY) / AS_.LinLen2;
-        Result := GradientColorAt(AS_.Paint.Stops, t);
+        t := AS_.LinA * AX + (AS_.LinB * AY + AS_.LinC);
+        Result := SamplerColorAt(AS_, t);
       end;
     rpkRadial:
       begin
@@ -1774,7 +2463,7 @@ begin
         u := MapPt(AS_.Inverse, Pt(AX + 0.5, AY + 0.5));
         t := RadialT(AS_.Paint, u.X, u.Y);
         if IsNan(t) then Exit(TyPixelTransparent);
-        Result := GradientColorAt(AS_.Paint.Stops, t);
+        Result := SamplerColorAt(AS_, t);
       end;
   else
     begin
@@ -1876,6 +2565,115 @@ begin
   end
   else
     PrepareSampler(APaint, L.Sampler);
+end;
+
+type
+  { the filler's rows laid on the bitmap through the clip, by LayPixel }
+  TLaySink = class(TCoverageSink)
+    Raster: TTyRasterImage32;
+    L: TLayer;
+    procedure Row(AY, AX0, AX1: Integer; ARow: PWord); override;
+  end;
+
+{ What LayPixel does pixel by pixel, the row's part outside a rectangular clip left out (ClipValue
+  is 255 inside it, 0 outside, without a mask), and two cases taken without LayPixel's dispatch: a
+  colour (fully covered and opaque, it is stored as it is on both blends: LayPixel stores it too), and
+  a linear ramp (its position along the row, the colour, the blend as LayPixel's texture case). }
+procedure TLaySink.Row(AY, AX0, AX1: Integer; ARow: PWord);
+var
+  x, x0, x1: Integer;
+  p: PTyPixel;
+  m, b: Byte;
+  w: Word;
+  hasMask, flat: Boolean;
+  rowBase, tt: Double;
+  c: TTyPixel;
+begin
+  x0 := AX0;
+  x1 := AX1;
+  hasMask := False;
+  if Raster.FState.ClipOn then
+  begin
+    if (AY < Raster.FState.ClipBox.Top) or (AY >= Raster.FState.ClipBox.Bottom) then Exit;
+    if x0 < Raster.FState.ClipBox.Left then x0 := Raster.FState.ClipBox.Left;
+    if x1 >= Raster.FState.ClipBox.Right then x1 := Raster.FState.ClipBox.Right - 1;
+    if x0 > x1 then Exit;
+    hasMask := Raster.FState.ClipMask <> nil;
+  end;
+  Inc(ARow, x0 - AX0);
+  p := Raster.Bitmap.ScanLine[AY] + x0;
+  if hasMask then
+  begin
+    for x := x0 to x1 do
+    begin
+      if ARow^ <> 0 then
+      begin
+        m := Raster.ClipValue(x, AY);
+        if m <> 0 then LayPixel(L, p, x, AY, ARow^, m);
+      end;
+      Inc(ARow);
+      Inc(p);
+    end;
+    Exit;
+  end;
+  if L.Solid or L.IsColor then
+  begin
+    for x := x0 to x1 do
+    begin
+      w := ARow^;
+      if w > $80 then
+      begin
+        if (w = 65535) and (L.Color.alpha = 255) then p^ := L.Color
+        else LayPixel(L, p, x, AY, w, 255);
+      end;
+      Inc(ARow);
+      Inc(p);
+    end;
+    Exit;
+  end;
+  if (L.Sampler.Paint.Kind = rpkLinear) and L.Sampler.Valid and (L.Sampler.LinLen2 <> 0) then
+  begin
+    rowBase := L.Sampler.LinB * AY + L.Sampler.LinC;
+    { a ramp across the rows (no change along x): one colour for the row }
+    flat := L.Sampler.LinA = 0;
+    if flat then
+    begin
+      tt := L.Sampler.LinA * x0 + rowBase;
+      c := SamplerColorAt(L.Sampler, tt);
+      if L.GlobalAlpha <> 255 then c.alpha := TyApplyOpacity(c.alpha, L.GlobalAlpha);
+    end;
+    for x := x0 to x1 do
+    begin
+      w := ARow^;
+      if w > $80 then
+      begin
+        if not flat then
+        begin
+          tt := L.Sampler.LinA * x + rowBase;
+          c := SamplerColorAt(L.Sampler, tt);
+          if L.GlobalAlpha <> 255 then c.alpha := TyApplyOpacity(c.alpha, L.GlobalAlpha);
+        end;
+        if w >= $FF7F then
+        begin
+          if L.Linear then TyFastBlendPixel(p, c) else TyDrawPixel(p, c);
+        end
+        else
+        begin
+          b := TyFastRoundDiv257(w);
+          if L.Linear then TyFastBlendPixelOpacity(p, c, b) else TyDrawPixelOpacity(p, c, b);
+        end;
+      end;
+      Inc(ARow);
+      Inc(p);
+    end;
+    Exit;
+  end;
+  for x := x0 to x1 do
+  begin
+    if ARow^ <> 0 then LayPixel(L, p, x, AY, ARow^, 255);
+    Inc(ARow);
+    Inc(p);
+  end;
 end;
 
 { ---------------------------------------------------------------------------------------------- }
@@ -2470,41 +3268,11 @@ end;
 
 { ---- laying a shape ---- }
 
-procedure TTyRasterImage32.LayCoverage(const ABox: TRect; const ACov: TBytes;
-  const APaint: TTyRasterPaint);
-var
-  L: TLayer;
-  x, y, w: Integer;
-  row: PByte;
-  p: PTyPixel;
-  m: Byte;
-begin
-  if ACov = nil then Exit;
-  PrepareLayer(APaint, FState.ClipOn, linearBlend, FState.GlobalAlpha, L);
-  if L.Nothing then Exit;
-  w := ABox.Right - ABox.Left;
-  for y := ABox.Top to ABox.Bottom - 1 do
-  begin
-    row := @ACov[(y - ABox.Top) * w];
-    p := Bitmap.ScanLine[y] + ABox.Left;
-    for x := ABox.Left to ABox.Right - 1 do
-    begin
-      if row^ <> 0 then
-      begin
-        m := ClipValue(x, y);
-        if m <> 0 then LayPixel(L, p, x, y, Cardinal(row^) * 257, m);
-      end;
-      Inc(row);
-      Inc(p);
-    end;
-  end;
-end;
-
 procedure TTyRasterImage32.PaintPolygons(const APolys: TTyRasterPaths; AEvenOdd: Boolean;
   const APaint: TTyRasterPaint);
 var
   box, r: TRect;
-  cov: TBytes;
+  sink: TLaySink;
 begin
   if Length(APolys) = 0 then Exit;
   if HasShadow then CastShadow(APolys, AEvenOdd, APaint);
@@ -2516,8 +3284,14 @@ begin
   if not PolysBounds(APolys, box) then Exit;
   if not IntersectRect(r, box, Bitmap.ClipRect) then Exit;
   if FState.ClipOn and not IntersectRect(r, r, FState.ClipBox) then Exit;
-  cov := Coverage(APolys, r, AEvenOdd);
-  LayCoverage(r, cov, APaint);
+  sink := TLaySink.Create;
+  try
+    sink.Raster := Self;
+    PrepareLayer(APaint, FState.ClipOn, linearBlend, FState.GlobalAlpha, sink.L);
+    if not sink.L.Nothing then FillCoverage(APolys, Bitmap.ClipRect, r, AEvenOdd, sink);
+  finally
+    sink.Free;
+  end;
 end;
 
 procedure TTyRasterImage32.Fill(ARule: TTyRasterFillRule);
@@ -2561,7 +3335,8 @@ var
   polys: TTyRasterPaths;
   q: TTyRasterPath;
   surface, box, nb: TRect;
-  cov, mask: TBytes;
+  mask: TBytes;
+  cov: TTyWordArray;
   x, y, nw, ow, k: Integer;
   isRect: Boolean;
   x0, y0, x1, y1: Double;
@@ -2649,12 +3424,13 @@ begin
     FState.ClipBox := nb;
     Exit;
   end;
-  cov := Coverage(polys, nb, ARule = rfrEvenOdd);
+  { BGRA fills the clip's polygon on a grayscale mask the size of the canvas }
+  cov := Coverage(polys, System.Types.Rect(0, 0, Bitmap.Width, Bitmap.Height), nb, ARule = rfrEvenOdd);
   SetLength(mask, nw * (nb.Bottom - nb.Top));
   for y := nb.Top to nb.Bottom - 1 do
     for x := nb.Left to nb.Right - 1 do
     begin
-      if cov = nil then k := 0 else k := cov[(y - nb.Top) * nw + (x - nb.Left)];
+      if cov = nil then k := 0 else k := MaskByte(cov[(y - nb.Top) * nw + (x - nb.Left)]);
       if FState.ClipMask = nil then mask[(y - nb.Top) * nw + (x - nb.Left)] := Byte(k)
       else mask[(y - nb.Top) * nw + (x - nb.Left)] := TyApplyOpacity(
         FState.ClipMask[(y - FState.ClipBox.Top) * ow + (x - FState.ClipBox.Left)], Byte(k));
@@ -2673,7 +3449,7 @@ var
   paint, sp: TTyPixel;
   ga, cov, sa, sr, sg, sb, da, dr, dg, db, oa, orr, og, ob, ccov, fa, fb, nr, ng, nb: Double;
   box, area: TRect;
-  covMask: TBytes;
+  covMask: TTyWordArray;
   x, y, w: Integer;
   p: PTyPixel;
   op: Integer;
@@ -2690,14 +3466,14 @@ begin
   else if not IntersectRect(area, box, Bitmap.ClipRect) then Exit;
   if FState.ClipOn and not IntersectRect(area, area, FState.ClipBox) then Exit;
   if (area.Right <= area.Left) or (area.Bottom <= area.Top) then Exit;
-  covMask := Coverage(APolys, area, AEvenOdd);
+  covMask := Coverage(APolys, Bitmap.ClipRect, area, AEvenOdd);
   w := area.Right - area.Left;
   for y := area.Top to area.Bottom - 1 do
   begin
     p := Bitmap.ScanLine[y] + area.Left;
     for x := area.Left to area.Right - 1 do
     begin
-      if covMask = nil then cm := 0 else cm := covMask[(y - area.Top) * w + (x - area.Left)];
+      if covMask = nil then cm := 0 else cm := MaskByte(covMask[(y - area.Top) * w + (x - area.Left)]);
       if op >= 20 then
       begin
         ccov := 1;
@@ -2948,8 +3724,9 @@ var
   pad, i, j, x, y, w, h, x0, y0, x1, y1, s, lw, lh: Integer;
   buf: array of Single;
   poly: TTyRasterPaths;
-  cov: TBytes;
+  cov: TTyWordArray;
   seen: Boolean;
+  m: Byte;
 begin
   tex := APaint.Kind <> rpkColor;
   if tex then PrepareSampler(APaint, sampler);
@@ -2999,20 +3776,22 @@ begin
     for j := 0 to High(APolys[i]) do
       poly[i][j] := Pt((APolys[i][j].X + ox - x0) / s, (APolys[i][j].Y + oy - y0) / s);
   end;
-  cov := Coverage(poly, System.Types.Rect(0, 0, lw, lh), AEvenOdd);
+  { a grayscale mask of the cells, filled white }
+  cov := Coverage(poly, System.Types.Rect(0, 0, lw, lh), System.Types.Rect(0, 0, lw, lh), AEvenOdd);
   SetLength(buf, lw * lh);
   if not tex then f := APaint.Color.alpha / 255 * ga else f := 0;
   if cov <> nil then
     for y := 0 to lh - 1 do
       for x := 0 to lw - 1 do
       begin
-        if cov[y * lw + x] = 0 then Continue;
+        m := MaskByte(cov[y * lw + x]);
+        if m = 0 then Continue;
         if tex then
-          buf[y * lw + x] := cov[y * lw + x] / 255
+          buf[y * lw + x] := m / 255
             * SampleAt(sampler, (x + 0.5) * s - 0.5 + x0 - ox, (y + 0.5) * s - 0.5 + y0 - oy).alpha
             / 255 * ga
         else
-          buf[y * lw + x] := cov[y * lw + x] / 255 * f;
+          buf[y * lw + x] := m / 255 * f;
       end;
   ShadowComposite(buf, w, h, x0, y0, sigma, FState.ShadowColor, s);
 end;
@@ -3223,6 +4002,392 @@ begin
     end;
   finally
     for k := 0 to nTouched - 1 do GHairCov[GHairTouched[k]] := 0;
+  end;
+end;
+
+{ ---- the painter's StrokePathByDistance (TyControls 591575de, 7845-7955): its pen test (FastStrokePen
+  7049) and MakeDistanceBand (7479-7843), ported. The path's points are BGRA's (the device corners less
+  half a pixel, Single: a pixel's centre at whole coordinates); the squared distances are kept in Single
+  as there (GBandDist); the coverage words go through the brush FastStrokeBrush makes (the stroke colour
+  at the global alpha, through the clip, the canvas' blending), as the replay of the band's runs lays them.
+  Not ported: the kept bands (a path met again replays its runs: speed only). ---- }
+
+function TTyRasterImage32.StrokeByDistance: Boolean;
+type
+  TBandPt = record
+    X, Y: Single;
+  end;
+var
+  m: TTyRasterMatrix;
+  a, b, c, d, zx, zy, aw, miter: Double;
+  pts, q: array of TBandPt;
+  dist: array of Single;
+  r, reach, reach2, xmin, xmax, ymin, ymax, d2, dd, cov, ext: Double;
+  bx0, bx1, by0, by1, bwid, bht, i, j, k, n, s, x, y, aa, segs: Integer;
+  closed, sqr_, flat: Boolean;
+  sdx, sdy, sl, st: Single;
+  ux, uy, len, e0, e1, t0, t1, cx0, cy0, cm0, cx1, cy1, cm1: array of Double;
+  o0, o1: array of Integer;
+  jz, jt, jbx, jby, jm: Double;
+  join: TTyRasterLineJoin;
+  L: TLayer;
+  clip: TRect;
+  px: PTyPixel;
+  mv: Byte;
+  w: Cardinal;
+
+  function IsEmpty(const AP: TBandPt): Boolean; inline;
+  begin
+    Result := (AP.X = CBgraEmptySingle) and (AP.Y = CBgraEmptySingle);
+  end;
+
+  procedure Joint(AUX, AUY, AVX, AVY: Double; ASide: Integer);
+  var
+    cs, sn, half, lim, nax, nay, nbx, nby, bl, sc: Double;
+  begin
+    jz := -1;
+    jt := 0;
+    jm := -1;
+    jbx := 0;
+    jby := 0;
+    cs := AUX * AVX + AUY * AVY;
+    if (join = rljRound) or (cs <= -1 + 1E-9) then Exit;
+    sn := Abs(AUX * AVY - AUY * AVX);
+    jt := r * sn / (1 + cs);
+    jz := jt;
+    half := Sqrt(Max(Double(0), (1 + cs) / 2));
+    if (join = rljMiter) and (miter >= 1.001) then lim := r * miter else lim := r * 1.001;
+    if r <= lim * half then Exit;
+    nax := ASide * AUY;
+    nay := -ASide * AUX;
+    nbx := ASide * AVY;
+    nby := -ASide * AVX;
+    bl := Sqrt(Sqr(nax + nbx) + Sqr(nay + nby));
+    if bl <= 0 then
+    begin
+      jz := -1;
+      Exit;
+    end;
+    jbx := (nax + nbx) / bl;
+    jby := (nay + nby) / bl;
+    jm := lim;
+    sc := AUX * jbx + AUY * jby;
+    if sc > 0 then
+      jz := Min(jt, (lim - r * (nax * jbx + nay * jby)) / sc);
+    if jz < 0 then jz := 0;
+  end;
+
+  procedure Seg(AK: Integer);
+  var
+    xx, yy, sx0, sx1, sy0, sy1, at: Integer;
+    x0, y0, x1, y1, dx, dy, ex, ey, al, pp, lo, hi, ddd: Double;
+  begin
+    x0 := q[AK].X;
+    y0 := q[AK].Y;
+    x1 := q[AK + 1].X;
+    y1 := q[AK + 1].Y;
+    dx := ux[AK];
+    dy := uy[AK];
+    lo := -Max(Double(0), e0[AK]);
+    hi := len[AK] + Max(Double(0), e1[AK]);
+    sx0 := Ceil(Min(x0 + dx * lo, x0 + dx * hi) - reach);
+    sx1 := Floor(Max(x0 + dx * lo, x0 + dx * hi) + reach);
+    sy0 := Ceil(Min(y0 + dy * lo, y0 + dy * hi) - reach);
+    sy1 := Floor(Max(y0 + dy * lo, y0 + dy * hi) + reach);
+    if sx0 < bx0 then sx0 := bx0;
+    if sx1 > bx1 then sx1 := bx1;
+    if sy0 < by0 then sy0 := by0;
+    if sy1 > by1 then sy1 := by1;
+    for yy := sy0 to sy1 do
+    begin
+      at := (yy - by0) * bwid + (sx0 - bx0);
+      ey := yy - y0;
+      for xx := sx0 to sx1 do
+      begin
+        ex := xx - x0;
+        al := ex * dx + ey * dy;
+        pp := ex * dy - ey * dx;
+        if al < lo then
+        begin
+          if e0[AK] >= 0 then
+          begin
+            Inc(at);
+            Continue;
+          end;
+          ddd := ex * ex + ey * ey;
+        end
+        else if al > hi then
+        begin
+          if e1[AK] >= 0 then
+          begin
+            Inc(at);
+            Continue;
+          end;
+          ddd := (xx - x1) * (xx - x1) + (yy - y1) * (yy - y1);
+        end
+        else if (al < 0) and (o0[AK] <> 0) and ((o0[AK] * pp * t0[AK] < r * -al)
+          or ((cm0[AK] >= 0) and (ex * cx0[AK] + ey * cy0[AK] > cm0[AK]))) then
+        begin
+          Inc(at);
+          Continue;
+        end
+        else if (al > len[AK]) and (o1[AK] <> 0) and ((o1[AK] * pp * t1[AK] < r * (al - len[AK]))
+          or ((cm1[AK] >= 0) and ((xx - x1) * cx1[AK] + (yy - y1) * cy1[AK] > cm1[AK]))) then
+        begin
+          Inc(at);
+          Continue;
+        end
+        else
+          ddd := pp * pp;
+        if ddd < dist[at] then dist[at] := ddd;
+        Inc(at);
+      end;
+    end;
+  end;
+
+  procedure Dot(const AP: TBandPt);
+  var
+    xx, yy, at: Integer;
+    ddd, ax, ay: Double;
+    sx, sy: Single;
+  begin
+    if flat then Exit;
+    for yy := Max(by0, Ceil(AP.Y - reach)) to Min(by1, Floor(AP.Y + reach)) do
+    begin
+      at := (yy - by0) * bwid + (Max(bx0, Ceil(AP.X - reach)) - bx0);
+      for xx := Max(bx0, Ceil(AP.X - reach)) to Min(bx1, Floor(AP.X + reach)) do
+      begin
+        sx := xx - AP.X;
+        sy := yy - AP.Y;
+        ax := Abs(sx);
+        ay := Abs(sy);
+        if sqr_ then ddd := Sqr(Max(ax, ay)) else ddd := ax * ax + ay * ay;
+        if ddd < dist[at] then dist[at] := ddd;
+        Inc(at);
+      end;
+    end;
+  end;
+
+begin
+  Result := False;
+  { FastStrokePen }
+  if (FState.StrokePaint.Kind <> rpkColor) or HasShadow or (FCompositeOp <> 0)
+    or (Length(FState.Dash) > 0) then Exit;
+  m := FState.StrokeMatrix;
+  a := m[1, 1];
+  b := m[2, 1];
+  c := m[1, 2];
+  d := m[2, 2];
+  zx := Sqrt(a * a + b * b);
+  zy := Sqrt(c * c + d * d);
+  if not (zx > 0) or (Abs(zx - zy) > 1E-6 * zx) or (Abs(a * c + b * d) > 1E-6 * zx * zx) then Exit;
+  aw := FState.LineWidth * zx;
+  if not (aw > 0) or IsInfinite(aw) then Exit;
+  Result := True;
+  if FPtCount = 0 then Exit;
+  { FastStrokeBrush: a colour that draws nothing draws nothing }
+  PrepareLayer(FState.StrokePaint, FState.ClipOn, linearBlend, FState.GlobalAlpha, L);
+  if L.IsColor and (L.Color.alpha = 0) then Exit;
+  join := FState.LineJoin;
+  miter := Single(FState.MiterLimit);
+  sqr_ := FState.LineCap = rlcSquare;
+  flat := FState.LineCap = rlcButt;
+  { the path as BGRA's canvas holds it }
+  SetLength(pts, FPtCount);
+  for i := 0 to FPtCount - 1 do
+    if IsEmptyPt(FPts[i]) then
+    begin
+      pts[i].X := CBgraEmptySingle;
+      pts[i].Y := CBgraEmptySingle;
+    end
+    else
+    begin
+      pts[i].X := FPts[i].X - 0.5;
+      pts[i].Y := FPts[i].Y - 0.5;
+    end;
+  clip := Bitmap.ClipRect;
+  r := aw / 2;
+  reach := r + 0.5;
+  reach2 := reach * reach;
+  for i := 0 to High(pts) do
+    if not IsEmpty(pts[i]) and not ((Abs(pts[i].X) < 1E7) and (Abs(pts[i].Y) < 1E7)) then
+    begin
+      Result := False;
+      Exit;
+    end;
+  xmin := 0; xmax := 0; ymin := 0; ymax := 0;
+  bx0 := 0; bx1 := -1; by0 := 0; by1 := -1;
+  bwid := 0;
+  for k := 0 to 1 do
+  begin
+    if k = 1 then
+    begin
+      if bx1 < bx0 then Exit;
+      bx0 := Max(clip.Left, Ceil(xmin - reach));
+      bx1 := Min(clip.Right - 1, Floor(xmax + reach));
+      by0 := Max(clip.Top, Ceil(ymin - reach));
+      by1 := Min(clip.Bottom - 1, Floor(ymax + reach));
+      if (bx0 > bx1) or (by0 > by1) then Exit;
+      bwid := bx1 - bx0 + 1;
+      bht := by1 - by0 + 1;
+      if Int64(bwid) * bht > 16 * 1024 * 1024 then
+      begin
+        Result := False;
+        Exit;
+      end;
+      SetLength(dist, bwid * bht);
+      for i := 0 to bwid * bht - 1 do dist[i] := reach2;
+    end;
+    s := 0;
+    while s <= High(pts) do
+    begin
+      if IsEmpty(pts[s]) then
+      begin
+        Inc(s);
+        Continue;
+      end;
+      j := s;
+      while (j < High(pts)) and not IsEmpty(pts[j + 1]) do Inc(j);
+      if Length(q) < j - s + 2 then SetLength(q, j - s + 2);
+      n := 0;
+      for i := s to j do
+        if (n = 0) or (pts[i].X <> q[n - 1].X) or (pts[i].Y <> q[n - 1].Y) then
+        begin
+          q[n] := pts[i];
+          Inc(n);
+        end;
+      s := j + 1;
+      closed := (n > 2) and (q[0].X = q[n - 1].X) and (q[0].Y = q[n - 1].Y);
+      if closed then Dec(n);
+      if n = 1 then
+      begin
+        if k = 0 then
+        begin
+          if bx1 < bx0 then
+          begin
+            xmin := q[0].X; xmax := xmin; ymin := q[0].Y; ymax := ymin;
+            bx0 := 0; bx1 := 0;
+          end;
+          xmin := Min(xmin, Double(q[0].X)); xmax := Max(xmax, Double(q[0].X));
+          ymin := Min(ymin, Double(q[0].Y)); ymax := Max(ymax, Double(q[0].Y));
+        end
+        else
+          Dot(q[0]);
+        Continue;
+      end;
+      if closed then
+      begin
+        q[n] := q[0];
+        segs := n;
+      end
+      else
+        segs := n - 1;
+      if Length(ux) < segs then
+      begin
+        SetLength(ux, segs);
+        SetLength(uy, segs);
+        SetLength(len, segs);
+        SetLength(e0, segs);
+        SetLength(e1, segs);
+        SetLength(o0, segs);
+        SetLength(o1, segs);
+        SetLength(t0, segs);
+        SetLength(t1, segs);
+        SetLength(cx0, segs);
+        SetLength(cy0, segs);
+        SetLength(cm0, segs);
+        SetLength(cx1, segs);
+        SetLength(cy1, segs);
+        SetLength(cm1, segs);
+      end;
+      { in Single as the original's (its points are TPointF) }
+      for i := 0 to segs - 1 do
+      begin
+        sdx := q[i + 1].X - q[i].X;
+        sdy := q[i + 1].Y - q[i].Y;
+        sl := sdx * sdx;
+        st := sdy * sdy;
+        sl := sl + st;
+        sl := Sqrt(sl);
+        len[i] := sl;
+        ux[i] := sdx / len[i];
+        uy[i] := sdy / len[i];
+      end;
+      for i := 0 to segs - 1 do
+        if (i < segs - 1) or closed then
+        begin
+          j := (i + 1) mod segs;
+          if ux[i] * uy[j] - uy[i] * ux[j] >= 0 then aa := 1 else aa := -1;
+          Joint(ux[i], uy[i], ux[j], uy[j], aa);
+          e1[i] := jz;
+          e0[j] := jz;
+          t1[i] := jt;
+          t0[j] := jt;
+          o1[i] := aa;
+          o0[j] := aa;
+          cx1[i] := jbx;
+          cy1[i] := jby;
+          cm1[i] := jm;
+          cx0[j] := jbx;
+          cy0[j] := jby;
+          cm0[j] := jm;
+        end;
+      if not closed then
+      begin
+        if flat then ext := 0
+        else if sqr_ then ext := r
+        else ext := -1;
+        e0[0] := ext;
+        e1[segs - 1] := ext;
+        o0[0] := 0;
+        o1[segs - 1] := 0;
+        cm0[0] := -1;
+        cm1[segs - 1] := -1;
+      end;
+      for i := 0 to segs - 1 do
+        if k = 0 then
+        begin
+          if bx1 < bx0 then
+          begin
+            xmin := q[i].X; xmax := xmin; ymin := q[i].Y; ymax := ymin;
+            bx0 := 0; bx1 := 0;
+          end;
+          for aa := 0 to 1 do
+          begin
+            if aa = 0 then dd := -Max(Double(0), e0[i]) else dd := len[i] + Max(Double(0), e1[i]);
+            xmin := Min(xmin, q[i].X + ux[i] * dd);
+            xmax := Max(xmax, q[i].X + ux[i] * dd);
+            ymin := Min(ymin, q[i].Y + uy[i] * dd);
+            ymax := Max(ymax, q[i].Y + uy[i] * dd);
+          end;
+        end
+        else
+          Seg(i);
+    end;
+  end;
+  if bwid = 0 then Exit;
+  { the coverage, laid pixel by pixel (the runs the original records come to the same brush calls) }
+  for y := by0 to by1 do
+  begin
+    px := Bitmap.ScanLine[y] + bx0;
+    for x := bx0 to bx1 do
+    begin
+      d2 := dist[(y - by0) * bwid + (x - bx0)];
+      w := 0;
+      if d2 < reach2 then
+      begin
+        dd := Sqrt(d2);
+        cov := Min(dd + r, Double(0.5)) - Max(dd - r, Double(-0.5));
+        if cov >= 1 then w := 65535
+        else if cov > 0 then w := Round(cov * 65535);
+      end;
+      if w <> 0 then
+      begin
+        mv := ClipValue(x, y);
+        if mv <> 0 then LayPixel(L, px, x, y, w, mv);
+      end;
+      Inc(px);
+    end;
   end;
 end;
 

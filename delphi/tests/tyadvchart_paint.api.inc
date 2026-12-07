@@ -1,0 +1,146 @@
+{ THE PAINTER'S OWN ANSWERS, after the text cases in the text transcript: MeasureText and TextBaseline
+  (the text the chart lays out by), Scale and ScaleF, the frame's DeviceScale, PPI and Opacity,
+  PathBounds and PathContains (test.painter.vector's hit tests, and at 2x test.devicescale.painter's),
+  the canvas helpers with no canvas (TyCanvasDeviceScale, TyCanvasRect, TyDrawRasterBitmap: phase 3
+  brings the framework's canvases) and TyColorToBGRA. One line each, 'A' and a tab first; numbers that
+  are not whole with four decimals. }
+
+function ApiF(AValue: Double): string;
+begin
+  Result := Format('%.4f', [AValue]);
+end;
+
+function ApiB(AValue: Boolean): string;
+begin
+  if AValue then Result := 'True' else Result := 'False';
+end;
+
+procedure ApiTranscript(AOut: TStrings);
+const
+  { 81 fonts in all (three PPIs, the last at 2x too: 96, 144, 192 raster), under BGRA's 100 (see the
+    program's header) }
+  CFonts: array[0..2] of string = ('', 'Segoe UI', 'Microsoft YaHei');
+  CSizes: array[0..2] of Integer = (9, 1001400, 20);
+  CWeights: array[0..2] of Integer = (400, 700, 400 or TyFontItalic);
+  CPPIs: array[0..1] of Integer = (96, 144);
+var
+  p: TTyPainter;
+  bmp: TTyBitmap;
+  sc: TTyCanvasScale;
+  f, s, w, k, m: Integer;
+  saved: LongWord;
+  sz: TSize;
+  x, y, bw, bh: Double;
+  r: TRect;
+  c: TTyPixel;
+  texts: array[0..3] of string;
+begin
+  texts[0] := 'Ag';
+  texts[1] := 'Category 42';
+  texts[2] := TxtChinese;
+  texts[3] := TxtArabic + ' Q1';
+  for k := 0 to High(CPPIs) do
+    for m := 1 to 2 do
+    begin
+      { 96 x 1, 96 x 2, 144 x 1 }
+      if (k = 1) and (m = 2) then Continue;
+      sc.Scale := m;
+      sc.DeviceUnits := False;
+      bmp := NewBitmap(40 * sc.Scale, 30 * sc.Scale, 0);
+      p := TTyPainter.Create;
+      try
+        p.BeginPaintOnScaled(nil, Rect(0, 0, 40, 30), CPPIs[k], bmp, sc);
+        AOut.Add('A'#9'frame'#9 + IntToStr(CPPIs[k]) + 'x' + IntToStr(sc.Scale) + #9'DeviceScale='
+          + IntToStr(p.DeviceScale) + #9'PPI=' + IntToStr(p.PPI) + #9'Opacity=' + ApiF(p.Opacity)
+          + #9'Scale(1)=' + IntToStr(p.Scale(1)) + #9'Scale(7)=' + IntToStr(p.Scale(7))
+          + #9'ScaleF(1)=' + ApiF(p.ScaleF(1)) + #9'ScaleF(2.5)=' + ApiF(p.ScaleF(2.5)));
+        for f := 0 to High(CFonts) do
+          for s := 0 to High(CSizes) do
+            for w := 0 to High(CWeights) do
+            begin
+              AOut.Add('A'#9'baseline'#9 + IntToStr(CPPIs[k]) + 'x' + IntToStr(sc.Scale) + #9 + CFonts[f]
+                + #9 + IntToStr(CSizes[s]) + #9 + IntToStr(CWeights[w]) + #9
+                + ApiF(p.TextBaseline(CFonts[f], CSizes[s], CWeights[w])));
+              sz := p.MeasureText(texts[(f + s + w) mod 4], CFonts[f], CSizes[s], CWeights[w]);
+              AOut.Add('A'#9'measure'#9 + IntToStr(CPPIs[k]) + 'x' + IntToStr(sc.Scale) + #9 + CFonts[f]
+                + #9 + IntToStr(CSizes[s]) + #9 + IntToStr(CWeights[w]) + #9 + IntToStr((f + s + w) mod 4)
+                + #9 + IntToStr(sz.cx) + 'x' + IntToStr(sz.cy));
+            end;
+        { the hit tests: a translated rect, a ring by both rules (TestPathContainsRespectsTheTransform,
+          TestTheHitTestUsesTheRuleItWasGiven), its bounds }
+        p.SaveState;
+        p.Translate(10, 0);
+        p.BeginPath;
+        p.RectPath(0, 0, 8, 30);
+        AOut.Add('A'#9'contains'#9 + IntToStr(CPPIs[k]) + 'x' + IntToStr(sc.Scale) + #9'translated'#9
+          + ApiB(p.PathContains(14, 15)) + #9 + ApiB(p.PathContains(4, 15)));
+        p.RestoreState;
+        p.BeginPath;
+        p.MoveTo(20 + 14, 15);
+        p.ArcTo(20, 15, 14, 0, 2 * Pi, False);
+        p.ClosePath;
+        p.MoveTo(20 + 7, 15);
+        p.ArcTo(20, 15, 7, 0, 2 * Pi, False);
+        p.ClosePath;
+        AOut.Add('A'#9'contains'#9 + IntToStr(CPPIs[k]) + 'x' + IntToStr(sc.Scale) + #9'ring'#9
+          + ApiB(p.PathContains(20, 15 - 10, tfrEvenOdd)) + #9 + ApiB(p.PathContains(20, 15, tfrEvenOdd))
+          + #9 + ApiB(p.PathContains(20, 15, tfrNonZero)) + #9 + ApiB(p.PathContains(20.5, 1.5))
+          + #9 + ApiB(p.PathContains(20, 0.5)));
+        if p.PathBounds(x, y, bw, bh) then
+          AOut.Add('A'#9'bounds'#9 + IntToStr(CPPIs[k]) + 'x' + IntToStr(sc.Scale) + #9 + ApiF(x) + #9
+            + ApiF(y) + #9 + ApiF(bw) + #9 + ApiF(bh))
+        else
+          AOut.Add('A'#9'bounds'#9 + IntToStr(CPPIs[k]) + 'x' + IntToStr(sc.Scale) + #9'none');
+        p.FillPath(TyRGBA(255, 0, 0, 255), tfrNonZero);
+        p.BeginPath;
+        if p.PathBounds(x, y, bw, bh) then
+          AOut.Add('A'#9'bounds'#9'empty'#9'some')
+        else
+          AOut.Add('A'#9'bounds'#9'empty'#9'none');
+        p.BeginPath;
+        p.MoveTo(3, 4);
+        p.CurveTo(10, -6, 20, 30, 33, 9);
+        p.QuadTo(36, 28, 5, 20);
+        if p.PathBounds(x, y, bw, bh) then
+          AOut.Add('A'#9'bounds'#9'curves'#9 + ApiF(x) + #9 + ApiF(y) + #9 + ApiF(bw) + #9 + ApiF(bh));
+        p.BeginPath;
+        p.SvgPathIn('M0,0 L10,0 L5,10 Z', Rect(5, 5, 35, 25));
+        if p.PathBounds(x, y, bw, bh) then
+          AOut.Add('A'#9'bounds'#9'svg'#9 + ApiF(x) + #9 + ApiF(y) + #9 + ApiF(bw) + #9 + ApiF(bh));
+        p.EndPaint;
+      finally
+        p.Free;
+        bmp.Free;
+      end;
+    end;
+  { no canvas: one times, the rect as it is, nothing drawn }
+  sc := TyCanvasDeviceScale(nil);
+  AOut.Add('A'#9'canvas'#9'TyCanvasDeviceScale(nil)'#9 + IntToStr(sc.Scale) + #9 + ApiB(sc.DeviceUnits));
+  r := TyCanvasRect(nil, Rect(3, 4, 50, 60));
+  AOut.Add('A'#9'canvas'#9'TyCanvasRect(nil)'#9 + IntToStr(r.Left) + ',' + IntToStr(r.Top) + ','
+    + IntToStr(r.Right) + ',' + IntToStr(r.Bottom));
+  bmp := NewBitmap(4, 4, TyRGBA(1, 2, 3, 4));
+  try
+    TyDrawRasterBitmap(nil, Rect(0, 0, 4, 4), bmp, True);
+  finally
+    bmp.Free;
+  end;
+  AOut.Add('A'#9'canvas'#9'TyDrawRasterBitmap(nil)'#9'returned');
+  { the pin around a draw: on Lazarus BGRA's filler takes its pivots from Random; on Delphi nothing does }
+  saved := TyPinBgraRandom;
+  TyUnpinBgraRandom(saved);
+  AOut.Add('A'#9'random'#9'TyPinBgraRandom/TyUnpinBgraRandom'#9'returned');
+  for k := 0 to 4 do
+  begin
+    case k of
+      0: c := TyColorToBGRA(TyRGBA(10, 20, 30, 40));
+      1: c := TyColorToBGRA(TTyColor($FFFFFFFF));
+      2: c := TyColorToBGRA(TTyColor(0));
+      3: c := TyColorToBGRA(TTyColor($80FF8000));
+    else
+      c := TyColorToBGRA(TTyColor($01020304));
+    end;
+    AOut.Add('A'#9'color'#9 + IntToStr(k) + #9 + IntToStr(c.red) + ',' + IntToStr(c.green) + ','
+      + IntToStr(c.blue) + ',' + IntToStr(c.alpha));
+  end;
+end;

@@ -9,6 +9,8 @@
     python scripts/delphi-probe.py --core [--write-expected] [--bin <Delphi bin directory>]
     python scripts/delphi-probe.py --tests [--write-expected] [--jobs N] [--suite-timeout S] [--fpc PATH]
                                    [--bin <Delphi bin directory>]
+    python scripts/delphi-probe.py --paint [--bench | --write-expected] [--verbose] [--pcp DIR]
+                                   [--lazbuild PATH] [--bin <Delphi bin directory>]
 
 Windows only: it runs dcc32.exe and dcc64.exe from a Delphi installation. Nothing is written
 into the repository (but by --write-expected, and --tests' two programs, below); the compiled units go
@@ -96,6 +98,40 @@ AdvanceChart.FastBatch, AdvanceChart.DeepSame).
                  files from the program's folder as they do under Lazarus, whose runner is
                  tests/tyadvchart_tests.exe (tests/fixtures/ beside it; ../source/ and ../tests/ for
                  TAdvChartDelphiSyntaxTest). Git ignores *.exe, and the suites run there under Lazarus too.
+--paint          the painter under Delphi against TyControls' (decision 12 of plan
+                 2026-12-07-delphi-phase2-painter). Builds delphi/tests/tyadvchart_paint.dpr (scenes in its
+                 .inc files) with FPC against TyControls' painter -- lazbuild with the private Lazarus
+                 configuration --pcp, which must link TyControls, BGRABitmap and this tree's packages, from a
+                 copy of the program in a temporary folder (lazbuild never runs with --skip-dependencies left
+                 out, nor in the repository) -- and with dcc32 and dcc64 against delphi/painter. Runs each
+                 program twice at the same time, 'scenes' (every scene as a raw RGBA picture) and 'text' (the
+                 text transcript), and checks: every member of the painter that the chart references
+                 (PAINT_MEMBERS, the painter census' members.tsv when it is there) and every operator
+                 tyControls.PainterMath's BlendOpOf knows is named in a scene source (the program's .inc
+                 files but PAINT_NOT_SCENES), else it lists what is missing; FPC's, dcc32's and dcc64's
+                 transcripts equal delphi/tests/expected/paint.text.txt line by line; and every scene of
+                 dcc32 and dcc64 against FPC's: d is the largest of a pixel's four channel differences, mad
+                 the mean d, and a pixel with d > PAINT_NEAR is an isolated difference when the other
+                 picture has no pixel within PAINT_NEAR on all four channels in its 3x3 neighbourhood
+                 (counted both ways); a scene passes with mad <= PAINT_MAD and isolated differences <=
+                 PAINT_ISOLATED per cent of its pixels. A scene that does not pass must be pinned in
+                 delphi/tests/expected/paint.dcc32.txt or paint.dcc64.txt, one per line as '<scene><tab>
+                 <mad><tab><isolated %><tab><why>' (the numbers with three decimals, the scenes sorted);
+                 a pinned scene that passes, whose numbers moved, or whose why is empty or TODO fails. Prints
+                 per compiler the scenes drawn, the transcript's result and the scenes' (with --verbose,
+                 every scene's numbers).
+--bench          with --paint: decision 13's workloads instead (a typical frame, 5 polylines of 2000 points,
+                 20000 scatter symbols, 600 bars, 300 texts at 12 px, all at 1200 x 800; the program's
+                 --bench: 3 runs to warm up, then the median of 15), for FPC against TyControls' painter,
+                 dcc64, dcc32 (informational) and FPC against the carved painter: the TyControls tree --pcp
+                 links, copied and carved by scripts/core-copy-check.py carve, built in a private
+                 configuration of its own. The four programs run BENCH_ROUNDS times in turn (the two FPC
+                 programs back to back, which first changing from round to round), and each workload takes
+                 the least of a program's medians. dcc64 must be no slower than FPC, and the carved FPC no
+                 slower than BENCH_CARVED times FPC, per workload. Prints one table.
+--pcp DIR        with --paint: the private Lazarus configuration (default: the environment variable
+                 TY_PCP).
+--lazbuild PATH  with --paint: lazbuild (default: DEFAULT_LAZBUILD, that of the Lazarus installation).
 --write-expected with --fcl: builds and runs the program with all three compilers; when every compared
                  line of dcc32 and dcc64 equals FPC's, writes FPC's output to delphi/tests/expected/fcl.txt
                  and each dcc's differing informational lines to fcl.dcc32.txt and fcl.dcc64.txt; else
@@ -109,7 +145,10 @@ AdvanceChart.FastBatch, AdvanceChart.DeepSame).
                  TODO, so that the next --tests fails until it is filled in. It writes nothing when a
                  program does not build, the self-test or a list differs, a suite's report or exit code
                  is wrong, a suite of the TY_FP_MASK_FPC=1 run does not say so or dcc64's two runs
-                 differ.
+                 differ. With --paint: writes FPC's transcript to delphi/tests/expected/paint.text.txt and
+                 the scenes that do not pass to paint.dcc32.txt and paint.dcc64.txt, a scene pinned before
+                 keeping its why and a new one getting TODO (and the run fails until it is filled in); it
+                 writes nothing when a program does not build or run, or dcc's transcript differs from FPC's.
 --jobs N         with --tests: suites run at the same time (default 8).
 --suite-timeout S  with --tests: seconds a suite may run before it is killed as hung (default 300).
 --fpc PATH       FPC's command-line compiler for --fcl, --num and --tests (default: DEFAULT_FPC, FPC 3.2.2 of
@@ -1041,6 +1080,637 @@ def main_tests(args, exes, tmp):
     return errors
 
 
+# ---- --paint: the paint scenes, FPC (TyControls' painter) against dcc32 and dcc64 (delphi/painter) ----
+
+PAINT_DIR = os.path.join(ROOT, 'delphi', 'tests')
+PAINT_DPR = os.path.join(PAINT_DIR, 'tyadvchart_paint.dpr')
+PAINT_LPI = os.path.join(PAINT_DIR, 'tyadvchart_paint.lpi')
+PAINT_TEXT = os.path.join(ROOT, 'delphi', 'tests', 'expected', 'paint.text.txt')
+PAINT_PINNED = os.path.join(ROOT, 'delphi', 'tests', 'expected', 'paint.%s.txt')  # % the dcc compiler
+PAINT_END = 'PAINT END'
+BENCH_END = 'BENCH END'
+# the program's includes that are no scene sources for the coverage check: the workloads, and the text cases
+# (data the transcript reads)
+PAINT_NOT_SCENES = ['tyadvchart_paint.bench.inc', 'tyadvchart_paint.textcases.inc']
+PAINT_BUILD_TIMEOUT = 1800
+PAINT_RUN_TIMEOUT = 900
+# plan decision 12, fixed: d = the largest of a pixel's four channel differences; mad = the mean d; a pixel is
+# an isolated difference when d > PAINT_NEAR and one of the two pictures has no pixel within PAINT_NEAR on all
+# four channels of the other's pixel in its 3x3 neighbourhood; a scene passes with mad <= PAINT_MAD and
+# isolated differences <= PAINT_ISOLATED per cent of its pixels
+PAINT_NEAR = 32
+PAINT_MAD = 2.0
+PAINT_ISOLATED = 0.1
+# plan decision 13: the workloads; dcc64 no slower than FPC, and FPC against the carved painter no slower than
+# BENCH_CARVED times FPC against the original
+BENCH_WORKLOADS = ['frame', 'polylines', 'scatter', 'bars', 'texts']
+BENCH_CARVED = 1.05
+# one pass of each program is not steady enough on a desktop machine: over three probe runs of one pass each
+# (2026-12-08) the carved/original ratio of a workload moved between 0.84 and 1.28, and which workload broke
+# the rule changed from run to run. So the programs run this many times in turn and each workload takes the
+# least of its medians, what the machine gives when nothing else disturbs it.
+BENCH_ROUNDS = 5
+DEFAULT_LAZBUILD = r'C:\lazarus\lazbuild.exe'
+CORE_COPY_CHECK = os.path.join(ROOT, 'scripts', 'core-copy-check.py')
+PAINTERMATH = os.path.join(CORE_DIR, 'tyControls.PainterMath.pas')
+# the painter's members the chart references (TyControls 591575de's tyControls.Painter: every row of the
+# painter census' members.tsv, 2026-12-07); each must be named in the code of a scene source. When the census
+# is there (docs/superpowers is not published), --paint checks that this is its list.
+PAINT_MEMBERS = [
+    'TTyFillRule', 'tfrNonZero', 'tfrEvenOdd', 'tlcButt', 'tlcRound', 'tlcSquare', 'tljMiter', 'tljRound',
+    'tljBevel', 'TTyVecPoint', 'TTyCanvasScale', 'TTyPainter', 'Create', 'Opacity', 'BeginPaint', 'BeginPaintOn',
+    'BeginPaintOnScaled', 'DeviceScale', 'EndPaint', 'Scale', 'MeasureText', 'FillBackground', 'StrokeBorder',
+    'DropShadow', 'DrawText', 'Bitmap', 'PPI', 'ScaleF', 'BeginPath', 'ClosePath', 'MoveTo', 'LineTo', 'CurveTo',
+    'QuadTo', 'ArcTo', 'PolylineTo', 'RectPath', 'RoundRectPath', 'EllipsePath', 'CirclePath', 'SvgPath',
+    'SvgPathIn', 'FillPath', 'FillPathGradient', 'FillPathPattern', 'FillPathWith', 'StrokePath', 'StrokePathKept',
+    'FastStrokes', 'StrokePathByDistance', 'StrokePathGradient', 'PathBounds', 'SetLineDash', 'SetLineCap',
+    'SetLineJoin', 'SetPenMatrix', 'SaveState', 'RestoreState', 'Translate', 'RotateBy', 'ScaleBy', 'ResetTransform',
+    'ClipPath', 'ClipRect', 'SetElementAlpha', 'SetShadow', 'ClearShadow', 'CastShadowOf', 'SetBlendMode',
+    'TextBaseline', 'DrawTextRotated', 'TyCanvasDeviceScale', 'TyCanvasRect', 'TyDrawRasterBitmap', 'TyColorToBGRA',
+    'TyPinBgraRandom', 'TyUnpinBgraRandom', 'TyWrapTextToWidth', 'TyMeasureTextBlock', 'TyMeasureRenderedTextWidth',
+    'TyInvalidateTextMeasureCache', 'TyTextMeasureGeneration', 'TyFallbackFontName', 'TyFallbackFontSize']
+PAINT_CENSUS = os.path.join(ROOT, 'docs', 'superpowers', 'research', '2026-12-07-painter-census', 'members.tsv')
+
+
+def pascal_strings(text):
+    """The string literals of a Pascal text outside its comments, '' read as one quote (the lexical rules of
+    pascal_directives_and_code; #nn escapes and concatenations are not joined)."""
+    strings = []
+    i, n = 0, len(text)
+    while i < n:
+        c = text[i]
+        if c == '{':
+            j = text.find('}', i)
+            i = n if j < 0 else j + 1
+        elif text.startswith('(*', i):
+            j = text.find('*)', i + 2)
+            i = n if j < 0 else j + 2
+        elif text.startswith('//', i):
+            j = text.find('\n', i)
+            i = n if j < 0 else j
+        elif c == "'":
+            j = i + 1
+            s = []
+            while j < n and text[j] not in '\r\n':
+                if text[j] == "'":
+                    if j + 1 < n and text[j + 1] == "'":
+                        s.append("'")
+                        j += 2
+                        continue
+                    j += 1
+                    break
+                s.append(text[j])
+                j += 1
+            strings.append(''.join(s))
+            i = j
+        else:
+            i += 1
+    return strings
+
+
+def blend_operators():
+    """The canvas operators the painter knows: the names tyControls.PainterMath's BlendOpOf maps to a code other
+    than 0, in its order."""
+    with open(PAINTERMATH, encoding='utf-8') as f:
+        text = f.read()
+    text = text[text.find('implementation'):]
+    m = re.search(r'(?is)\bfunction BlendOpOf\b.*?\bbegin\b(.*?)\bend;', text)
+    if not m:
+        return []
+    return [name for name, code in re.findall(r"m = '([^']*)' then Result := (\d+)", m.group(1)) if code != '0']
+
+
+def paint_sources():
+    """The scene sources, as (file name, text): the program and its includes but PAINT_NOT_SCENES."""
+    out = []
+    for name in sorted(os.listdir(PAINT_DIR)):
+        if name != os.path.basename(PAINT_DPR) and not (name.startswith('tyadvchart_paint.') and name.endswith('.inc')):
+            continue
+        if name in PAINT_NOT_SCENES:
+            continue
+        with open(os.path.join(PAINT_DIR, name), encoding='utf-8', errors='replace') as f:
+            out.append((name, f.read()))
+    return out
+
+
+def paint_coverage():
+    """The coverage check: every member of PAINT_MEMBERS named in the code of a scene source (a word, any letter
+    case, outside comments and strings), every blend operator a string of one. Prints a line; returns the
+    problems."""
+    problems = []
+    if os.path.isfile(PAINT_CENSUS):
+        census = [l.split('\t')[0] for l in read_lines(PAINT_CENSUS)[1:] if l.strip()]
+        if census != PAINT_MEMBERS:
+            problems.append('PAINT_MEMBERS is not the list of %s (%s)' % (
+                os.path.relpath(PAINT_CENSUS, ROOT), ', '.join(sorted(set(census) ^ set(PAINT_MEMBERS))) or 'order'))
+    sources = paint_sources()
+    code = '\n'.join(pascal_directives_and_code(text)[1] for _, text in sources)
+    strings = set()
+    for _, text in sources:
+        strings.update(s.lower() for s in pascal_strings(text))
+    missing = [m for m in PAINT_MEMBERS if not re.search(r'(?i)\b%s\b' % re.escape(m), code)]
+    ops = blend_operators()
+    if len(ops) != 25:
+        problems.append('%s: BlendOpOf names %d operators, expected 25' % (os.path.relpath(PAINTERMATH, ROOT), len(ops)))
+    missing_ops = [o for o in ops if o not in strings]
+    if missing:
+        problems.append('members of the painter no scene names: ' + ', '.join(missing))
+    if missing_ops:
+        problems.append('blend operators no scene names: ' + ', '.join(missing_ops))
+    print('paint coverage: %d members, %d blend operators, %d scene sources: %s' % (
+        len(PAINT_MEMBERS), len(ops), len(sources), 'every one named' if not (missing or missing_ops) else
+        '%d members and %d operators not named' % (len(missing), len(missing_ops))))
+    return problems
+
+
+def pcp_links(pcp):
+    """{lower-case package name: .lpk file} of a private configuration's package links."""
+    import xml.etree.ElementTree as ElementTree
+    root = ElementTree.parse(os.path.join(pcp, 'packagefiles.xml')).getroot()
+    links = {}
+    for item in root.findall('UserPkgLinks/*'):
+        name, filename = item.find('Name'), item.find('Filename')
+        if name is not None and filename is not None:
+            links[name.get('Value', '').lower()] = filename.get('Value', '')
+    return links
+
+
+def lazbuild(args, pcp, arguments, cwd, log_path):
+    """Every lazbuild call goes through here: a private configuration, never the dependencies, never with the
+    repository as the current folder. Returns the exit code (None: out of time)."""
+    where = os.path.normcase(os.path.abspath(cwd))
+    if where == os.path.normcase(ROOT) or where.startswith(os.path.normcase(ROOT) + os.sep):
+        raise SystemExit('lazbuild would run in the repository: ' + cwd)
+    cmd = [args.lazbuild, '--pcp=' + pcp, '--skip-dependencies'] + arguments
+    with open(log_path, 'wb') as log:
+        try:
+            return subprocess.run(cmd, cwd=cwd, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
+                                  timeout=PAINT_BUILD_TIMEOUT).returncode
+        except subprocess.TimeoutExpired:
+            return None
+
+
+def lazbuild_errors(log_path, limit=5):
+    """The error lines of a lazbuild log, else its last lines."""
+    with open(log_path, 'rb') as f:
+        lines = [l.decode('utf-8', 'replace').strip() for l in f]
+    return [l[:300] for l in lines if re.search(r'\b(Error|Fatal):', l)][:limit] or lines[-3:]
+
+
+def paint_build_fpc(args, pcp, tmp, label):
+    """Builds the paint program with lazbuild under the private configuration PCP, from a copy of its files in
+    TMP; returns (the program, errors)."""
+    src = os.path.join(tmp, 'src')
+    os.makedirs(src)
+    for name in os.listdir(PAINT_DIR):
+        if name.startswith('tyadvchart_paint.') and name.endswith(('.dpr', '.lpi', '.inc')):
+            shutil.copyfile(os.path.join(PAINT_DIR, name), os.path.join(src, name))
+    log = os.path.join(tmp, 'lazbuild.log')
+    code = lazbuild(args, pcp, [os.path.join(src, os.path.basename(PAINT_LPI))], tmp, log)
+    if code != 0:
+        return None, ['%s: lazbuild %s: %s' % (label, 'ran out of time' if code is None else 'exit code %d' % code,
+                                               ' | '.join(lazbuild_errors(log)))]
+    prog = os.path.join(src, 'tyadvchart_paint.exe')
+    if not os.path.isfile(prog):
+        return None, ['%s: lazbuild wrote no %s' % (label, prog)]
+    return prog, []
+
+
+def paint_build_dcc(exe, tmp):
+    """Builds the paint program with a dcc compiler and the probe's paths; returns (the program, errors)."""
+    try:
+        p = subprocess.run([exe] + dcc_args(tmp, None) + ['-B', PAINT_DPR], cwd=PAINT_DIR, stdout=subprocess.PIPE,
+                           stderr=subprocess.STDOUT, timeout=PAINT_BUILD_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        return None, ['does not compile: timeout after %d seconds' % PAINT_BUILD_TIMEOUT]
+    out = p.stdout.decode('utf-8', 'replace').splitlines()
+    if p.returncode != 0:
+        errs = [l.strip() for l in out if MSG_RE.search(l) and MSG_RE.search(l).group(1) in 'EF']
+        return None, ['does not compile: ' + (errs[0] if errs else ' | '.join(out[-3:]))]
+    return os.path.join(tmp, 'tyadvchart_paint.exe'), []
+
+
+def paint_part(prog, part, outdir):
+    """Runs one part of the paint program ('scenes' or 'text') into OUTDIR; returns (its output lines, errors)."""
+    os.makedirs(outdir, exist_ok=True)
+    rc, lines, err = run_capture([prog, part, outdir], outdir, PAINT_RUN_TIMEOUT)
+    if rc is None:
+        return None, ['%s: %s' % (part, lines[0])]
+    if rc != 0 or not lines or lines[-1] != PAINT_END:
+        return None, ['%s: exit code %s, last lines: %s' % (part, rc, ' | '.join((lines + err)[-5:]))]
+    return lines, []
+
+
+def paint_runs(progs, tmp):
+    """Runs both parts of every program in PROGS ({compiler: program}) at the same time, each part in a
+    process of its own (the program's header says why); returns {compiler: ({scene: (width, height)}, the
+    scenes that raised, the text transcript's lines, the scenes' folder, errors)}."""
+    jobs = {}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=2 * len(progs) or 1) as pool:
+        for c, prog in progs.items():
+            for part in ('scenes', 'text'):
+                jobs[(c, part)] = pool.submit(paint_part, prog, part, os.path.join(tmp, 'paint-%s-%s' % (c, part)))
+    out = {}
+    for c in progs:
+        lines, errs = jobs[(c, 'scenes')].result()
+        tlines, terrs = jobs[(c, 'text')].result()
+        errs = errs + terrs
+        scenes = {}
+        raised = []
+        for line in lines or []:
+            m = re.match(r'scene (\S+) (\d+)x(\d+)$', line)
+            if m:
+                scenes[m.group(1)] = (int(m.group(2)), int(m.group(3)))
+                continue
+            m = re.match(r'scene (\S+) raises (.*)$', line)
+            if m:
+                raised.append('%s raises %s' % (m.group(1), m.group(2)))
+        text = read_lines(os.path.join(tmp, 'paint-%s-text' % c, 'text.txt')) if tlines else None
+        out[c] = (scenes, raised, text, os.path.join(tmp, 'paint-%s-scenes' % c), errs)
+    return out
+
+
+def read_rgba(path):
+    """(width, height, the RGBA bytes) of a scene's picture."""
+    with open(path, 'rb') as f:
+        data = f.read()
+    w = int.from_bytes(data[0:4], 'little', signed=True)
+    h = int.from_bytes(data[4:8], 'little', signed=True)
+    if w < 0 or h < 0 or len(data) != 8 + w * h * 4:
+        raise ValueError('%s: not a %d x %d raw RGBA picture' % (path, w, h))
+    return w, h, data[8:]
+
+
+def paint_metric(w, h, a, b):
+    """Decision 12 over two RGBA pictures of W x H: (mad, isolated differences in per cent, the largest d)."""
+    def near(s, t, x, y):
+        i = (y * w + x) * 4
+        p0, p1, p2, p3 = s[i], s[i + 1], s[i + 2], s[i + 3]
+        for yy in (y - 1, y, y + 1):
+            if 0 <= yy < h:
+                for xx in (x - 1, x, x + 1):
+                    if 0 <= xx < w:
+                        k = (yy * w + xx) * 4
+                        if (abs(p0 - t[k]) <= PAINT_NEAR and abs(p1 - t[k + 1]) <= PAINT_NEAR
+                                and abs(p2 - t[k + 2]) <= PAINT_NEAR and abs(p3 - t[k + 3]) <= PAINT_NEAR):
+                            return True
+        return False
+    n = w * h
+    if n == 0:
+        return 0.0, 0.0, 0
+    total = 0
+    isolated = 0
+    largest = 0
+    stride = w * 4
+    for y in range(h):
+        row = y * stride
+        if a[row:row + stride] == b[row:row + stride]:
+            continue
+        for x in range(w):
+            i = row + x * 4
+            d = max(abs(a[i] - b[i]), abs(a[i + 1] - b[i + 1]), abs(a[i + 2] - b[i + 2]), abs(a[i + 3] - b[i + 3]))
+            if d == 0:
+                continue
+            total += d
+            if d > largest:
+                largest = d
+            if d > PAINT_NEAR and (not near(a, b, x, y) or not near(b, a, x, y)):
+                isolated += 1
+    return total / n, isolated * 100.0 / n, largest
+
+
+def paint_passes(mad, isolated):
+    return mad <= PAINT_MAD and isolated <= PAINT_ISOLATED
+
+
+def paint_numbers(mad, isolated):
+    """The two numbers as a pinned line holds them."""
+    return '%.3f' % mad, '%.3f' % isolated
+
+
+def read_paint_pinned(path):
+    """({scene: (mad, isolated, why)}, the scenes in the file's order) from a pinned file; (None, why) when it
+    cannot be read."""
+    pinned = {}
+    order = []
+    for n, line in enumerate(read_lines(path), 1):
+        parts = line.split('\t')
+        if len(parts) != 4:
+            return None, '%s, line %d: not four tab-separated fields' % (os.path.relpath(path, ROOT), n)
+        pinned[parts[0]] = (parts[1], parts[2], parts[3])
+        order.append(parts[0])
+    return (pinned, order), ''
+
+
+def paint_compare(c, scenes, fpc_dir, dcc_dir, pinned, verbose):
+    """Every scene of DCC_DIR against FPC's by decision 12; returns ({scene: (mad, isolated, largest d)},
+    problems). Prints a line per scene that does not pass (every scene with VERBOSE)."""
+    results = {}
+    problems = []
+    for name in sorted(scenes):
+        w, h, a = read_rgba(os.path.join(fpc_dir, name + '.rgba'))
+        path = os.path.join(dcc_dir, name + '.rgba')
+        if not os.path.isfile(path):
+            problems.append('%s: no picture' % name)
+            continue
+        w2, h2, b = read_rgba(path)
+        if (w, h) != (w2, h2):
+            problems.append('%s: %d x %d, FPC\'s %d x %d' % (name, w2, h2, w, h))
+            continue
+        mad, iso, largest = paint_metric(w, h, a, b)
+        results[name] = (mad, iso, largest)
+        nums = paint_numbers(mad, iso)
+        state = 'pass' if paint_passes(mad, iso) else 'FAIL'
+        if name in pinned:
+            pm, pi, why = pinned[name]
+            if state == 'pass':
+                problems.append('%s: pinned (mad %s, isolated %s%%), but it passes (%s, %s%%)' % (
+                    name, pm, pi, nums[0], nums[1]))
+            elif (pm, pi) != nums:
+                problems.append('%s: pinned at mad %s, isolated %s%%; now %s, %s%%' % (name, pm, pi, nums[0], nums[1]))
+            if why.strip() in ('', 'TODO'):
+                problems.append('%s: pinned with no reason (%s)' % (name, why or 'empty'))
+            state = 'pinned'
+        elif state != 'pass':
+            problems.append('%s: mad %s, isolated %s%% (largest d %d): it fails and is not pinned' % (
+                name, nums[0], nums[1], largest))
+        if verbose or state != 'pass':
+            print('    %-6s %-32s mad %7s  isolated %7s%%  largest d %3d  %s' % (c, name, nums[0], nums[1], largest,
+                                                                                   state))
+    for name in sorted(pinned):
+        if name not in scenes:
+            problems.append('%s: pinned, but the program draws no such scene' % name)
+    return results, problems
+
+
+def paint_text_compare(got, expected):
+    """A text transcript against the expected one, line by line with no tolerance: the differences."""
+    diffs = []
+    if len(got) != len(expected):
+        diffs.append('%d lines, expected %d' % (len(got), len(expected)))
+    for i in range(min(len(got), len(expected))):
+        if got[i] != expected[i]:
+            diffs.append('line %d: expected [%s], got [%s]' % (i + 1, expected[i][:300], got[i][:300]))
+    return diffs
+
+
+def paint_pcp(args):
+    """The private configuration --paint builds FPC's side with, and the TyControls package it links; (None,
+    None) after saying why there is none."""
+    if not args.pcp:
+        print('--paint needs a private Lazarus configuration that links TyControls, BGRABitmap and this tree\'s '
+              'packages: give --pcp (or set TY_PCP)')
+        return None, None
+    pcp = os.path.abspath(args.pcp)
+    if not os.path.isfile(os.path.join(pcp, 'packagefiles.xml')):
+        print('--pcp %s: no packagefiles.xml there' % pcp)
+        return None, None
+    links = pcp_links(pcp)
+    for name in ('tycontrols', 'bgrabitmappack'):
+        if name not in links:
+            print('--pcp %s links no %s package' % (pcp, name))
+            return None, None
+    return pcp, links
+
+
+def main_paint(args, exes, tmp):
+    """--paint; returns the number of errors."""
+    errors = 0
+    for p in paint_coverage():
+        errors += 1
+        print('    ' + p)
+    pcp, links = paint_pcp(args)
+    if pcp is None:
+        return errors + 1
+    print('%-9s %-6s against TyControls\' painter: %s (the private configuration %s)' % (
+        'paint', 'fpc', links['tycontrols'], pcp))
+    expected = None
+    pinned = {}
+    old = {}
+    if not args.write_expected:
+        for path in [PAINT_TEXT] + [PAINT_PINNED % c for c in COMPILERS]:
+            if not os.path.isfile(path):
+                print('no expected file: %s (write it with --paint --write-expected)' % path)
+                return errors + 1
+        expected = read_lines(PAINT_TEXT)
+    for c in COMPILERS:
+        if os.path.isfile(PAINT_PINNED % c):
+            p, why = read_paint_pinned(PAINT_PINNED % c)
+            if p is None:
+                print(why)
+                return errors + 1
+            if args.write_expected:
+                old[c] = p[0]
+            else:
+                pinned[c] = p[0]
+                if p[1] != sorted(p[1]):
+                    errors += 1
+                    print('%s: the scenes are not in sorted order' % os.path.relpath(PAINT_PINNED % c, ROOT))
+    progs = {}
+    for c in ['fpc'] + COMPILERS:
+        d = os.path.join(tmp, 'paint-build-' + c)
+        os.mkdir(d)
+        prog, errs = paint_build_fpc(args, pcp, d, 'fpc') if c == 'fpc' else paint_build_dcc(exes[c], d)
+        if errs:
+            errors += 1
+            print('%-9s %-6s %s' % ('paint', c, errs[0]))
+            continue
+        progs[c] = prog
+    runs = {}
+    ran = paint_runs(progs, tmp)
+    for c in ['fpc'] + COMPILERS:
+        if c not in ran:
+            continue
+        scenes, raised, text, out, errs = ran[c]
+        if errs:
+            errors += 1
+            print('%-9s %-6s %s' % ('paint', c, errs[0]))
+            continue
+        runs[c] = (scenes, text, out)
+        print('%-9s %-6s %d scenes drawn, text transcript %d lines' % ('paint', c, len(scenes), len(text)))
+        for r in raised:
+            errors += 1
+            print('    ' + r)
+    if 'fpc' not in runs:
+        print('nothing compared: FPC gave no scenes')
+        return errors + 1
+    fpc_scenes, fpc_text, fpc_out = runs['fpc']
+    if args.write_expected:
+        expected = fpc_text
+    else:
+        diffs = paint_text_compare(fpc_text, expected)
+        if diffs:
+            errors += 1
+            print('%-9s %-6s TEXT DIFFERS from %s (%d differences)' % (
+                'paint', 'fpc', os.path.relpath(PAINT_TEXT, ROOT), len(diffs)))
+            show_capped(diffs, 10)
+        else:
+            print('%-9s %-6s TEXT OK (%d lines, as %s)' % ('paint', 'fpc', len(fpc_text),
+                                                          os.path.relpath(PAINT_TEXT, ROOT)))
+    failing = {}
+    for c in COMPILERS:
+        if c not in runs:
+            continue
+        scenes, text, out = runs[c]
+        diffs = paint_text_compare(text, expected)
+        if diffs:
+            errors += 1
+            print('%-9s %-6s TEXT DIFFERS from %s (%d differences)' % (
+                'paint', c, 'FPC\'s' if args.write_expected else os.path.relpath(PAINT_TEXT, ROOT), len(diffs)))
+            show_capped(diffs, 10)
+        else:
+            print('%-9s %-6s TEXT OK (%d lines)' % ('paint', c, len(text)))
+        if set(scenes) != set(fpc_scenes):
+            errors += 1
+            print('%-9s %-6s draws other scenes than FPC: %s' % (
+                'paint', c, ', '.join(sorted(set(scenes) ^ set(fpc_scenes)))))
+        results, problems = paint_compare(c, fpc_scenes, fpc_out, out,
+                                          {} if args.write_expected else pinned.get(c, {}), args.verbose)
+        failing[c] = {n: v for n, v in results.items() if not paint_passes(v[0], v[1])}
+        if results:
+            worst_mad = max(results.items(), key=lambda kv: kv[1][0])
+            worst_iso = max(results.items(), key=lambda kv: kv[1][1])
+            print('%-9s %-6s %d scenes compared: %d pass, %d do not; the largest mad %.3f (%s), the most isolated '
+                  'differences %.3f%% (%s)' % ('paint', c, len(results), len(results) - len(failing[c]),
+                                              len(failing[c]), worst_mad[1][0], worst_mad[0], worst_iso[1][1],
+                                              worst_iso[0]))
+        if args.write_expected:
+            problems = [p for p in problems if 'it fails and is not pinned' not in p]
+        if problems:
+            errors += 1
+            print('%-9s %-6s SCENES DIFFER FROM %s (%d problems)' % (
+                'paint', c, os.path.relpath(PAINT_PINNED % c, ROOT), len(problems)))
+            show_capped(problems, 40)
+        elif not args.write_expected:
+            print('%-9s %-6s SCENES AS PINNED (%d pinned)' % ('paint', c, len(pinned.get(c, {}))))
+    if args.write_expected:
+        if errors or any(c not in runs for c in COMPILERS):
+            print('nothing written')
+            return errors or 1
+        write_lines(PAINT_TEXT, expected)
+        print('%-9s %-6s wrote %s (%d lines)' % ('paint', 'fpc', os.path.relpath(PAINT_TEXT, ROOT), len(expected)))
+        todo = 0
+        for c in COMPILERS:
+            lines = []
+            for name in sorted(failing[c]):
+                mad, iso, _ = failing[c][name]
+                prev = old.get(c, {}).get(name)
+                why = prev[2] if prev and prev[2].strip() not in ('', 'TODO') else 'TODO'
+                todo += why == 'TODO'
+                lines.append('%s\t%s\t%s\t%s' % ((name,) + paint_numbers(mad, iso) + (why,)))
+            write_lines(PAINT_PINNED % c, lines)
+            print('%-9s %-6s wrote %s (%d scenes, %d of them TODO)' % (
+                'paint', c, os.path.relpath(PAINT_PINNED % c, ROOT), len(lines),
+                sum(1 for l in lines if l.endswith('\tTODO'))))
+        if todo:
+            errors += 1
+            print('%d pinned scenes have no reason (TODO): write each one\'s in before --paint can pass' % todo)
+    return errors
+
+
+def bench_run(prog, label):
+    """Runs a paint program's workloads; returns ({workload: median ms}, errors)."""
+    rc, lines, err = run_capture([prog, '--bench'], os.path.dirname(prog), PAINT_RUN_TIMEOUT)
+    if rc != 0 or not lines or lines[-1] != BENCH_END:
+        return None, ['%s: exit code %s, last lines: %s' % (label, rc, ' | '.join((lines + err)[-5:]))]
+    out = {}
+    for line in lines:
+        m = re.match(r'bench (\S+) ([0-9.]+)$', line)
+        if m:
+            out[m.group(1)] = float(m.group(2))
+    if list(out) != BENCH_WORKLOADS:
+        return None, ['%s: workloads %s, expected %s' % (label, ', '.join(out), ', '.join(BENCH_WORKLOADS))]
+    return out, []
+
+
+def bench_carved_build(args, pcp, links, tmp):
+    """FPC against the carved painter: the TyControls tree the private configuration links (its lib/ left out),
+    carved by scripts/core-copy-check.py carve, linked in a private configuration of its own (PCP's environment
+    options and BGRABitmap link), its package built, then the paint program. Returns (the program, errors)."""
+    src = os.path.join(tmp, 'tycontrols-export')
+    shutil.copytree(os.path.dirname(links['tycontrols']), src,
+                    ignore=shutil.ignore_patterns('lib', 'backup', '*.exe', '*.ppu', '*.o', '*.compiled'))
+    carved = os.path.join(tmp, 'tycontrols-carved')
+    p = subprocess.run([sys.executable, '-B', CORE_COPY_CHECK, 'carve', '--out', carved, '--ty-src', src],
+                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    out = p.stdout.decode('utf-8', 'replace').splitlines()
+    shutil.rmtree(src, ignore_errors=True)
+    if p.returncode != 0 or not out or out[-1] != 'CORE CARVE OK':
+        return None, ['carve: exit code %d: %s' % (p.returncode, ' | '.join(out[-3:]))]
+    cpcp = os.path.join(tmp, 'pcp-carved')
+    os.makedirs(cpcp)
+    shutil.copyfile(os.path.join(pcp, 'environmentoptions.xml'), os.path.join(cpcp, 'environmentoptions.xml'))
+    lpk = os.path.join(carved, 'tycontrols.lpk')
+    for i, package in enumerate([links['bgrabitmappack'], lpk]):
+        log = os.path.join(tmp, 'link%d.log' % i)
+        if lazbuild(args, cpcp, ['--add-package-link', package], tmp, log) != 0:
+            return None, ['carved: --add-package-link %s: %s' % (package, ' | '.join(lazbuild_errors(log)))]
+    if os.path.normcase(os.path.abspath(pcp_links(cpcp).get('tycontrols', ''))) != os.path.normcase(lpk):
+        return None, ['carved: the private configuration does not link %s' % lpk]
+    log = os.path.join(tmp, 'tycontrols.log')
+    if lazbuild(args, cpcp, ['-B', lpk], tmp, log) != 0:
+        return None, ['carved: lazbuild -B tycontrols.lpk: %s' % ' | '.join(lazbuild_errors(log))]
+    if not os.path.isfile(os.path.join(carved, 'source', 'tyControls.PainterMath.pas')):
+        return None, ['carved: the tree holds no tyControls.PainterMath']
+    d = os.path.join(tmp, 'program')
+    os.mkdir(d)
+    return paint_build_fpc(args, cpcp, d, 'fpc carved')
+
+
+def main_bench(args, exes, tmp):
+    """--paint --bench; returns the number of errors."""
+    errors = 0
+    pcp, links = paint_pcp(args)
+    if pcp is None:
+        return 1
+    labels = ['fpc', 'dcc64', 'dcc32', 'carved']
+    progs = {}
+    for c in labels:
+        d = os.path.join(tmp, 'bench-build-' + c)
+        os.mkdir(d)
+        if c == 'fpc':
+            prog, errs = paint_build_fpc(args, pcp, d, 'fpc')
+        elif c == 'carved':
+            prog, errs = bench_carved_build(args, pcp, links, d)
+        else:
+            prog, errs = paint_build_dcc(exes[c], d)
+        if errs:
+            errors += 1
+            print('%-9s %-6s %s' % ('bench', c, errs[0]))
+            continue
+        progs[c] = prog
+    runs = dict((c, []) for c in progs)
+    # the two FPC programs the 1.05 rule compares run back to back, so that the machine's drift falls on
+    # both alike, and which of them goes first changes from round to round
+    for r in range(BENCH_ROUNDS):
+        for c in (['fpc', 'carved'] if r % 2 == 0 else ['carved', 'fpc']) + ['dcc64', 'dcc32']:
+            if c in runs:
+                t, errs = bench_run(progs[c], c)
+                if errs:
+                    errors += 1
+                    print('%-9s %-6s %s' % ('bench', c, errs[0]))
+                    del runs[c]
+                else:
+                    runs[c].append(t)
+    times = dict((c, dict((w, min(t[w] for t in runs[c])) for w in BENCH_WORKLOADS)) for c in runs)
+    print('bench, ms (the least of %d medians of 15 runs after 3): %-10s %10s %10s %10s %10s %8s' % (
+        BENCH_ROUNDS, 'workload', 'FPC/BGRA', 'dcc64', 'dcc32', 'FPC carved', 'carved/FPC'))
+    for w in BENCH_WORKLOADS:
+        cells = ['%10.3f' % times[c][w] if c in times else '%10s' % '-' for c in labels]
+        ratio = times['carved'][w] / times['fpc'][w] if 'carved' in times and 'fpc' in times and times['fpc'][w] else None
+        print('bench %-37s %s %8s' % (w, ' '.join(cells), '%.3f' % ratio if ratio is not None else '-'))
+        if 'fpc' in times and 'dcc64' in times and times['dcc64'][w] > times['fpc'][w]:
+            errors += 1
+            print('    %s: dcc64 (%.3f ms) is slower than FPC (%.3f ms)' % (w, times['dcc64'][w], times['fpc'][w]))
+        if ratio is not None and ratio > BENCH_CARVED:
+            errors += 1
+            print('    %s: FPC against the carved painter (%.3f ms) is more than %.2f times FPC against the original '
+                  '(%.3f ms)' % (w, times['carved'][w], BENCH_CARVED, times['fpc'][w]))
+    if any(c not in times for c in ['fpc', 'dcc64', 'carved']):
+        errors += 1
+    return errors
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--bin', default=DEFAULT_BIN, help='Delphi bin directory (default: %(default)s)')
@@ -1074,16 +1744,31 @@ def main():
                          "the Lazarus runner's --list and the tests that did not pass to tests.dcc32.txt and "
                          "tests.dcc64.txt")
     ap.add_argument('--fpc', default=DEFAULT_FPC, help="FPC's command-line compiler (default: %(default)s)")
+    ap.add_argument('--paint', action='store_true',
+                    help="build delphi/tests/tyadvchart_paint with FPC (lazbuild, against TyControls' painter) and "
+                         "with dcc32 and dcc64 (delphi/painter); compare every scene with decision 12's metric and "
+                         "the text transcript line by line")
+    ap.add_argument('--bench', action='store_true',
+                    help="with --paint: the five workloads instead (FPC, dcc64, dcc32, FPC against the carved "
+                         "painter)")
+    ap.add_argument('--pcp', default=os.environ.get('TY_PCP'),
+                    help='with --paint: the private Lazarus configuration that links TyControls, BGRABitmap and '
+                         "this tree's packages (default: the environment variable TY_PCP)")
+    ap.add_argument('--lazbuild', default=DEFAULT_LAZBUILD, help='with --paint: lazbuild (default: %(default)s)')
     args = ap.parse_args()
-    modes = [m for m in ('fcl', 'num', 'core', 'tests') if getattr(args, m)]
+    modes = [m for m in ('fcl', 'num', 'core', 'tests', 'paint') if getattr(args, m)]
     if args.write_expected and not modes:
-        ap.error('--write-expected needs --fcl, --num, --core or --tests')
+        ap.error('--write-expected needs --fcl, --num, --core, --tests or --paint')
+    if args.bench and not args.paint:
+        ap.error('--bench goes with --paint')
+    if args.bench and args.write_expected:
+        ap.error('--bench writes nothing: it does not go with --write-expected')
     if args.jobs < 1 or args.suite_timeout < 1:
         ap.error('--jobs and --suite-timeout must be at least 1')
     if len(modes) > 1:
         ap.error('--%s does not go with %s' % (modes[0], ' or '.join('--' + m for m in modes[1:])))
     if modes and (args.all or args.values or args.standins):
-        ap.error('--fcl, --num, --core and --tests do not go with --all, --values or --standins')
+        ap.error('--fcl, --num, --core, --tests and --paint do not go with --all, --values or --standins')
     if args.standins and not os.path.isdir(args.standins):
         ap.error('--standins: no such folder: ' + args.standins)
     standins = os.path.abspath(args.standins) if args.standins else None
@@ -1100,6 +1785,10 @@ def main():
         print('FPC not found: ' + args.fpc)
         print('Give its command-line compiler with --fpc.')
         return 2
+    if args.paint and not os.path.isfile(args.lazbuild):
+        print('lazbuild not found: ' + args.lazbuild)
+        print('Give it with --lazbuild.')
+        return 2
     if modes:
         exes['fpc'] = args.fpc
         tmp = tempfile.mkdtemp(prefix='delphi-probe-')
@@ -1108,6 +1797,10 @@ def main():
                 errors = main_core(args, exes, tmp)
             elif args.tests:
                 errors = main_tests(args, exes, tmp)
+            elif args.paint and args.bench:
+                errors = main_bench(args, exes, tmp)
+            elif args.paint:
+                errors = main_paint(args, exes, tmp)
             else:
                 errors = main_transcript(args, exes, tmp, modes[0])
         finally:

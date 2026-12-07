@@ -231,7 +231,7 @@ procedure TyDrawPixelOpacity(ADest: PTyPixel; AColor: TTyPixel; AOpacity: Byte);
 { DrawExpandedPixelInlineNoAlphaCheck: an expanded colour at alpha AAlpha over ADest }
 procedure TyDrawExpandedPixel(ADest: PTyPixel; const AColor: TTyExpandedPixel; AAlpha: Byte);
 { FastBlendPixelInline: AColor over ADest in plain sRGB }
-procedure TyFastBlendPixel(ADest: PTyPixel; const AColor: TTyPixel);
+procedure TyFastBlendPixel(ADest: PTyPixel; const AColor: TTyPixel); inline;
 { the same, AColor's alpha first through ApplyOpacity(alpha, AOpacity) }
 procedure TyFastBlendPixelOpacity(ADest: PTyPixel; AColor: TTyPixel; AOpacity: Byte);
 { MergeBGRAWithGammaCorrection (the 64-bit build's arithmetic) }

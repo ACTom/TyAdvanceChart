@@ -8,10 +8,12 @@ unit tyControls.Painter;
     shapes       tyControls.Raster: the canvas the original reaches through BGRA's Canvas2D (paths,
                  fills, strokes, clips, the state stack, shadows, blend modes). Its first
                  implementation, tyControls.Raster.Image32, is linked in by this unit.
-    text         tyControls.TextSource (measure a run, draw a run as coverage) and
-                 tyControls.PainterText (wrapping, the ellipsis, the measurement memo). A program
-                 links its platform's text source (tyControls.TextSource.Gdi on Windows), or a
-                 framework package does; with none, text measures 0 and draws nothing.
+    text         tyControls.TextSource (measure a run, draw a run as coverage),
+                 tyControls.PainterText (wrapping, the ellipsis, the measurement memo) and
+                 tyControls.PainterBidi (a right-to-left caption's runs, as BGRA's TBidiTextLayout
+                 lays them out). A program links its platform's text source
+                 (tyControls.TextSource.Gdi on Windows), or a framework package does; with none,
+                 text measures 0 and draws nothing.
     the bitmap   tyControls.Bitmap's TTyBitmap, the subset of TBGRABitmap the chart uses.
 
   Each routine names the lines of the original it follows.
@@ -23,16 +25,13 @@ unit tyControls.Painter;
   unit leaves for phase 3. A canvas no registered target accepts raises EInvalidOperation.
 
   WHAT IS SIMPLER THAN THE ORIGINAL, AND WHY.
-    * StrokePathKept and StrokePathByDistance stroke as StrokePath. What they add in the original
-      is a replay of BGRA's brush calls (the same pixels, faster) and a distance band (speed along
-      many short segments); the paint scenes decide whether either is needed here.
-    * TyPinBgraRandom and TyUnpinBgraRandom do nothing: the raster draws no random numbers.
-    * No clip-mask pool, no shadow cache, no text ground read from the canvas (PrepareTextGround):
-      they buy speed, or read a real canvas, and the pixels are the same without them.
-    * A caption with right-to-left text goes to the text source as one run, its base direction the
-      first strong character's (UAX #9, P2), where the original lays it out with BGRA's
-      TBidiTextLayout (which resolves the base the same way); the mnemonic underline is not drawn
-      on such a caption.
+    * StrokePathKept strokes as StrokePath: what it adds in the original is a replay of BGRA's
+      brush calls (the same pixels, faster). StrokePathByDistance draws the original's band by
+      distance (the raster's StrokeByDistance) but keeps no bands to replay (speed only).
+    * TyPinBgraRandom and TyUnpinBgraRandom do nothing: the raster's filler takes BGRA's pivots from
+      the pinned sequence every time (see tyControls.Raster.Image32).
+    * No clip-mask pool, no text ground read from the canvas (PrepareTextGround): they buy speed,
+      or read a real canvas, and the pixels are the same without them.
     * The chrome (FillBackground, StrokeBorder, DropShadow) is drawn by a raster of its own over the
       bitmap, as BGRA's shape routines ignore the canvas' state: BGRA's round rectangles as finely
       flattened polygons, blended as BGRA blends them (gamma-aware), and BGRA's fast radial blur
@@ -43,9 +42,9 @@ unit tyControls.Painter;
   The blend mode is process-wide and not part of the saved state, as in the original.
 
   CREDIT. What is named as BGRABitmap's (the SVG path grammar and SvgArcTo, the round rectangles,
-  the fast blur) is translated from BGRABitmap 11.6.6 (by Johann Elsass, "circular", and
-  contributors; LGPL-3.0 with the linking exception, the same modified LGPL this project is
-  under). }
+  the fast blur, the fine resampler, the path bounds) is translated from BGRABitmap 11.6.6 (by
+  Johann Elsass, "circular", and contributors; LGPL-3.0 with the linking exception, the same
+  modified LGPL this project is under). }
 
 {$EXCESSPRECISION OFF}
 {$POINTERMATH ON}
@@ -54,7 +53,8 @@ interface
 
 uses
   System.SysUtils, System.Types, System.Classes, System.UITypes,
-  tyControls.Types, tyControls.Bitmap, tyControls.Raster, tyControls.PainterText;
+  tyControls.Types, tyControls.Bitmap, tyControls.Raster, tyControls.TextSource,
+  tyControls.PainterText;
 
 type
   { 61-63: the winding rule, the caps and the joins of the vector path API }
@@ -146,6 +146,8 @@ type
     procedure DrawTextLine(const ARect: TRect; const AText, AFontName: string;
       AFontSizeLogical, AWeight: Integer; AColor: TTyColor; AHAlign: TAlignment;
       AVAlign: TTextLayout; AEllipsis: Boolean; AMnemonicPos: Integer; ASmallCrisp: Boolean);
+    procedure DrawTextLineBidi(const ARect: TRect; const AText: string; const AFont: TTyTextFont;
+      AColor: TTyColor; AHAlign: TAlignment; AVAlign: TTextLayout; AMnemonicPos: Integer);
     function LineBoxHeight(const AFontName: string; AFontSizeLogical, AWeight,
       ALineHeightLogical: Integer): Integer;
   public
@@ -353,8 +355,7 @@ function TyTextHasRTL(const AText: string): Boolean;
 implementation
 
 uses
-  System.Math, System.Character, tyControls.PainterMath, tyControls.TextSource,
-  tyControls.Raster.Image32;
+  System.Math, tyControls.PainterMath, tyControls.PainterBidi, tyControls.Raster.Image32;
 
 const
   { 6020: the thinnest dashed pen laid, in device px }
@@ -633,64 +634,33 @@ begin
   end;
 end;
 
-{ the code point at AText[AIndex] and how many UTF-16 units it takes }
-function CodePointAt(const AText: string; AIndex: Integer; out ACodePoint: Cardinal): Integer;
+{ 4276-4318: a caption's bidi layout (BGRA's TBidiTextLayout with fbmAuto, no available width),
+  placed in ARect by AHAlign (already physical) and AVAlign, as the original anchors a TextRect;
+  nil for an empty caption }
+function BuildLineLayout(const ARect: TRect; const AText: string; const AFont: TTyTextFont;
+  AHAlign: TAlignment; AVAlign: TTextLayout): TTyBidiLayout;
 var
-  hi, lo: Cardinal;
+  x, y, w, h: Integer;
 begin
-  hi := Ord(AText[AIndex]);
-  if (hi >= $D800) and (hi <= $DBFF) and (AIndex < Length(AText)) then
-  begin
-    lo := Ord(AText[AIndex + 1]);
-    if (lo >= $DC00) and (lo <= $DFFF) then
-    begin
-      ACodePoint := $10000 + ((hi - $D800) shl 10) + (lo - $DC00);
-      Exit(2);
-    end;
+  Result := nil;
+  if AText = '' then Exit;
+  Result := TTyBidiLayout.Create(AText, AFont);
+  w := Ceil(Result.UsedWidth);
+  h := Ceil(Result.TotalTextHeight);
+  case AHAlign of
+    taCenter: x := ARect.Left + ((ARect.Right - ARect.Left) - w) div 2;
+    taRightJustify: x := ARect.Right - w;
+  else
+    x := ARect.Left;
   end;
-  ACodePoint := hi;
-  Result := 1;
-end;
-
-{ code points of the right-to-left scripts (TyTextHasRTL's letter ranges) }
-function IsRtlScript(ACodePoint: Cardinal): Boolean;
-begin
-  Result := ((ACodePoint >= $0590) and (ACodePoint <= $08FF))
-    or ((ACodePoint >= $FB1D) and (ACodePoint <= $FDFF))
-    or ((ACodePoint >= $FE70) and (ACodePoint <= $FEFF))
-    or ((ACodePoint >= $10800) and (ACodePoint <= $10FFF))
-    or ((ACodePoint >= $1E800) and (ACodePoint <= $1EFFF));
-end;
-
-{ THE BASE DIRECTION OF A PARAGRAPH (UAX #9, P2-P3), what BGRA's TBidiTextLayout resolves with
-  fbmAuto: the first strong character's, the text between an isolate initiator (LRI, RLI, FSI)
-  and its PDI skipped; right to left when that character is a letter of a right-to-left script or
-  a right-to-left mark, left to right when it is any other letter or a left-to-right mark, or when
-  there is none. }
-function FirstStrongIsRTL(const AText: string): Boolean;
-var
-  i, n, depth: Integer;
-  cp: Cardinal;
-begin
-  Result := False;
-  depth := 0;
-  i := 1;
-  while i <= Length(AText) do
-  begin
-    n := CodePointAt(AText, i, cp);
-    if (cp = $2066) or (cp = $2067) or (cp = $2068) then Inc(depth)
-    else if cp = $2069 then
-    begin
-      if depth > 0 then Dec(depth);
-    end
-    else if depth = 0 then
-    begin
-      if cp = $200F then Exit(True);
-      if cp = $200E then Exit(False);
-      if Char.IsLetter(UCS4Char(cp)) then Exit(IsRtlScript(cp));
-    end;
-    Inc(i, n);
+  case AVAlign of
+    tlCenter: y := ARect.Top + ((ARect.Bottom - ARect.Top) - h) div 2;
+    tlBottom: y := ARect.Bottom - h;
+  else
+    y := ARect.Top;
   end;
+  Result.Left := x;
+  Result.Top := y;
 end;
 
 { ============================================================================================ }
@@ -1123,7 +1093,320 @@ begin
   Result := raw;
 end;
 
-{ APicture resampled to AWidth x AHeight (BGRA's Resample; here StretchPutImage's resampler) }
+{ BGRA's Resample in its default mode, rmFineResample with the bitmap's default filter rfHalfCosine
+  (bgraresample.pas FineResample 1256, FineResampleLarger 926, FineResampleSmaller 1057, FineInterpolation
+  752): a larger side interpolated between the source's pixel centres by a half-cosine ramp in 256ths, a
+  smaller one the area average, alpha-weighted; each axis on its own when one grows and the other shrinks.
+  Single where BGRA's is, one operation per statement. }
+function FineInterpolationHalfCosine(T: Single): Single;
+var
+  u, v: Single;
+begin
+  if T <= 0.5 then
+  begin
+    u := T * T;
+    Result := u * 2;
+  end
+  else
+  begin
+    u := 1 - T;
+    v := u * u;
+    v := v * 2;
+    Result := 1 - v;
+  end;
+  u := Result + T;
+  Result := u * 0.5;
+end;
+
+function FineResampleLarger(ASrc: TTyBitmap; AW, AH: Integer): TTyBitmap;
+type
+  TEntry = record
+    I1, I2, F: Integer;
+  end;
+var
+  xt, yt: array of TEntry;
+  xb, yb, fUL, fUR, fLL, fLR, aUL, aUR, aLL, aLR, rs, gs, bs, asum: Integer;
+  f, sf: Double;
+  fr: Single;
+  r1, r2, pd: PTyPixel;
+  cUL, cUR, cLL, cLR: TTyPixel;
+  tmp, t2: TTyBitmap;
+begin
+  if (AW = 0) or (AH = 0) then Exit(TTyBitmap.Create(AW, AH));
+  if (ASrc.Width = 1) and (ASrc.Height = 1) then
+  begin
+    Result := TTyBitmap.Create(AW, AH);
+    Result.Fill(ASrc.GetPixel(0, 0));
+    Exit;
+  end;
+  if (ASrc.Width = 1) or (ASrc.Height = 1) then
+  begin
+    { doubled along the side of one pixel, grown, then stretched along it (SimpleStretch) }
+    if ASrc.Width = 1 then tmp := TTyBitmap.Create(2, ASrc.Height)
+    else tmp := TTyBitmap.Create(ASrc.Width, 2);
+    try
+      tmp.PutImage(0, 0, ASrc, tydmSet);
+      if ASrc.Width = 1 then tmp.PutImage(1, 0, ASrc, tydmSet) else tmp.PutImage(0, 1, ASrc, tydmSet);
+      if ASrc.Width = 1 then t2 := FineResampleLarger(tmp, 2, AH) else t2 := FineResampleLarger(tmp, AW, 2);
+    finally
+      tmp.Free;
+    end;
+    try
+      if (t2.Width = AW) and (t2.Height = AH) then
+        Exit(t2);
+      Result := TTyBitmap.Create(AW, AH);
+      Result.StretchPutImage(Rect(0, 0, AW, AH), t2, tydmSet);
+    finally
+      if Result <> t2 then t2.Free;
+    end;
+    Exit;
+  end;
+  Result := TTyBitmap.Create(AW, AH);
+  SetLength(yt, AH);
+  f := (ASrc.Height - 1) / (AH - 1);
+  for yb := 0 to AH - 1 do
+  begin
+    sf := yb * f;
+    fr := Frac(sf);
+    yt[yb].I1 := Floor(sf);
+    yt[yb].I2 := Min(ASrc.Height - 1, Ceil(sf));
+    fr := FineInterpolationHalfCosine(fr);
+    fr := fr * 256;
+    yt[yb].F := Round(fr);
+  end;
+  SetLength(xt, AW);
+  f := (ASrc.Width - 1) / (AW - 1);
+  for xb := 0 to AW - 1 do
+  begin
+    sf := xb * f;
+    fr := Frac(sf);
+    xt[xb].I1 := Floor(sf);
+    xt[xb].I2 := Min(ASrc.Width - 1, Ceil(sf));
+    fr := FineInterpolationHalfCosine(fr);
+    fr := fr * 256;
+    xt[xb].F := Round(fr);
+  end;
+  for yb := 0 to AH - 1 do
+  begin
+    pd := Result.ScanLine[yb];
+    r1 := ASrc.ScanLine[yt[yb].I1];
+    r2 := ASrc.ScanLine[yt[yb].I2];
+    for xb := 0 to AW - 1 do
+    begin
+      cUL := r1[xt[xb].I1];
+      cUR := r1[xt[xb].I2];
+      cLL := r2[xt[xb].I1];
+      cLR := r2[xt[xb].I2];
+      fLR := (xt[xb].F * yt[yb].F + 128) shr 8;
+      fLL := yt[yb].F - fLR;
+      fUR := xt[xb].F - fLR;
+      fUL := (256 - xt[xb].F) - fLL;
+      aUL := fUL * cUL.alpha;
+      aUR := fUR * cUR.alpha;
+      aLL := fLL * cLL.alpha;
+      aLR := fLR * cLR.alpha;
+      rs := cUL.red * aUL + cUR.red * aUR + cLL.red * aLL + cLR.red * aLR;
+      gs := cUL.green * aUL + cUR.green * aUR + cLL.green * aLL + cLR.green * aLR;
+      bs := cUL.blue * aUL + cUR.blue * aUR + cLL.blue * aLL + cLR.blue * aLR;
+      asum := cUL.alpha * fUL + cUR.alpha * fUR + cLL.alpha * fLL + cLR.alpha * fLR;
+      if asum = 0 then
+        pd^ := TyPixelTransparent
+      else
+        pd^ := TyPixel((rs + asum shr 1) div asum, (gs + asum shr 1) div asum, (bs + asum shr 1) div asum,
+          (asum + 128) shr 8);
+      Inc(pd);
+    end;
+  end;
+end;
+
+function FineResampleSmaller(ASrc: TTyBitmap; AW, AH: Integer): TTyBitmap;
+var
+  xb, yb, xb2, yb2, ix1, ix2, iy1, iy2, ix1p1, ix2m1, iy1p1, iy2m1: Integer;
+  xs1, ys1, xs2, ys2, xf, yf, rs, gs, bs, asum: Double;
+  fh1, fh2, fv1, fv2, sum, fUL, fUR, fLL, fLR, aUL, aUR, aLL, aLR, t: Single;
+  c, cUL, cUR, cLL, cLR: TTyPixel;
+  pd: PTyPixel;
+
+  procedure AddPixel(const AC: TTyPixel; AF: Single);
+  var
+    s: Single;
+  begin
+    s := AC.red * AC.alpha * AF;
+    rs := rs + s;
+    s := AC.green * AC.alpha * AF;
+    gs := gs + s;
+    s := AC.blue * AC.alpha * AF;
+    bs := bs + s;
+    s := AC.alpha * AF;
+    asum := asum + s;
+    sum := sum + AF;
+  end;
+
+begin
+  Result := TTyBitmap.Create(AW, AH);
+  if (AW = 0) or (AH = 0) or (ASrc.Width = 0) or (ASrc.Height = 0) then Exit;
+  yf := ASrc.Height / AH;
+  xf := ASrc.Width / AW;
+  for yb := 0 to AH - 1 do
+  begin
+    pd := Result.ScanLine[yb];
+    ys1 := yb * yf;
+    ys2 := (yb + 1) * yf;
+    iy1 := Trunc(ys1);
+    if (Int(ys2) = Int(ys1)) or (ys2 = iy1 + 1) then
+    begin
+      iy2 := iy1;
+      fv1 := 1;
+      fv2 := 0;
+    end
+    else
+    begin
+      iy2 := Trunc(ys2);
+      fv1 := 1 - Frac(ys1);
+      fv2 := Frac(ys2);
+    end;
+    for xb := 0 to AW - 1 do
+    begin
+      xs1 := xb * xf;
+      xs2 := (xb + 1) * xf;
+      ix1 := Trunc(xs1);
+      if (Int(xs2) = Int(xs1)) or (xs2 = ix1 + 1) then
+      begin
+        ix2 := ix1;
+        fh1 := 1;
+        fh2 := 0;
+      end
+      else
+      begin
+        ix2 := Trunc(xs2);
+        fh1 := 1 - Frac(xs1);
+        fh2 := Frac(xs2);
+      end;
+      cUL := ASrc.GetPixel(ix1, iy1);
+      cUR := ASrc.GetPixel(ix2, iy1);
+      cLL := ASrc.GetPixel(ix1, iy2);
+      cLR := ASrc.GetPixel(ix2, iy2);
+      fUL := fh1 * fv1;
+      fUR := fh2 * fv1;
+      fLL := fh1 * fv2;
+      fLR := fh2 * fv2;
+      aUL := fUL * cUL.alpha;
+      aUR := fUR * cUR.alpha;
+      aLL := fLL * cLL.alpha;
+      aLR := fLR * cLR.alpha;
+      sum := fUL + fUR;
+      sum := sum + fLL;
+      sum := sum + fLR;
+      t := cUL.red * aUL;
+      rs := t;
+      t := cUR.red * aUR;
+      rs := Single(rs + t);
+      t := cLL.red * aLL;
+      rs := Single(rs + t);
+      t := cLR.red * aLR;
+      rs := Single(rs + t);
+      t := cUL.green * aUL;
+      gs := t;
+      t := cUR.green * aUR;
+      gs := Single(gs + t);
+      t := cLL.green * aLL;
+      gs := Single(gs + t);
+      t := cLR.green * aLR;
+      gs := Single(gs + t);
+      t := cUL.blue * aUL;
+      bs := t;
+      t := cUR.blue * aUR;
+      bs := Single(bs + t);
+      t := cLL.blue * aLL;
+      bs := Single(bs + t);
+      t := cLR.blue * aLR;
+      bs := Single(bs + t);
+      t := cUL.alpha * fUL;
+      asum := t;
+      t := cUR.alpha * fUR;
+      asum := Single(asum + t);
+      t := cLL.alpha * fLL;
+      asum := Single(asum + t);
+      t := cLR.alpha * fLR;
+      asum := Single(asum + t);
+      ix1p1 := ix1 + 1;
+      ix2m1 := ix2 - 1;
+      iy1p1 := iy1 + 1;
+      iy2m1 := iy2 - 1;
+      if ix2m1 >= ix1p1 then
+      begin
+        for xb2 := ix1p1 to ix2m1 do AddPixel(ASrc.GetPixel(xb2, iy1), fv1);
+        if (fv2 <> 0) and (iy2 < ASrc.Height) then
+          for xb2 := ix1p1 to ix2m1 do AddPixel(ASrc.GetPixel(xb2, iy2), fv2);
+      end;
+      if iy2m1 >= iy1p1 then
+      begin
+        for yb2 := iy1p1 to iy2m1 do AddPixel(ASrc.GetPixel(ix1, yb2), fh1);
+        if (fh2 <> 0) and (ix2 < ASrc.Width) then
+          for yb2 := iy1p1 to iy2m1 do AddPixel(ASrc.GetPixel(ix2, yb2), fh2);
+      end;
+      if (ix2m1 >= ix1p1) and (iy2m1 >= iy1p1) then
+        for yb2 := iy1p1 to iy2m1 do
+          for xb2 := ix1p1 to ix2m1 do
+          begin
+            c := ASrc.GetPixel(xb2, yb2);
+            rs := rs + c.red * c.alpha;
+            gs := gs + c.green * c.alpha;
+            bs := bs + c.blue * c.alpha;
+            asum := asum + c.alpha;
+            sum := sum + 1;
+          end;
+      if asum = 0 then
+        pd^ := TyPixelTransparent
+      else
+        pd^ := TyPixel(Round(rs / asum), Round(gs / asum), Round(bs / asum), Round(asum / sum));
+      Inc(pd);
+    end;
+  end;
+end;
+
+function FineResampled(ASrc: TTyBitmap; AW, AH: Integer): TTyBitmap;
+var
+  tmp, nt: TTyBitmap;
+begin
+  if (AW = ASrc.Width) and (AH = ASrc.Height) then
+  begin
+    Result := TTyBitmap.Create(AW, AH);
+    Result.PutImage(0, 0, ASrc, tydmSet);
+    Exit;
+  end;
+  if (AW >= ASrc.Width) and (AH >= ASrc.Height) then Exit(FineResampleLarger(ASrc, AW, AH));
+  if (AW <= ASrc.Width) and (AH <= ASrc.Height) then Exit(FineResampleSmaller(ASrc, AW, AH));
+  tmp := ASrc;
+  if AW < ASrc.Width then
+  begin
+    nt := FineResampleSmaller(tmp, AW, tmp.Height);
+    if tmp <> ASrc then tmp.Free;
+    tmp := nt;
+  end;
+  if AH < ASrc.Height then
+  begin
+    nt := FineResampleSmaller(tmp, tmp.Width, AH);
+    if tmp <> ASrc then tmp.Free;
+    tmp := nt;
+  end;
+  if AW > ASrc.Width then
+  begin
+    nt := FineResampleLarger(tmp, AW, tmp.Height);
+    if tmp <> ASrc then tmp.Free;
+    tmp := nt;
+  end;
+  if AH > ASrc.Height then
+  begin
+    nt := FineResampleLarger(tmp, tmp.Width, AH);
+    if tmp <> ASrc then tmp.Free;
+    tmp := nt;
+  end;
+  Result := tmp;
+end;
+
+{ APicture stretched to AWidth x AHeight as BGRA's Resample(.., rmSimpleStretch) does: SimpleStretch is
+  StretchPutImage on a new bitmap }
 function ResampledImage(APicture: TTyBitmap; AWidth, AHeight: Integer): TTyBitmap;
 begin
   Result := TTyBitmap.Create(AWidth, AHeight);
@@ -2227,39 +2510,159 @@ begin
 end;
 
 { 3934-4023, without the cache (the same bytes) }
+{ 3922-4023. The original draws the shape on a bitmap the size of the layer and blurs all of it; here
+  the bitmap is the part of the layer the blur can reach from the shape (the shape grown by three times
+  the blur, kept inside the layer): every pixel the blur gives ink to has its whole window inside it, so
+  the pixels are the same, and the work is the shadow's, not the layer's. Kept as the original keeps it
+  (GShadowCache: by the layer's size, the rect, the radius, the blur and the colour, the ink part only;
+  emptied whole past ShadowCacheMaxPixels). }
+type
+  TTyShadowEntry = class
+    Bmp: TTyBitmap;
+    Origin: TPoint;
+    destructor Destroy; override;
+  end;
+
+destructor TTyShadowEntry.Destroy;
+begin
+  Bmp.Free;
+  inherited Destroy;
+end;
+
+const
+  ShadowCacheMaxPixels = 4 * 1024 * 1024;
+
+var
+  GShadowCache: TStringList = nil;
+  GShadowCachePixels: Int64 = 0;
+
+procedure ClearShadowCache;
+begin
+  if GShadowCache <> nil then GShadowCache.Clear;
+  GShadowCachePixels := 0;
+end;
+
+{ the bounds of the pixels with alpha (BGRA's GetImageBounds); empty when none }
+function InkBounds(ABmp: TTyBitmap): TRect;
+var
+  x, y, x0, y0, x1, y1: Integer;
+  p: PTyPixel;
+begin
+  x0 := MaxInt; y0 := MaxInt; x1 := -1; y1 := -1;
+  for y := 0 to ABmp.Height - 1 do
+  begin
+    p := ABmp.ScanLine[y];
+    for x := 0 to ABmp.Width - 1 do
+      if p[x].alpha <> 0 then
+      begin
+        if x < x0 then x0 := x;
+        if x > x1 then x1 := x;
+        if y < y0 then y0 := y;
+        if y > y1 then y1 := y;
+      end;
+  end;
+  if x1 < 0 then Result := Rect(0, 0, 0, 0) else Result := Rect(x0, y0, x1 + 1, y1 + 1);
+end;
+
 procedure TTyPainter.DropShadowAt(const ARect: TRect; ARadiusLogical: Integer; AColor: TTyColor;
   ABlurLogical: Integer; const AOffsetLogical: TPoint);
 var
-  r, blur, ox, oy: Integer;
+  r, blur, ox, oy, idx, reach: Integer;
   shadow, blurred: TTyBitmap;
   px: TTyPixel;
   sq: TRoundCorners;
+  key: string;
+  useCache: Boolean;
+  entry: TTyShadowEntry;
+  ink, area: TRect;
+  sq2, cost: Int64;
 begin
   if FBmp = nil then Exit;
+  sq2 := Int64(FScale) * FScale;
   r := Scale(ARadiusLogical);
   r := TyClampRadiusPx(r, ARect.Right - ARect.Left, ARect.Bottom - ARect.Top);
   blur := Scale(ABlurLogical);
   ox := Scale(AOffsetLogical.X);
   oy := Scale(AOffsetLogical.Y);
   px := TyColorToBGRA(AColor);
-  shadow := TTyBitmap.Create(FBmp.Width, FBmp.Height, TyPixelTransparent);
+  useCache := (TThread.CurrentThread.ThreadID = MainThreadID)
+    and (Int64(FBmp.Width) * FBmp.Height <= ShadowCacheMaxPixels * sq2);
+  key := '';
+  if useCache then
+  begin
+    key := Format('%d,%d|%d,%d,%d,%d|%d|%d|%.2x%.2x%.2x%.2x', [FBmp.Width, FBmp.Height,
+      ARect.Left, ARect.Top, ARect.Right, ARect.Bottom, r, blur,
+      px.red, px.green, px.blue, px.alpha]);
+    if GShadowCache <> nil then
+    begin
+      idx := GShadowCache.IndexOf(key);
+      if idx >= 0 then
+      begin
+        entry := TTyShadowEntry(GShadowCache.Objects[idx]);
+        if entry.Bmp <> nil then
+          FBmp.PutImage(ox + entry.Origin.X, oy + entry.Origin.Y, entry.Bmp, tydmDrawWithTransparency);
+        Exit;
+      end;
+    end;
+  end;
+  { the part of the layer the blur reaches from the shape: every pixel a pass of BlurFast computes lies
+    within the sum of the passes' radii of the shape (the pyramid's: the blur; the four boxes': at most
+    1.4 times it and 4) and its window within that again: twice the sum, which three times the blur and
+    ten pixels is past }
+  if blur > 0 then reach := 3 * blur + 10 else reach := 1;
+  area := Rect(Max(0, ARect.Left - reach), Max(0, ARect.Top - reach),
+    Min(FBmp.Width, ARect.Right + reach), Min(FBmp.Height, ARect.Bottom + reach));
+  if (area.Right <= area.Left) or (area.Bottom <= area.Top) then Exit;
+  shadow := TTyBitmap.Create(area.Right - area.Left, area.Bottom - area.Top, TyPixelTransparent);
   blurred := nil;
   try
     if r <= 0 then
-      shadow.FillRect(ARect.Left, ARect.Top, ARect.Right, ARect.Bottom, px, tydmSet)
+      shadow.FillRect(ARect.Left - area.Left, ARect.Top - area.Top, ARect.Right - area.Left,
+        ARect.Bottom - area.Top, px, tydmSet)
     else
     begin
       sq.SquareTL := False; sq.SquareTR := False; sq.SquareBR := False; sq.SquareBL := False;
-      ChromeFillRoundRect(shadow, ARect.Left, ARect.Top, ARect.Right - 1, ARect.Bottom - 1, r, r,
-        sq, FRaster.Color(px));
+      ChromeFillRoundRect(shadow, ARect.Left - area.Left, ARect.Top - area.Top, ARect.Right - 1 - area.Left,
+        ARect.Bottom - 1 - area.Top, r, r, sq, FRaster.Color(px));
     end;
     if blur > 0 then
     begin
       blurred := BlurFast(shadow, blur);
-      FBmp.PutImage(ox, oy, blurred, tydmDrawWithTransparency);
+      FBmp.PutImage(ox + area.Left, oy + area.Top, blurred, tydmDrawWithTransparency);
     end
     else
-      FBmp.PutImage(ox, oy, shadow, tydmDrawWithTransparency);
+      FBmp.PutImage(ox + area.Left, oy + area.Top, shadow, tydmDrawWithTransparency);
+    if useCache then
+    begin
+      if blurred = nil then
+      begin
+        blurred := shadow;
+        shadow := nil;
+      end;
+      entry := TTyShadowEntry.Create;
+      ink := InkBounds(blurred);
+      if not IsRectEmpty(ink) then
+      begin
+        entry.Bmp := TTyBitmap.Create(ink.Right - ink.Left, ink.Bottom - ink.Top);
+        entry.Bmp.PutImage(-ink.Left, -ink.Top, blurred, tydmSet);
+        entry.Origin := Point(ink.Left + area.Left, ink.Top + area.Top);
+      end;
+      if GShadowCache = nil then
+      begin
+        GShadowCache := TStringList.Create;
+        GShadowCache.Sorted := True;
+        GShadowCache.Duplicates := dupError;
+        GShadowCache.OwnsObjects := True;
+      end;
+      if entry.Bmp <> nil then
+      begin
+        cost := Int64(entry.Bmp.Width) * entry.Bmp.Height div sq2;
+        if GShadowCachePixels + cost > ShadowCacheMaxPixels then
+          ClearShadowCache;
+        Inc(GShadowCachePixels, cost);
+      end;
+      GShadowCache.AddObject(key, entry);
+    end;
   finally
     shadow.Free;
     blurred.Free;
@@ -2502,7 +2905,7 @@ begin
   end;
 end;
 
-{ 4183-4274; the right-to-left case (DrawTextLineBidi 4361-4405) as one run of the text source }
+{ 4183-4274 }
 procedure TTyPainter.DrawTextLine(const ARect: TRect; const AText, AFontName: string;
   AFontSizeLogical, AWeight: Integer; AColor: TTyColor; AHAlign: TAlignment;
   AVAlign: TTextLayout; AEllipsis: Boolean; AMnemonicPos: Integer; ASmallCrisp: Boolean);
@@ -2524,14 +2927,16 @@ begin
   s := AText;
   if AEllipsis then
     s := TyEllipsisFit(font, AText, ARect.Right - ARect.Left);
-  if not BitmapTextTarget(FBmp, target) then Exit;
-  style := TyTextStyle(AHAlign, TTyTextLayout(Ord(AVAlign)), True);
   if rtl then
   begin
-    style.RightToLeft := FirstStrongIsRTL(s);
-    TyTextRect(target, ARect, ARect.Left, ARect.Top, s, font, InkOf(AColor), style);
+    if s = AText then
+      DrawTextLineBidi(ARect, s, font, AColor, AHAlign, AVAlign, AMnemonicPos)
+    else
+      DrawTextLineBidi(ARect, s, font, AColor, AHAlign, AVAlign, 0);
     Exit;
   end;
+  if not BitmapTextTarget(FBmp, target) then Exit;
+  style := TyTextStyle(AHAlign, TTyTextLayout(Ord(AVAlign)), True);
   TyTextRect(target, ARect, ARect.Left, ARect.Top, s, font, InkOf(AColor), style);
   if (AMnemonicPos >= 1) and (AMnemonicPos <= Length(s)) and (s = AText) then
   begin
@@ -2555,6 +2960,50 @@ begin
     if uth < 1 then uth := 1;
     Dec(uy, uth);
     FBmp.FillRect(ux, uy, ux + charW, uy + uth, px, tydmDrawWithTransparency);
+  end;
+end;
+
+{ 4361-4405: the parts of the caption's bidi layout, within ARect; the mnemonic underline under
+  the code point the layout put it on (BidiCharSpan 4329-4359, in TTyBidiLayout.CharSpan) }
+procedure TTyPainter.DrawTextLineBidi(const ARect: TRect; const AText: string;
+  const AFont: TTyTextFont; AColor: TTyColor; AHAlign: TAlignment; AVAlign: TTextLayout;
+  AMnemonicPos: Integer);
+var
+  lay: TTyBidiLayout;
+  target: TTyTextTarget;
+  oldClip: TRect;
+  ux, uy, uth, uw, cp: Integer;
+  x1, x2, bottom, t: Single;
+begin
+  lay := BuildLineLayout(ARect, AText, AFont, AHAlign, AVAlign);
+  if lay = nil then Exit;
+  try
+    oldClip := FBmp.ClipRect;
+    FBmp.ClipRect := TRect.Intersect(oldClip, ARect);
+    try
+      if BitmapTextTarget(FBmp, target) then
+        lay.DrawText(target, InkOf(AColor));
+      if (AMnemonicPos >= 1) and (AMnemonicPos <= Length(AText)) then
+      begin
+        cp := TTyBidiLayout.CodePointCount(AText, AMnemonicPos - 1);
+        if lay.CharSpan(cp, x1, x2, bottom) then
+        begin
+          ux := Round(x1);
+          t := x2 - x1;
+          uw := Round(t);
+          uth := Scale(1);
+          if uth < 1 then uth := 1;
+          uy := Round(bottom) - uth;
+          if uw > 0 then
+            FBmp.FillRect(ux, uy, ux + uw, uy + uth, TyColorToBGRA(AColor),
+              tydmDrawWithTransparency);
+        end;
+      end;
+    finally
+      FBmp.ClipRect := oldClip;
+    end;
+  finally
+    lay.Free;
   end;
 end;
 
@@ -2933,7 +3382,7 @@ begin
               if (AFill.ImageMode = timStretch) and (bw > 0) and (bh > 0)
                 and (img.Width > 0) and (img.Height > 0) then
               begin
-                scaled := ResampledImage(img, bw * FScale, bh * FScale);
+                scaled := FineResampled(img, bw * FScale, bh * FScale);
                 if FScale > 1 then FRaster.Scale(1 / FScale, 1 / FScale);
                 paint := FRaster.Pattern(scaled, False, False, CanvasPatternFit(scaled));
               end
@@ -3024,10 +3473,27 @@ begin
   StrokePath(AColor, AWidthLogical);
 end;
 
-{ 7845-7955: StrokePath here (see the unit's header) }
+{ 7845-7955: the band by distance (the raster's StrokeByDistance); a dash, or a pen the band does not
+  draw, strokes as StrokePathKept. The kept bands (a path met again replays its coverage) are not
+  ported: speed only. }
 procedure TTyPainter.StrokePathByDistance(AColor: TTyColor; AWidthLogical: Double);
+var
+  w: Double;
 begin
-  StrokePath(AColor, AWidthLogical);
+  if FBmp = nil then Exit;
+  w := ScaleF(AWidthLogical);
+  if w <= 0 then Exit;
+  if Length(FVecDash) > 0 then
+  begin
+    StrokePathKept(AColor, AWidthLogical);
+    Exit;
+  end;
+  FRaster.LineWidth := w;
+  FRaster.SetLineDash([], 0, rdcPathEnds);
+  FRaster.SetStrokePaint(FRaster.Color(TyColorToBGRA(AColor)));
+  ApplyBlend;
+  if not FRaster.StrokeByDistance then
+    StrokePathKept(AColor, AWidthLogical);
 end;
 
 procedure TTyPainter.StrokePathGradient(const AStops: array of TTyGradStop;
@@ -3055,12 +3521,18 @@ begin
   FRaster.Stroke;
 end;
 
-{ 5884-5921 }
+{ 5884-5921. The original takes BGRA's canvas points back through the inverse of its matrix: those
+  points are the device corners less half a pixel (BGRA's canvas offset, with pixelCenteredCoordinates
+  off) and the matrix does not hold that offset, so the box comes out half a raster pixel up and left of
+  the path's own, and everything is Single: the matrix, its inverse (AffineMatrixInverse), the points
+  and the products (bgratransform.pas). The same here, one Single operation per statement. }
 function TTyPainter.PathBounds(out AX, AY, AW, AH: Double): Boolean;
+const
+  COne: Single = 1;
 var
   paths: TTyRasterPaths;
-  inv: TTyRasterMatrix;
-  q: TTyRasterPoint;
+  m: TTyRasterMatrix;
+  s11, s12, s13, s21, s22, s23, det, f, t, u, l11, l12, l21, l22, r13, r23, px, py, qx, qy: Single;
   i, k: Integer;
   x0, y0, x1, y1: Double;
 begin
@@ -3069,23 +3541,56 @@ begin
   if FBmp = nil then Exit;
   paths := FRaster.CurrentPath;
   if Length(paths) = 0 then Exit;
-  TyRasterInverse(FRaster.CurrentMatrix, inv);
+  m := FRaster.CurrentMatrix;
+  s11 := m[1, 1]; s12 := m[1, 2]; s13 := m[1, 3];
+  s21 := m[2, 1]; s22 := m[2, 2]; s23 := m[2, 3];
+  t := s11 * s22;
+  u := s12 * s21;
+  det := t - u;
+  if det = 0 then Exit;
+  f := COne / det;
+  l11 := s22 * f;
+  t := -s12;
+  l12 := t * f;
+  t := -s21;
+  l21 := t * f;
+  l22 := s11 * f;
+  { linearInverse * AffineMatrixTranslation(-M[1,3], -M[2,3]) }
+  t := -s13;
+  u := -s23;
+  t := l11 * t;
+  u := l12 * u;
+  r13 := t + u;
+  t := -s13;
+  u := -s23;
+  t := l21 * t;
+  u := l22 * u;
+  r23 := t + u;
   x0 := 0; y0 := 0; x1 := 0; y1 := 0;
   for k := 0 to High(paths) do
     for i := 0 to High(paths[k]) do
     begin
-      q := TyRasterApply(inv, paths[k][i].X, paths[k][i].Y);
+      px := paths[k][i].X - 0.5;
+      py := paths[k][i].Y - 0.5;
+      t := px * l11;
+      u := py * l12;
+      qx := t + u;
+      qx := qx + r13;
+      t := px * l21;
+      u := py * l22;
+      qy := t + u;
+      qy := qy + r23;
       if not Result then
       begin
-        x0 := q.X; x1 := q.X; y0 := q.Y; y1 := q.Y;
+        x0 := qx; x1 := qx; y0 := qy; y1 := qy;
         Result := True;
       end
       else
       begin
-        if q.X < x0 then x0 := q.X;
-        if q.X > x1 then x1 := q.X;
-        if q.Y < y0 then y0 := q.Y;
-        if q.Y > y1 then y1 := q.Y;
+        if qx < x0 then x0 := qx;
+        if qx > x1 then x1 := qx;
+        if qy < y0 then y0 := qy;
+        if qy > y1 then y1 := qy;
       end;
     end;
   if not Result then Exit;
@@ -3389,6 +3894,7 @@ initialization
 
 finalization
   FreeAndNil(GImgCache);
+  FreeAndNil(GShadowCache);
   GTargets := nil;
   GRasterCanvases := nil;
 
