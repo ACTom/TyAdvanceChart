@@ -88,8 +88,8 @@ CORE CHECK FAILED (exit code 1). --write then rewrites CHECKSUMS and CONDITIONAL
 delphi/tests/expected/core.txt from the transcript,
 only after CORE CHECK OK. It may keep or lower the recorded number of conditional directives, never
 raise it: more directives than CONDITIONALS records stop run at the start, and raising the number is
-a deliberate edit of that file by hand. A unit that breaks verify's rule about tyControls.Compiler.inc
-stops run at the start too.
+a deliberate edit of that file by hand. A unit that breaks verify's rule about tyControls.Compiler.inc,
+or a file with a line longer than LINE_LIMIT bytes, stops run at the start too.
 
 The pristine results and the pristine transcript are kept in <work>/cache/<baseline>-<digest>.json,
 the digest taken from the ids in HEAD of everything the chart's test runner is built from or reads
@@ -900,7 +900,8 @@ def snapshot_copy(args):
                     os.path.join(args.transcript_snapshot, TRANSCRIPT_FIXTURES))
     sites = conditional_sites(args.snapshot)
     problems = (check_baseline(args.snapshot) + check_units(args.snapshot) + check_unit_settings(args.snapshot)
-                + check_conditional_limit(args.snapshot, sites) + check_projects())
+                + check_line_lengths(args.snapshot) + check_conditional_limit(args.snapshot, sites)
+                + check_projects())
     if problems:
         print_sites(sites)
         raise CheckFailed("\n".join(problems))
