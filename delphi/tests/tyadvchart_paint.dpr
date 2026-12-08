@@ -24,13 +24,14 @@
   more than 100 fonts had been measured). A BGRA bug; the scenes and the painter's own answers stay under
   100 fonts each, and the answers are taken before the text cases.
 
-  With --bench it draws the five workloads of tyadvchart_paint.bench.inc, 1200 x 800 each, three times
+  With --bench it draws the seven workloads of tyadvchart_paint.bench.inc, 1200 x 800 each, three times
   to warm up and fifteen times measured, and prints 'bench <workload> <median ms>' for each, then BENCH
   END.
 
   FPC builds it with tyadvchart_paint.lpi (lazbuild with a private configuration that links TyControls,
-  whose painter it draws with); dcc32 and dcc64 build this file with the probe's paths (delphi/painter,
-  the core copy). So the source is neutral: the only per-compiler parts are the uses clause, the names
+  whose painter it draws with, and the chart's own units from source/ and source/lazarus/ for the large
+  batches); dcc32 and dcc64 build this file with the probe's paths (delphi/painter, delphi/chart, the core
+  copy). So the source is neutral: the only per-compiler parts are the uses clause, the names
   of the bitmap and pixel types (BGRABitmap's on FPC, tyControls.Bitmap's on Delphi), the four hooks of
   the text transcript whose first parameter differs (an LCL canvas or a BGRA bitmap on Lazarus, a
   TTyTextFont on Delphi), the encoding of a string from code points, and the writing of the transcript
@@ -38,7 +39,8 @@
 
   The scenes come from TyControls' tests (test.painter.vector, test.devicescale.painter at 2x), the
   chart's (canvasblend, shadows, linescanvas, textdash, multiline, fontstyle) and fill what those leave
-  out (tyadvchart_paint.gaps.inc); each file says where. The probe checks that every member of the
+  out (tyadvchart_paint.gaps.inc); the chart's large batches go through its Render
+  (tyadvchart_paint.large.inc); each file says where. The probe checks that every member of the
   painter the chart uses, and every blend operator, is named in these sources.
 
   This file is ASCII: non-ASCII text is built from code points by U. }
@@ -68,6 +70,13 @@ uses
   tyControls.TextSource.Gdi,
   tyControls.PainterText,
   {$ENDIF}
+  { the chart's large batches (tyadvchart_paint.large.inc), before the painter so that its names win }
+  tyControls.AdvanceChart.Types,
+  tyControls.AdvanceChart.Shape,
+  tyControls.AdvanceChart.Paint,
+  tyControls.AdvanceChart.Large,
+  tyControls.AdvanceChart.Symbol,
+  tyControls.AdvanceChart.Render,
   tyControls.Types,
   tyControls.Painter;
 
@@ -352,6 +361,7 @@ end;
 {$I tyadvchart_paint.chart.inc}
 {$I tyadvchart_paint.gaps.inc}
 {$I tyadvchart_paint.text.inc}
+{$I tyadvchart_paint.large.inc}
 
 procedure RunScene(const S: TScene);
 var
@@ -509,6 +519,7 @@ begin
   AddChartScenes;
   AddGapScenes;
   AddTextScenes;
+  AddLargeScenes;
 end;
 
 procedure RunScenes;

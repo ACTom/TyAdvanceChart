@@ -58319,3 +58319,4 @@ A	color	4	2,3,4,1
 A	faststrokes	main thread	hairline differ	band differ
 A	faststrokes	other thread	hairline same	band same
 A	manyequaly	60001 rects	40 px inked	middle 30,30,30,255
+A	largefastpaths	a batch of bars filled and stroked	2

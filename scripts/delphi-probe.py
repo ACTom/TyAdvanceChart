@@ -121,7 +121,8 @@ AdvanceChart.FastBatch, AdvanceChart.DeepSame).
                  per compiler the scenes drawn, the transcript's result and the scenes' (with --verbose,
                  every scene's numbers).
 --bench          with --paint: decision 13's workloads instead (a typical frame, 5 polylines of 2000 points,
-                 20000 scatter symbols, 600 bars, 300 texts at 12 px, all at 1200 x 800; the program's
+                 20000 scatter symbols, 600 bars, 300 texts at 12 px, and through the chart's Render a large
+                 bar series of 20000 and a large scatter of 50000, all at 1200 x 800; the program's
                  --bench: 3 runs to warm up, then the median of 15), for FPC against TyControls' painter,
                  dcc64, dcc32 (informational) and FPC against the carved painter: the TyControls tree --pcp
                  links, copied and carved by scripts/core-copy-check.py carve, built in a private
@@ -1103,7 +1104,7 @@ PAINT_MAD = 2.0
 PAINT_ISOLATED = 0.1
 # plan decision 13: the workloads; dcc64 no slower than FPC, and FPC against the carved painter no slower than
 # BENCH_CARVED times FPC against the original
-BENCH_WORKLOADS = ['frame', 'polylines', 'scatter', 'bars', 'texts']
+BENCH_WORKLOADS = ['frame', 'polylines', 'scatter', 'bars', 'texts', 'largebars', 'largescatter']
 BENCH_CARVED = 1.05
 # one pass of each program is not steady enough on a desktop machine: over three probe runs of one pass each
 # (2026-12-08) the carved/original ratio of a workload moved between 0.84 and 1.28, and which workload broke
@@ -1265,6 +1266,14 @@ def paint_build_fpc(args, pcp, tmp, label):
     for name in os.listdir(PAINT_DIR):
         if name.startswith('tyadvchart_paint.') and name.endswith(('.dpr', '.lpi', '.inc')):
             shutil.copyfile(os.path.join(PAINT_DIR, name), os.path.join(src, name))
+    # the chart's own units (the large batches, tyadvchart_paint.large.inc) come from source/ and
+    # source/lazarus/, which the lpi names from delphi/tests/: the copy names them absolutely
+    lpi = os.path.join(src, os.path.basename(PAINT_LPI))
+    with open(lpi, 'rb') as f:
+        text = f.read()
+    text = text.replace(b'../../source', os.path.join(ROOT, 'source').replace('\\', '/').encode('utf-8'))
+    with open(lpi, 'wb') as f:
+        f.write(text)
     log = os.path.join(tmp, 'lazbuild.log')
     code = lazbuild(args, pcp, [os.path.join(src, os.path.basename(PAINT_LPI))], tmp, log)
     if code != 0:
@@ -1749,7 +1758,7 @@ def main():
                          "with dcc32 and dcc64 (delphi/painter); compare every scene with decision 12's metric and "
                          "the text transcript line by line")
     ap.add_argument('--bench', action='store_true',
-                    help="with --paint: the five workloads instead (FPC, dcc64, dcc32, FPC against the carved "
+                    help="with --paint: the seven workloads instead (FPC, dcc64, dcc32, FPC against the carved "
                          "painter)")
     ap.add_argument('--pcp', default=os.environ.get('TY_PCP'),
                     help='with --paint: the private Lazarus configuration that links TyControls, BGRABitmap and '

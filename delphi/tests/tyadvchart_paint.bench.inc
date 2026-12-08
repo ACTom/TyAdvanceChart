@@ -1,4 +1,4 @@
-{ THE WORKLOADS of the performance comparison (plan decision 13): five frames at 1200 x 800 drawn as the
+{ THE WORKLOADS of the performance comparison (plan decision 13): seven frames at 1200 x 800 drawn as the
   chart draws -- on its white ground, Canvas2D.linearBlend on, FastStrokes on -- each three times to warm
   up, then fifteen times measured; the median of the fifteen, in milliseconds, from BeginPaintOnScaled to
   EndPaint (the ground is laid before the clock starts). The same calls on both sides; the numbers come
@@ -8,7 +8,10 @@
   - polylines: five polylines of 2000 points, 1.5 px, round joins;
   - scatter: 20000 circle symbols of radius 3 to 6, at alpha 0.8;
   - bars: 600 bars, filled, with a 1 px border;
-  - texts: 300 captions at 12 px. }
+  - texts: 300 captions at 12 px;
+  - largebars: a bar series in large mode, 20,000 bars, through AdvanceChart.Render (its large-batch fast
+    path: tyadvchart_paint.large.inc);
+  - largescatter: a scatter series in large mode, 50,000 circles of size 5, the same way. }
 
 const
   BenchW = 1200;
@@ -229,6 +232,18 @@ begin
   Writeln('bench ', AName, ' ', Format('%.3f', [runs[7] * 1000.0 / TickFrequency]));
 end;
 
+procedure BenchLargeBars(P: TTyPainter);
+begin
+  TyRenderElement(P, LargeElement(LargeBars(20000, 50, 1100 / 20000, 780, 740, 0.7 * 1100 / 20000, 0, 111),
+    Cardinal(BenchSeries[0]), 0, 0, 1));
+end;
+
+procedure BenchLargeScatter(P: TTyPainter);
+begin
+  TyRenderElement(P, LargeElement(LargeSymbols(50000, tsyCircle, 5, 5, False, BenchW, BenchH, 112),
+    Cardinal(BenchSeries[1]), 0, 0, 1));
+end;
+
 procedure RunBench;
 begin
   BenchOne('frame', BenchFrame);
@@ -236,4 +251,6 @@ begin
   BenchOne('scatter', BenchScatter);
   BenchOne('bars', BenchBars);
   BenchOne('texts', BenchTexts);
+  BenchOne('largebars', BenchLargeBars);
+  BenchOne('largescatter', BenchLargeScatter);
 end;

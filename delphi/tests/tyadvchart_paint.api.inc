@@ -3,7 +3,8 @@
   PathBounds and PathContains (test.painter.vector's hit tests, and at 2x test.devicescale.painter's),
   the canvas helpers with no canvas (TyCanvasDeviceScale, TyCanvasRect, TyDrawRasterBitmap: phase 3
   brings the framework's canvases), TyColorToBGRA, FastStrokes and StrokePathByDistance on another
-  thread, and a fill whose edges share their y by the hundred thousand. One line each, 'A' and a tab first; numbers that
+  thread, a fill whose edges share their y by the hundred thousand, and how often the chart's large-batch
+  fast path draws (tyadvchart_paint.large.inc). One line each, 'A' and a tab first; numbers that
   are not whole with four decimals. }
 
 function ApiF(AValue: Double): string;
@@ -148,6 +149,31 @@ begin
   end;
 end;
 
+{ How many times AdvanceChart.Render drew through the large-batch fast path (its layer: FastBatch) for one
+  batch of bars that is filled and stroked: once for the fill, once for the pen. }
+function ApiLargeFastPaths: string;
+var
+  bmp: TTyBitmap;
+  p: TTyPainter;
+  n0: Integer;
+begin
+  bmp := NewBitmap(60, 40, TyRGBA(255, 255, 255, 255));
+  try
+    p := TTyPainter.Create;
+    try
+      p.BeginPaintOn(nil, Rect(0, 0, 60, 40), 96, bmp);
+      n0 := TyAdvChartLargeFastPathsForTest;
+      TyRenderElement(p, LargeElement(LargeBars(10, 5, 5, 35, 25, 3, 0, 7), CLargeBlue, CLargeDark, 1, 1));
+      Result := IntToStr(TyAdvChartLargeFastPathsForTest - n0);
+      p.EndPaint;
+    finally
+      p.Free;
+    end;
+  finally
+    bmp.Free;
+  end;
+end;
+
 procedure ApiTranscript(AOut: TStrings);
 const
   { 81 fonts in all (three PPIs, the last at 2x too: 96, 144, 192 raster), under BGRA's 100 (see the
@@ -287,4 +313,5 @@ begin
     th.Free;
   end;
   AOut.Add('A'#9'manyequaly'#9 + ApiManyEqualY);
+  AOut.Add('A'#9'largefastpaths'#9'a batch of bars filled and stroked'#9 + ApiLargeFastPaths);
 end;
