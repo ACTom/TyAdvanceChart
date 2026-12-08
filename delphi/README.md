@@ -91,7 +91,7 @@ in `source/lazarus/`, which no dcc path holds; `source/` itself stays neutral (`
   `data:` URLs, the host's resolver, registered bitmaps) or answering "no list"; an `image://name/index`
   reference goes to the host's resolver.
 - `tyControls.AdvanceChart.FastBatch`: `TyFastBatchAvailable` answers `False`, and Render draws a large
-  batch through the painter's ordinary path (Known differences, The painter).
+  batch through the painter's ordinary path, much more slowly (Known differences, The painter).
 - `tyControls.AdvanceChart.DeepSame`: `TyDeepSame`, which `DirtyRect`'s change detection asks, over
   Delphi's extended RTTI where the Lazarus side reads FPC's (Known differences, The painter).
 
@@ -498,18 +498,53 @@ no tolerance; no scene is pinned. Each item says what differs, why, what a user 
   (Render's `PaintLargeInTiles`). Delphi takes neither and draws every large batch through the painter's
   ordinary path, the one Lazarus takes for a batch with a shadow, a blend mode or a transform. Why: the
   layer is BGRABitmap's engine, and the tiles reach it through Render. What a user sees: a large series
-  drawn as that ordinary path draws it. How its speed compares with Lazarus's is not measured: the
-  performance comparison (tests/, below) times the painter on its own, without Render, so neither side
-  takes the fast path there. There dcc64 was faster than FPC on all five workloads (ms, the least of five
-  medians of 15 runs after 3 to warm up; one machine's numbers, a desktop under Windows 10):
+  drawn as that ordinary path draws it, and drawn slowly, a large bar series above all. Render does not
+  run under Delphi before phase 3, so the cost was measured on Lazarus, with two builds of the chart's
+  bench (1200 x 800, `large: true`, `progressive: 0`), one with `TyFastBatchAvailable` answering `True`
+  as Lazarus does and one answering `False` as Delphi does, run five rounds in turn; each workload is the
+  least of five medians of 9 runs after 3 to warm up (ms; one machine's numbers, a desktop under
+  Windows 10, other work running):
+
+  | Workload | Fast path (Lazarus) | Ordinary path (Delphi) | Times |
+  |---|---|---|---|
+  | scatter, 20,000 symbols of size 3 | 56.118 | 286.798 | 5.1 |
+  | scatter, 100,000 | 176.168 | 1733.268 | 9.8 |
+  | bar, 5,000 | 86.385 | 8184.733 | 94.7 |
+  | bar, 50,000 | 584.654 | 175196.375 | 299.7 |
+
+  The whole batch is one path, and the antialiased filler's work grows with the edges each row crosses
+  (not profiled). Tiling cuts the path but not the edges a row crosses when the bars span the plot:
+  opening Render's tiles to Delphi alone (that branch without the `TyFastBatchAvailable` test, three
+  runs) gives 187.245, 1100.649, 2174.577 and 85603.664 ms for the four workloads, two to four times
+  faster on bars and still 25 to 150 times the fast path. The port is not the slow part, the one path
+  is: filling one such path, the Delphi painter is faster than TyControls' (the paint program's bench in
+  a scratch build, one path of 20,000 or 100,000 circles of radius 1.5 or of 5,000 or 50,000 bars on one
+  foot, filled once; ms, the median of 5 runs after 1 to warm up, the 50,000 bars one run):
+
+  | One path of | FPC, TyControls on BGRABitmap | dcc64 | dcc32 |
+  |---|---|---|---|
+  | 20,000 circles | 468.174 | 338.508 | 393.434 |
+  | 100,000 circles | 2817.579 | 2085.310 | 2321.158 |
+  | 5,000 bars | 9488.361 | 6043.923 | 7800.102 |
+  | 50,000 bars | 194500.969 | 109157.803 | 134637.772 |
+
+  So a series of 50,000 bars would take close to two minutes a frame under dcc64. Phase 3 has to give
+  Delphi a large-batch path of its own before a large series is usable there (Still missing).
+
+  On ordinary workloads the Delphi painter is the faster one. The performance comparison (tests/, below)
+  times the painter without Render, so neither side takes the fast path there, and dcc64 was faster than
+  FPC on all five workloads (ms, the least of five medians of 15 runs after 3 to warm up):
 
   | Workload | FPC, TyControls on BGRABitmap | dcc64 | dcc32 |
   |---|---|---|---|
-  | frame: a typical chart frame | 24.212 | 19.670 | 22.789 |
-  | polylines: 5 of 2000 points | 264.710 | 188.696 | 240.561 |
-  | scatter: 20,000 symbols | 701.687 | 449.593 | 559.287 |
-  | bars: 600 | 135.273 | 93.041 | 126.285 |
-  | texts: 300 at 12 px | 4.709 | 2.638 | 2.536 |
+  | frame: a typical chart frame | 24.029 | 19.893 | 22.609 |
+  | polylines: 5 of 2000 points | 261.665 | 184.879 | 235.532 |
+  | scatter: 20,000 symbols | 672.696 | 436.751 | 553.339 |
+  | bars: 600 | 140.400 | 90.452 | 127.029 |
+  | texts: 300 at 12 px | 4.722 | 2.543 | 2.511 |
+
+  These are the numbers with `HairSegment`'s register variables restored (`core/README.md`); FPC against
+  the carved painter came to 0.949 to 1.024 times FPC against TyControls.
 
   Pinned: `--paint --bench` requires dcc64 no slower than FPC on each workload.
 - Canvas parameters are `TObject` (`BeginPaint`, `BeginPaintScaled`, `BeginPaintOn`, `BeginPaintOnScaled`,
@@ -618,6 +653,12 @@ here.
   painter). The text transcript runs with the memo off on both sides.
 - FPC 3.2.2 with TyControls on BGRABitmap: a radial gradient in a skewed frame, or one whose focal point
   lies outside its circle, raises `EOverflow`. The radial scenes use frames as the chart makes them.
+- BGRABitmap 11.6.6, `bgrafillinfo.pas`, `TOnePassFillPolyInfo.QuickSortByY`: it recurses into both
+  halves, and a run of edges that start on the same y (the corners on the foot of a large bar series)
+  makes it recurse once per edge. FPC's stack holds that at 50,000 bars; Delphi's 1 MB did not
+  (`EStackOverflow`), so the Delphi filler (`tyControls.Raster.Image32`) keeps the halves it owes on a
+  list, in the same order. Lazarus would overflow too on a run large enough for its own stack (not
+  measured).
 
 ## tests/
 
@@ -698,8 +739,9 @@ here.
   ellipsised, several lines). The text transcript (`.texttranscript.inc`) runs the painter's text
   routines on the cases of `.textcases.inc` (fonts, sizes, weights, PPIs, wrap widths and 71 strings, which
   `tyadvchart_paint.mkcases.py` writes) with the measuring memo off on both sides, then prints what the
-  painter answers through its own members (`.api.inc`). `.bench.inc` holds the five workloads.
-- `expected/paint.text.txt`: FPC's text transcript (58,318 lines). `expected/paint.dcc32.txt` and
+  painter answers through its own members (`.api.inc`), among them a fill of 60,001 copies of one rect,
+  whose 240,004 edges start on two rows. `.bench.inc` holds the five workloads.
+- `expected/paint.text.txt`: FPC's text transcript (58,321 lines). `expected/paint.dcc32.txt` and
   `paint.dcc64.txt`: the scenes that do not pass under that compiler, one per line, `<scene>`, tab, mad,
   tab, the share of isolated differences in per cent (both with three decimals), tab, the reason; empty
   today.
@@ -784,6 +826,10 @@ lacks is phase 3's, the frameworks, VCL and FMX together:
   canvas (reading the ground under text, `PrepareTextGround`), and helpers that turn a `TTyBitmap` into
   the framework's own bitmap and back.
 - PNG and JPEG codecs (`TyRegisterBitmapCodec`), from the framework packages.
+- A large-batch path for Delphi. Without one a large series draws 5 to 300 times slower than on Lazarus,
+  and opening Render's tiles alone is not enough (Known differences, The painter). A Delphi build of a
+  bench like `tools/advchart-bench` (Lazarus only today) should show a large series near Lazarus's speed
+  before phase 3 is done.
 - What the control does with BGRABitmap or the LCL that the neutral names do not cover: the export's JPEG
   writer (FPImage's `TFPWriterJPEG`) and WebP writer (`TBGRAWriterWebP`), in
   `tyControls.AdvanceChart.Control.Export.inc` and the control unit's uses clause, and the drawing of a
@@ -793,7 +839,7 @@ lacks is phase 3's, the frameworks, VCL and FMX together:
   FMX on other systems needs one of its own (on FMX's `TTextLayout`).
 - `tyControls.Controller` of the core copy, which needs the painter and the control classes.
 - The rest of the Delphi acceptance: whole charts compared with Lazarus (the gallery, the theme tokens),
-  a performance comparison with Lazarus on the same charts (the large-batch path among them), a check
+  a performance comparison with Lazarus on the same charts, a check
   that a Delphi build needs no DLL, FMX built with `dccosx64` and `dccosxarm64`, and the installation and
   usage documentation.
 - The other 253 units of `tests/` and `tests/support/` (250 test units, 3 support units): they need the

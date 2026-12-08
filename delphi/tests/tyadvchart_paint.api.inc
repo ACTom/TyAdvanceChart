@@ -110,7 +110,7 @@ end;
 { A path whose edges share their y by the hundred thousand, as the bars of a large bar series share their
   foot. BGRA's edge sort (TOnePassFillPolyInfo.QuickSortByY) recurses once for each edge of such a run:
   FPC's stack holds it, Delphi's 1 MB did not (EStackOverflow). 60,001 copies of one rect: their
-  120,004 corners sit on two rows, and the rect comes out filled under either fill rule. }
+  240,004 corners sit on two rows, and the rect comes out filled under either fill rule. }
 function ApiManyEqualY: string;
 const
   N = 60001;
