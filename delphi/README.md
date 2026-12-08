@@ -469,7 +469,7 @@ and what its runs give.
 ### The painter
 
 What `painter/` draws or answers otherwise than TyControls' painter on BGRABitmap. The paint scenes
-compare 231 pictures by the metric of the section tests/ below, and the text transcript 58,322 lines with
+compare 236 pictures by the metric of the section tests/ below, and the text transcript 58,349 lines with
 no tolerance; no scene is pinned. Each item says what differs, why, what a user sees and what pins it.
 
 - The edges of shapes. A fill goes through a port of BGRABitmap's antialiased filler and a stroke through a
@@ -498,17 +498,19 @@ no tolerance; no scene is pinned. Each item says what differs, why, what a user 
   drawn row by row, every row opaque, on a layer laid on the bitmap once with the element's alpha
   (`chart/tyControls.AdvanceChart.FastBatch`), as on Lazarus, and a batch with a ramp, a pattern or a dash
   goes through Render's tiles, as there. The Lazarus side draws each row with BGRABitmap's own
-  primitives; the Delphi side ports those it can word for word -- the rect fill of bars, squares, rect
-  symbols and a dense scatter's small squares (BGRABitmap's `FillRectAntialias` row by row and its solid
-  brush), and the circle filled, stroked or as a ring (`TFillEllipseInfo`, `TFillBorderEllipseInfo`) --
-  and draws the rest through the painter's raster on the layer: the border of a rect or a square, a round
-  rect, the other symbols, lines, curves, polylines and candles. Why: BGRABitmap draws those with its
-  multishape filler and its round-rectangle and border shape infos, which are not ported. What a user
-  sees: on bars, circles, triangles, lines, curves and candles nothing (the paint scenes come out
-  identical), on the others a level or so at an edge. The 22 large scenes (`.large.inc`) pass decision 12
-  with a largest mad of 0.376 (`l_roundrects`) and a largest share of isolated differences of 0.080 %
-  (`l2_rects`, a rect's border at 2x, the nearest of all scenes to the 0.1 % limit). Pinned: the paint
-  scenes.
+  primitives. The Delphi side ports two of them: the rect fill of bars, squares, rect symbols and a dense
+  scatter's small squares (BGRABitmap's `FillRectAntialias` row by row and its solid brush, byte for
+  byte), and the circle, filled through `TFillEllipseInfo` and stroked through `TFillBorderEllipseInfo`
+  (where BGRABitmap hands a stroked circle to its multishape filler: an approximation). It draws the rest
+  through the painter's raster on the layer, with the Lazarus layer's pen (a butt cap, and the bevel join
+  a BGRABitmap pen has by default): the border of a rect or a square, a round rect, the other symbols,
+  lines, curves, polylines and candles. Why: BGRABitmap draws those with its multishape filler and its
+  round-rectangle and border shape infos, which are not ported. What a user sees: of the 27 large scenes
+  (`.large.inc`), 25 come out identical or a level off at most (a largest d of 1), the same with both
+  compilers; a round rect's edge differs by up to 23 levels (`l_roundrects`, mad 0.378) and the border of
+  bars thinner than their pen by up to 20 (`l_bars_thin_stroke`, mad 0.020), with no isolated
+  difference. Pinned: the paint scenes, and the text transcript's count of fast-path runs for each large
+  scene.
 
   Why the fast path matters: without it (phase 2 had none at first, `TyFastBatchAvailable` answering
   `False`) the whole batch is one path, and the antialiased filler's work grows with the edges each row
@@ -535,17 +537,19 @@ no tolerance; no scene is pinned. Each item says what differs, why, what a user 
 
   | Workload | FPC, TyControls on BGRABitmap | dcc64 | dcc32 |
   |---|---|---|---|
-  | frame: a typical chart frame | 23.193 | 19.742 | 22.435 |
-  | polylines: 5 of 2000 points | 257.165 | 187.363 | 245.793 |
-  | scatter: 20,000 symbols | 660.910 | 434.946 | 557.025 |
-  | bars: 600 | 136.655 | 93.293 | 127.597 |
-  | texts: 300 at 12 px | 4.612 | 2.590 | 2.505 |
-  | largebars: 20,000 bars through Render | 182.690 | 175.881 | 199.657 |
-  | largescatter: 50,000 circles through Render | 378.218 | 325.254 | 508.372 |
+  | frame: a typical chart frame | 24.403 | 19.528 | 22.380 |
+  | polylines: 5 of 2000 points | 259.998 | 193.871 | 254.781 |
+  | scatter: 20,000 symbols | 678.554 | 458.810 | 575.862 |
+  | bars: 600 | 137.869 | 96.150 | 133.605 |
+  | texts: 300 at 12 px | 4.636 | 2.618 | 2.453 |
+  | largebars: 20,000 bars through Render | 192.154 | 186.829 | 210.866 |
+  | largescatter: 50,000 circles through Render | 400.005 | 342.377 | 511.355 |
 
-  dcc32, recorded only, is the slower on the two large workloads. These numbers are with `HairSegment`'s
-  register variables restored (`core/README.md`); FPC against the carved painter came to 0.960 to 1.040
-  times FPC against TyControls.
+  dcc32, recorded only, is the slower on the two large workloads, and dcc64's margin on the large bars is
+  small (2.8 %). These numbers are with `HairSegment`'s register variables restored (`core/README.md`); FPC
+  against the carved painter came to 0.994 to 1.028 times FPC against TyControls. On a loaded machine the
+  carved rule can still fail: one run of the same code under other work gave 1.060 to 1.111 on three
+  workloads, and the next run, as above, passed.
   Pinned: `--paint --bench` requires dcc64 no slower than FPC on each workload.
 - Canvas parameters are `TObject` (`BeginPaint`, `BeginPaintScaled`, `BeginPaintOn`, `BeginPaintOnScaled`,
   `TyCanvasDeviceScale`, `TyCanvasRect`, `TyDrawRasterBitmap`, `TyRegisterRasterCanvas`), where TyControls
@@ -730,23 +734,24 @@ here.
   path absolute in its copy), dcc32 and dcc64 against `painter/` and `chart/`. `tyadvchart_paint scenes DIR`
   draws every scene and writes it as raw RGBA; `tyadvchart_paint text DIR` writes the text transcript;
   `--bench` draws the workloads. The first two run in processes of their own (BGRABitmap's font cache, Bugs
-  found upstream). The 231 scenes come from TyControls' tests (`test.painter.vector`, 60 in `.vector.inc`;
+  found upstream). The 236 scenes come from TyControls' tests (`test.painter.vector`, 60 in `.vector.inc`;
   `test.devicescale.painter` at a device scale of 2, 18 in `.scale.inc`), from the chart's (canvasblend,
   shadows, linescanvas, textdash, multiline, fontstyle; 41 in `.chart.inc`), from what those leave out (71 in
   `.gaps.inc`: each of the 25 blend operators, the dash's phase, the caps and joins with the miter limit,
   radial ramps in a frame, the four repeats of a pattern, path clips nested in the state stack, the shadows of
   fills and strokes, `CastShadowOf`, the tooltip's chrome, hairlines, the pen's own matrix, the kept stroke
   and the stroke by distance), text (19 in `.text.inc`: Chinese, right to left, turned, ellipsised, several
-  lines) and the chart's large batches drawn through its Render (22 in `.large.inc`: bars thin, wide, across,
+  lines) and the chart's large batches drawn through its Render (27 in `.large.inc`: bars thin, wide, across,
   clipped, with a pen and an alpha; circles filled, stroked and as rings; a dense scatter's small squares;
-  rects, squares, round rects, triangles, diamonds; lines, curves, polylines; candles; four of them at 2x).
-  The text transcript (`.texttranscript.inc`) runs the painter's text routines on the cases of
-  `.textcases.inc` (fonts, sizes, weights, PPIs, wrap widths and 71 strings, which
+  rects, squares, round rects, triangles, diamonds; lines, curves, polylines; candles; pens wider than a row's
+  detail -- 3 px rect borders and polylines, thin bars with a pen, circles of a radius no more than half the
+  pen; five of them at 2x). The text transcript (`.texttranscript.inc`) runs the painter's text routines on
+  the cases of `.textcases.inc` (fonts, sizes, weights, PPIs, wrap widths and 71 strings, which
   `tyadvchart_paint.mkcases.py` writes) with the measuring memo off on both sides, then prints what the
   painter answers through its own members (`.api.inc`), among them a fill of 60,001 copies of one rect, whose
-  240,004 edges start on two rows, and how often Render takes the large-batch fast path for a batch filled and
-  stroked. `.bench.inc` holds the seven workloads.
-- `expected/paint.text.txt`: FPC's text transcript (58,322 lines). `expected/paint.dcc32.txt` and
+  240,004 edges start on two rows, and how often Render takes the large-batch fast path, for a batch filled
+  and stroked and for each large scene. `.bench.inc` holds the seven workloads.
+- `expected/paint.text.txt`: FPC's text transcript (58,349 lines). `expected/paint.dcc32.txt` and
   `paint.dcc64.txt`: the scenes that do not pass under that compiler, one per line, `<scene>`, tab, mad,
   tab, the share of isolated differences in per cent (both with three decimals), tab, the reason; empty
   today.
