@@ -2,8 +2,8 @@
   (the text the chart lays out by), Scale and ScaleF, the frame's DeviceScale, PPI and Opacity,
   PathBounds and PathContains (test.painter.vector's hit tests, and at 2x test.devicescale.painter's),
   the canvas helpers with no canvas (TyCanvasDeviceScale, TyCanvasRect, TyDrawRasterBitmap: phase 3
-  brings the framework's canvases), TyColorToBGRA, and FastStrokes and StrokePathByDistance on another
-  thread. One line each, 'A' and a tab first; numbers that
+  brings the framework's canvases), TyColorToBGRA, FastStrokes and StrokePathByDistance on another
+  thread, and a fill whose edges share their y by the hundred thousand. One line each, 'A' and a tab first; numbers that
   are not whole with four decimals. }
 
 function ApiF(AValue: Double): string;
@@ -104,6 +104,47 @@ begin
   except
     on E: Exception do
       Answer := 'raises ' + E.ClassName;
+  end;
+end;
+
+{ A path whose edges share their y by the hundred thousand, as the bars of a large bar series share their
+  foot. BGRA's edge sort (TOnePassFillPolyInfo.QuickSortByY) recurses once for each edge of such a run:
+  FPC's stack holds it, Delphi's 1 MB did not (EStackOverflow). 60,001 copies of one rect: their
+  120,004 corners sit on two rows, and the rect comes out filled under either fill rule. }
+function ApiManyEqualY: string;
+const
+  N = 60001;
+var
+  bmp: TTyBitmap;
+  p: TTyPainter;
+  i, x, y, inked: Integer;
+  c: TTyPixel;
+begin
+  bmp := NewBitmap(30, 8, TyRGBA(255, 255, 255, 255));
+  try
+    p := TTyPainter.Create;
+    try
+      p.BeginPaintOn(nil, Rect(0, 0, 30, 8), 96, bmp);
+      p.BeginPath;
+      for i := 1 to N do
+        p.RectPath(10, 2, 20, 6);
+      p.FillPath(TyRGBA(30, 30, 30, 255));
+      p.EndPaint;
+    finally
+      p.Free;
+    end;
+    inked := 0;
+    for y := 0 to bmp.Height - 1 do
+      for x := 0 to bmp.Width - 1 do
+      begin
+        c := bmp.GetPixel(x, y);
+        if (c.red <> 255) or (c.green <> 255) or (c.blue <> 255) then Inc(inked);
+      end;
+    c := bmp.GetPixel(15, 4);
+    Result := IntToStr(N) + ' rects'#9 + IntToStr(inked) + ' px inked'#9'middle ' + IntToStr(c.red) + ','
+      + IntToStr(c.green) + ',' + IntToStr(c.blue) + ',' + IntToStr(c.alpha);
+  finally
+    bmp.Free;
   end;
 end;
 
@@ -245,4 +286,5 @@ begin
   finally
     th.Free;
   end;
+  AOut.Add('A'#9'manyequaly'#9 + ApiManyEqualY);
 end;

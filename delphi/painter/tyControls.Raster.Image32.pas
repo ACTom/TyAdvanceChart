@@ -1359,16 +1359,36 @@ var
       Result := si;
     end;
 
+    { QuickSortByY, without its recursion. BGRA recurses into both halves, and a run of equal y -- the
+      corners every bar of a large series has on its foot -- makes that as deep as the run is long:
+      FPC's stack holds it, Delphi's 1 MB does not (some 100,000 edges). The halves still owed wait on a
+      list instead, the left one taken first as there, so Random is drawn in the same order and the
+      edges come out in the same order. }
     procedure QuickSort(ALeft, ARight: Integer);
     var
-      m: Integer;
+      m, n: Integer;
+      owed: array of Integer;
     begin
-      if ARight > ALeft + 9 then
-      begin
-        m := Partition(ALeft, ARight);
-        QuickSort(ALeft, m - 1);
-        QuickSort(m + 1, ARight);
-      end;
+      n := 0;
+      repeat
+        if ARight > ALeft + 9 then
+        begin
+          m := Partition(ALeft, ARight);
+          if n + 2 > Length(owed) then SetLength(owed, 2 * n + 64);
+          owed[n] := m + 1;
+          owed[n + 1] := ARight;
+          Inc(n, 2);
+          ARight := m - 1;
+        end
+        else if n > 0 then
+        begin
+          Dec(n, 2);
+          ALeft := owed[n];
+          ARight := owed[n + 1];
+        end
+        else
+          Break;
+      until False;
     end;
 
   begin
