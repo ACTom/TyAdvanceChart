@@ -21,7 +21,8 @@ unit tyControls.AdvanceChart.FastBatch;
     blends its own way: an approximation;
   - a rect or a square stroked, a round rect, any other symbol, a line, a polyline, a candle's line:
     through the painter's raster (tyControls.Raster) on the layer -- a path filled by the non-zero rule or
-    stroked with a butt cap, a miter join and BGRA's pen limit of 2 -- where Lazarus calls
+    stroked with a butt cap and a bevel join (a TBGRABitmap's pen: TBGRAPenStroker's default join, the
+    Lazarus side sets only the cap) -- where Lazarus calls
     RectangleAntialias, RoundRectAntialias, FillRoundRectAntialias, DrawPolyLineAntialias,
     DrawPolygonAntialias, FillPolyAntialias and DrawLineAntialias: the same shapes through the canvas'
     filler and pen (ports of BGRA's too), an approximation.
@@ -158,7 +159,10 @@ var
     h: Cardinal;
   begin
     key := UInt64(APx^) or (UInt64(AAlpha) shl 32) or (UInt64(1) shl 48);
-    h := (APx^ xor (APx^ shr 15) xor (Cardinal(AAlpha) * Cardinal(2654435761))) and (cRectMemoSize - 1);
+    { in 64 bits, as FPC computes it (2654435761 is an Int64 there): no overflow under $Q+, and the low
+      bits the mask keeps are the same }
+    h := Cardinal((UInt64(APx^) xor (UInt64(APx^) shr 15) xor (UInt64(AAlpha) * 2654435761))
+      and (cRectMemoSize - 1));
     if memo.Keys[h] = key then
     begin
       APx^ := memo.Res[h];
@@ -796,9 +800,9 @@ begin
     raster.SetFillColor(c);
     raster.SetStrokeColor(c);
     raster.LineWidth := pen;
+    { the Lazarus layer's pen: the flat cap it sets, and TBGRAPenStroker's default bevel join }
     raster.LineCap := rlcButt;
-    raster.LineJoin := rljMiter;
-    raster.MiterLimit := 2;
+    raster.LineJoin := rljBevel;
     for i := 0 to n - 1 do
     begin
       if not LargeRowBox(g, i, x0, y0, x1, y1) then Continue;

@@ -249,6 +249,31 @@ begin
   TyRenderElement(P, LargeElement(LargeCandles(80, 240, 140, 104), 0, CLargeDark, 1, 1));
 end;
 
+{ pens wider than the rows' details: a rect's border and polylines at 3 px (their corners are the pen's
+  join), thin bars with a pen wider than they are, circles of a radius no more than half the pen }
+procedure LRectsPen3(P: TTyPainter);
+begin
+  TyRenderElement(P, LargeElement(LargeSymbols(60, tsyRect, 10, 7, False, 240, 140, 105), CLargeGreen,
+    CLargeDark, 3, 1));
+end;
+
+procedure LLinesPolyPen3(P: TTyPainter);
+begin
+  TyRenderElement(P, LargeElement(LargeLines(12, True, 0, 240, 140, 106), 0, CLargeBlue, 3, 1));
+end;
+
+procedure LBarsThinStroke(P: TTyPainter);
+begin
+  TyRenderElement(P, LargeElement(LargeBars(60, 8, 3.7, 132, 118, 0.55, 0, 107), CLargeBlue, CLargeDark, 1,
+    1));
+end;
+
+procedure LCirclesFatPen(P: TTyPainter);
+begin
+  TyRenderElement(P, LargeElement(LargeSymbols(80, tsyCircle, 2, 2, False, 240, 140, 108), CLargeRed,
+    CLargeDark, 2.5, 1));
+end;
+
 procedure AddLargeScenes;
 begin
   Group(96, 1, CWhite, True, True);
@@ -270,10 +295,15 @@ begin
   Add('l_lines_curve', 240, 140, LLinesCurve);
   Add('l_lines_poly', 240, 140, LLinesPoly);
   Add('l_candles', 240, 140, LCandles);
+  Add('l_rects_pen3', 240, 140, LRectsPen3);
+  Add('l_lines_poly_pen3', 240, 140, LLinesPolyPen3);
+  Add('l_bars_thin_stroke', 240, 140, LBarsThinStroke);
+  Add('l_circles_fat_pen', 240, 140, LCirclesFatPen);
   { at 2x: the layer is device pixels }
   Group(96, 2, CWhite, True, True);
   Add('l2_bars_thin', 240, 140, LBarsThin);
   Add('l2_circles_stroke', 240, 140, LCirclesStroke);
   Add('l2_lines_curve', 240, 140, LLinesCurve);
   Add('l2_rects', 240, 140, LRects);
+  Add('l2_rects_pen3', 240, 140, LRectsPen3);
 end;

@@ -58320,3 +58320,30 @@ A	faststrokes	main thread	hairline differ	band differ
 A	faststrokes	other thread	hairline same	band same
 A	manyequaly	60001 rects	40 px inked	middle 30,30,30,255
 A	largefastpaths	a batch of bars filled and stroked	2
+A	largefastpaths	l_bars_thin	1
+A	largefastpaths	l_bars_wide	1
+A	largefastpaths	l_bars_horizontal	1
+A	largefastpaths	l_bars_alpha_stroke	2
+A	largefastpaths	l_bars_clip	1
+A	largefastpaths	l_circles	1
+A	largefastpaths	l_circles_stroke	2
+A	largefastpaths	l_circles_ring	1
+A	largefastpaths	l_boost	1
+A	largefastpaths	l_rects	2
+A	largefastpaths	l_squares	1
+A	largefastpaths	l_roundrects	2
+A	largefastpaths	l_triangles	1
+A	largefastpaths	l_diamonds	2
+A	largefastpaths	l_lines	1
+A	largefastpaths	l_lines_curve	1
+A	largefastpaths	l_lines_poly	1
+A	largefastpaths	l_candles	1
+A	largefastpaths	l_rects_pen3	2
+A	largefastpaths	l_lines_poly_pen3	1
+A	largefastpaths	l_bars_thin_stroke	2
+A	largefastpaths	l_circles_fat_pen	2
+A	largefastpaths	l2_bars_thin	1
+A	largefastpaths	l2_circles_stroke	2
+A	largefastpaths	l2_lines_curve	1
+A	largefastpaths	l2_rects	2
+A	largefastpaths	l2_rects_pen3	2

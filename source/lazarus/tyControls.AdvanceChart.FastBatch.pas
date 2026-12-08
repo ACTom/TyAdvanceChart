@@ -10,8 +10,8 @@ unit tyControls.AdvanceChart.FastBatch;
   Moved out of AdvanceChart.Render as it stood: it is BGRA's brush engine and
   primitives through and through. Render asks TyFastBatchAvailable before it
   takes the path and draws the batch through the painter's own path
-  otherwise. The Delphi twin of this unit (same name, another folder)
-  answers False. }
+  otherwise. The Delphi twin of this unit (same name, delphi/chart/) draws
+  the same way, with ports of these primitives and the painter's raster. }
 interface
 
 uses

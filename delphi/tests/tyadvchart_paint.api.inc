@@ -174,6 +174,43 @@ begin
   end;
 end;
 
+{ The large scenes (tyadvchart_paint.large.inc) drawn again as RunScene draws them, each answering how many
+  times Render took the large-batch fast path for it: the scenes compare the pixels, this the path (the
+  ordinary path draws most of them within the metric too). }
+procedure ApiLargeScenes(AOut: TStrings);
+var
+  i, n0: Integer;
+  bmp: TTyBitmap;
+  p: TTyPainter;
+  sc: TTyCanvasScale;
+  S: TScene;
+begin
+  SetLength(GScenes, 0);
+  AddLargeScenes;
+  for i := 0 to High(GScenes) do
+  begin
+    S := GScenes[i];
+    sc.Scale := S.Scale;
+    sc.DeviceUnits := False;
+    bmp := NewBitmap(S.W * S.Scale, S.H * S.Scale, S.Ground);
+    p := TTyPainter.Create;
+    try
+      p.BeginPaintOnScaled(nil, Rect(0, 0, S.W, S.H), S.PPI, bmp, sc);
+      if S.Linear then
+        p.Bitmap.Canvas2D.linearBlend := True;
+      p.FastStrokes := S.Fast;
+      n0 := TyAdvChartLargeFastPathsForTest;
+      S.Proc(p);
+      AOut.Add('A'#9'largefastpaths'#9 + S.Name + #9 + IntToStr(TyAdvChartLargeFastPathsForTest - n0));
+      p.EndPaint;
+    finally
+      p.Free;
+      bmp.Free;
+    end;
+  end;
+  SetLength(GScenes, 0);
+end;
+
 procedure ApiTranscript(AOut: TStrings);
 const
   { 81 fonts in all (three PPIs, the last at 2x too: 96, 144, 192 raster), under BGRA's 100 (see the
@@ -314,4 +351,5 @@ begin
   end;
   AOut.Add('A'#9'manyequaly'#9 + ApiManyEqualY);
   AOut.Add('A'#9'largefastpaths'#9'a batch of bars filled and stroked'#9 + ApiLargeFastPaths);
+  ApiLargeScenes(AOut);
 end;
