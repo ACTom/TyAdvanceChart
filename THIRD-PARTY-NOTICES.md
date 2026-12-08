@@ -566,14 +566,15 @@ The upstream licence, in full:
 
 ---
 
-## BGRABitmap — `delphi/painter/`
+## BGRABitmap — `delphi/painter/`, `delphi/chart/`
 
 Upstream: <https://github.com/bgrabitmap/bgrabitmap> · BGRABitmap 11.6.6, the version TyControls
 591575de builds with, by Johann Elsass ("circular") and contributors.
 
-The Delphi painter under `delphi/painter/` draws what TyControls' painter draws with BGRABitmap, and to
-give the same pixels it carries code translated from BGRABitmap into Delphi. Each unit's header says so,
-and each routine names the BGRABitmap file and lines it follows:
+The Delphi painter under `delphi/painter/` draws what TyControls' painter draws with BGRABitmap, and the
+chart's large-batch fast path under `delphi/chart/` what the chart's Lazarus side draws with it; to give
+the same pixels they carry code translated from BGRABitmap into Delphi. Each unit's header says so, and
+each routine names the BGRABitmap file and lines it follows:
 
 - `tyControls.Bitmap`: the pixel arithmetic of `bgrablend.pas` (`DrawPixelInlineWithAlphaCheck`,
   `DrawPixelInlineNoAlphaCheck`, `DrawExpandedPixelInlineNoAlphaCheck`, `FastBlendPixelInline`,
@@ -613,7 +614,13 @@ and each routine names the BGRABitmap file and lines it follows:
   `dev/parseunicode` program from files of the Unicode Character Database, of version 13.0.0 in
   BGRABitmap 11.6.6 (© Unicode, Inc.; for their terms the files name
   <http://www.unicode.org/terms_of_use.html>). BGRABitmap ships no notice of its own for the tables;
-  this records where they come from.
+  Unicode's licence for its data files follows below (Unicode — `license.txt`).
+- `tyControls.AdvanceChart.FastBatch` (`delphi/chart/`, the chart's large-batch fast path): the rect fill
+  of `bgrapolygon.pas`'s `FillShapeAntialias` over `bgrafillinfo.pas`'s `TFillRectangleInfo`, row by row,
+  laid with the solid brush of `bgrablend.pas` (`BGRASolidBrushDrawPixels`); the ellipse and its border
+  (`TFillEllipseInfo`, `TFillBorderEllipseInfo` of `bgrafillinfo.pas`) through `FillShapeAntialias`'
+  curved branch and `density256.inc`; and the choice `EllipseAntialias` makes between them
+  (`bgradefaultbitmap.pas`).
 
 BGRABitmap states its licence in `COPYING.modifiedLGPL.txt`, which applies to all its units: the GNU
 Lesser General Public License (its `COPYING.LGPL.txt` is version 3) with a special exception for
@@ -626,7 +633,7 @@ Public License (<https://www.gnu.org/licenses/gpl-3.0.html>), whose text BGRABit
 either.
 
 **You would ship this with a program built with Delphi that uses the painter** (`tyControls.Painter`,
-or one of the units named above). The exception lets such a program link them under terms of your
+or one of the units named above, `tyControls.AdvanceChart.FastBatch` among them). The exception lets such a program link them under terms of your
 choice; changes to these units stay under the same licence. A Delphi build of `TTyAdvanceChart` itself
 is not possible yet (see `delphi/README.md`). Lazarus never sees `delphi/`: a Lazarus build links
 BGRABitmap itself, through TyControls.
@@ -827,6 +834,55 @@ whether future versions of the GNU Lesser General Public License shall
 apply, that proxy's public statement of acceptance of any version is
 permanent authorization for you to choose that version for the
 Library.
+```
+
+### Unicode — `license.txt`
+
+The tables in `tyControls.PainterBidi` come from the Unicode Character Database (above). Unicode
+publishes the licence of its data files at <https://www.unicode.org/license.txt>; this is its text as
+fetched on 2026-12-08. **You would ship this with a program built with Delphi that uses the painter**,
+as with BGRABitmap's code above.
+
+```
+UNICODE LICENSE V3
+
+COPYRIGHT AND PERMISSION NOTICE
+
+Copyright © 1991-2026 Unicode, Inc.
+
+NOTICE TO USER: Carefully read the following legal agreement. BY
+DOWNLOADING, INSTALLING, COPYING OR OTHERWISE USING DATA FILES, AND/OR
+SOFTWARE, YOU UNEQUIVOCALLY ACCEPT, AND AGREE TO BE BOUND BY, ALL OF THE
+TERMS AND CONDITIONS OF THIS AGREEMENT. IF YOU DO NOT AGREE, DO NOT
+DOWNLOAD, INSTALL, COPY, DISTRIBUTE OR USE THE DATA FILES OR SOFTWARE.
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of data files and any associated documentation (the "Data Files") or
+software and any associated documentation (the "Software") to deal in the
+Data Files or Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, and/or sell
+copies of the Data Files or Software, and to permit persons to whom the
+Data Files or Software are furnished to do so, provided that either (a)
+this copyright and permission notice appear with all copies of the Data
+Files or Software, or (b) this copyright and permission notice appear in
+associated Documentation.
+
+THE DATA FILES AND SOFTWARE ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY
+KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT OF
+THIRD PARTY RIGHTS.
+
+IN NO EVENT SHALL THE COPYRIGHT HOLDER OR HOLDERS INCLUDED IN THIS NOTICE
+BE LIABLE FOR ANY CLAIM, OR ANY SPECIAL INDIRECT OR CONSEQUENTIAL DAMAGES,
+OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS,
+WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION,
+ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THE DATA
+FILES OR SOFTWARE.
+
+Except as contained in this notice, the name of a copyright holder shall
+not be used in advertising or otherwise to promote the sale, use or other
+dealings in these Data Files or Software without prior written
+authorization of the copyright holder.
 ```
 
 ## Free Pascal's Random — `delphi/painter/tyControls.Raster.Image32.pas`

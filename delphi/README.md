@@ -90,8 +90,10 @@ in `source/lazarus/`, which no dcc path holds; `source/` itself stays neutral (`
   Lazarus unit declares, forwarded to `source/tyControls.AdvanceChart.ImageCache.pas` (the neutral part:
   `data:` URLs, the host's resolver, registered bitmaps) or answering "no list"; an `image://name/index`
   reference goes to the host's resolver.
-- `tyControls.AdvanceChart.FastBatch`: `TyFastBatchAvailable` answers `False`, and Render draws a large
-  batch through the painter's ordinary path, much more slowly (Known differences, The painter).
+- `tyControls.AdvanceChart.FastBatch`: the large-batch fast path: a large batch of flat colours drawn
+  row by row on a layer laid on the bitmap once, as the Lazarus side does with BGRABitmap's primitives;
+  the rect fill and the circles are ports of those, the rest goes through the painter's raster (Known
+  differences, The painter).
 - `tyControls.AdvanceChart.DeepSame`: `TyDeepSame`, which `DirtyRect`'s change detection asks, over
   Delphi's extended RTTI where the Lazarus side reads FPC's (Known differences, The painter).
 
@@ -107,8 +109,8 @@ compares it byte for byte (`THIRD-PARTY-NOTICES.md`). What the painter still tak
 upstream) so that nothing stroked through Image32 is widened. No shape goes through Image32 any more: its
 exact-area coverage left edge pixels a level or two off BGRABitmap's and slivers of alpha 1 at a shape's
 extremes, so the raster ports BGRABitmap's filler instead, and no unit uses `tyImg32.Draw`, where that
-rasteriser came from. Whether Image32 stays for storage and BMP reading alone, and
-`tyControls.Raster.Image32` keeps its name, is still to be decided.
+rasteriser came from. Image32 stays for the storage and the BMP reader, and `tyControls.Raster.Image32`
+keeps its name (decided 2026-12-08).
 
 ## Registering what a program brings
 
@@ -467,19 +469,19 @@ and what its runs give.
 ### The painter
 
 What `painter/` draws or answers otherwise than TyControls' painter on BGRABitmap. The paint scenes
-compare 209 pictures by the metric of the section tests/ below, and the text transcript 58,318 lines with
+compare 231 pictures by the metric of the section tests/ below, and the text transcript 58,322 lines with
 no tolerance; no scene is pinned. Each item says what differs, why, what a user sees and what pins it.
 
-- The edges of shapes. A fill goes through a port of BGRABitmap's antialiased filler and a stroke through
-  a port of its pen, so the coverage is BGRABitmap's, word for word where the port computes in Single as
+- The edges of shapes. A fill goes through a port of BGRABitmap's antialiased filler and a stroke through a
+  port of its pen, so the coverage is BGRABitmap's, word for word where the port computes in Single as
   BGRABitmap does (the filler, the arcs with its sine table, the canvas' half-pixel offset). What is this
   tree's own code computes in Double where BGRABitmap uses Single: the pen, the paints and the matrices,
   patterns under a matrix, radial gradients in a frame, and the clip (a clip that is a rectangle on whole
   pixels is kept as a rectangle, with no mask). So a pixel may differ by a level here and there. Of the 209
-  scenes, 153 come out identical with both compilers; the largest mad is 0.335 and the largest share of
-  isolated differences 0.035 % (`g_tooltip_plain`, the next item), where a scene may have 2.0 and 0.1 %.
-  dcc32 and dcc64 draw the same but for two scenes, by one level. A user sees nothing. Pinned: the paint
-  scenes.
+  scenes that draw through the painter alone, 153 come out identical with both compilers; the largest mad is
+  0.335 and the largest share of isolated differences 0.035 % (`g_tooltip_plain`, the next item), where a
+  scene may have 2.0 and 0.1 %. dcc32 and dcc64 draw the same but for two scenes, by one level. A user sees
+  nothing. Pinned: the paint scenes.
 - The tooltip's chrome (`FillBackground`, `StrokeBorder`, `DropShadow`) is drawn as BGRABitmap's own shape
   routines draw it, with two approximations: a round corner is a polygon of steps of about a pixel, where
   BGRABitmap fills an exact quarter ellipse, and the shadow's blur for a radius of 10 or more is a cascade
@@ -491,61 +493,59 @@ no tolerance; no scene is pinned. Each item says what differs, why, what a user 
   option, a file an image fill names (`tfkImage`, `tfkNineSlice`) -- does not decode: the chart draws
   without it, as it does with a picture that fails to parse, and `TTyBitmap.SaveToStreamAsPng` raises
   `ETyBitmapCodec`. Nothing pins it.
-- No large-batch fast path: `TyFastBatchAvailable` answers `False` (`chart/`). Lazarus draws a large batch
-  (an element of a series in large mode, `cskLarge`) that has no shadow, no blend mode and no transform
-  on a layer with BGRABitmap's own brushes and antialiased primitives when its fill and stroke are flat
-  colours (`source/lazarus/tyControls.AdvanceChart.FastBatch.pas`), else in tiles when tiling is on
-  (Render's `PaintLargeInTiles`). Delphi takes neither and draws every large batch through the painter's
-  ordinary path, the one Lazarus takes for a batch with a shadow, a blend mode or a transform. Why: the
-  layer is BGRABitmap's engine, and the tiles reach it through Render. What a user sees: a large series
-  drawn as that ordinary path draws it, and drawn slowly, a large bar series above all. Render does not
-  run under Delphi before phase 3, so the cost was measured on Lazarus, with two builds of the chart's
-  bench (1200 x 800, `large: true`, `progressive: 0`), one with `TyFastBatchAvailable` answering `True`
-  as Lazarus does and one answering `False` as Delphi does, run five rounds in turn; each workload is the
-  least of five medians of 9 runs after 3 to warm up (ms; one machine's numbers, a desktop under
-  Windows 10, other work running):
+- The large-batch fast path draws some shapes as approximations. A large batch of flat colours (an
+  element of a series in large mode, `cskLarge`) that has no shadow, no blend mode and no transform is
+  drawn row by row, every row opaque, on a layer laid on the bitmap once with the element's alpha
+  (`chart/tyControls.AdvanceChart.FastBatch`), as on Lazarus, and a batch with a ramp, a pattern or a dash
+  goes through Render's tiles, as there. The Lazarus side draws each row with BGRABitmap's own
+  primitives; the Delphi side ports those it can word for word -- the rect fill of bars, squares, rect
+  symbols and a dense scatter's small squares (BGRABitmap's `FillRectAntialias` row by row and its solid
+  brush), and the circle filled, stroked or as a ring (`TFillEllipseInfo`, `TFillBorderEllipseInfo`) --
+  and draws the rest through the painter's raster on the layer: the border of a rect or a square, a round
+  rect, the other symbols, lines, curves, polylines and candles. Why: BGRABitmap draws those with its
+  multishape filler and its round-rectangle and border shape infos, which are not ported. What a user
+  sees: on bars, circles, triangles, lines, curves and candles nothing (the paint scenes come out
+  identical), on the others a level or so at an edge. The 22 large scenes (`.large.inc`) pass decision 12
+  with a largest mad of 0.376 (`l_roundrects`) and a largest share of isolated differences of 0.080 %
+  (`l2_rects`, a rect's border at 2x, the nearest of all scenes to the 0.1 % limit). Pinned: the paint
+  scenes.
 
-  | Workload | Fast path (Lazarus) | Ordinary path (Delphi) | Times |
+  Why the fast path matters: without it (phase 2 had none at first, `TyFastBatchAvailable` answering
+  `False`) the whole batch is one path, and the antialiased filler's work grows with the edges each row
+  crosses. Measured on Lazarus with two builds of the chart's bench (1200 x 800, `large: true`,
+  `progressive: 0`), one with the fast path and one without, five rounds in turn, each workload the least
+  of five medians of 9 runs after 3 to warm up (ms; one machine's numbers, a desktop under Windows 10,
+  other work running):
+
+  | Workload | Fast path | Without | Times |
   |---|---|---|---|
   | scatter, 20,000 symbols of size 3 | 56.118 | 286.798 | 5.1 |
   | scatter, 100,000 | 176.168 | 1733.268 | 9.8 |
   | bar, 5,000 | 86.385 | 8184.733 | 94.7 |
   | bar, 50,000 | 584.654 | 175196.375 | 299.7 |
 
-  The whole batch is one path, and the antialiased filler's work grows with the edges each row crosses
-  (not profiled). Tiling cuts the path but not the edges a row crosses when the bars span the plot:
-  opening Render's tiles to Delphi alone (that branch without the `TyFastBatchAvailable` test, three
-  runs) gives 187.245, 1100.649, 2174.577 and 85603.664 ms for the four workloads, two to four times
-  faster on bars and still 25 to 150 times the fast path. The port is not the slow part, the one path
-  is: filling one such path, the Delphi painter is faster than TyControls' (the paint program's bench in
-  a scratch build, one path of 20,000 or 100,000 circles of radius 1.5 or of 5,000 or 50,000 bars on one
-  foot, filled once; ms, the median of 5 runs after 1 to warm up, the 50,000 bars one run):
+  Render's tiles alone (that branch without the `TyFastBatchAvailable` test, three runs) gave 187.245,
+  1100.649, 2174.577 and 85603.664 ms; and filling the same one path, the Delphi painter was no slower than
+  TyControls' (50,000 bars in one path: dcc64 109157.803 ms, FPC 194500.969 ms). So the path, not the
+  painter, was the cost, and the Delphi side now has the layer too.
 
-  | One path of | FPC, TyControls on BGRABitmap | dcc64 | dcc32 |
-  |---|---|---|---|
-  | 20,000 circles | 468.174 | 338.508 | 393.434 |
-  | 100,000 circles | 2817.579 | 2085.310 | 2321.158 |
-  | 5,000 bars | 9488.361 | 6043.923 | 7800.102 |
-  | 50,000 bars | 194500.969 | 109157.803 | 134637.772 |
-
-  So a series of 50,000 bars would take close to two minutes a frame under dcc64. Phase 3 has to give
-  Delphi a large-batch path of its own before a large series is usable there (Still missing).
-
-  On ordinary workloads the Delphi painter is the faster one. The performance comparison (tests/, below)
-  times the painter without Render, so neither side takes the fast path there, and dcc64 was faster than
-  FPC on all five workloads (ms, the least of five medians of 15 runs after 3 to warm up):
+  The performance comparison (tests/, below) times the painter's own workloads and, through Render, a large
+  bar series and a large scatter; dcc64 was faster than FPC on all seven (ms, the least of five medians of
+  15 runs after 3 to warm up):
 
   | Workload | FPC, TyControls on BGRABitmap | dcc64 | dcc32 |
   |---|---|---|---|
-  | frame: a typical chart frame | 24.029 | 19.893 | 22.609 |
-  | polylines: 5 of 2000 points | 261.665 | 184.879 | 235.532 |
-  | scatter: 20,000 symbols | 672.696 | 436.751 | 553.339 |
-  | bars: 600 | 140.400 | 90.452 | 127.029 |
-  | texts: 300 at 12 px | 4.722 | 2.543 | 2.511 |
+  | frame: a typical chart frame | 23.193 | 19.742 | 22.435 |
+  | polylines: 5 of 2000 points | 257.165 | 187.363 | 245.793 |
+  | scatter: 20,000 symbols | 660.910 | 434.946 | 557.025 |
+  | bars: 600 | 136.655 | 93.293 | 127.597 |
+  | texts: 300 at 12 px | 4.612 | 2.590 | 2.505 |
+  | largebars: 20,000 bars through Render | 182.690 | 175.881 | 199.657 |
+  | largescatter: 50,000 circles through Render | 378.218 | 325.254 | 508.372 |
 
-  These are the numbers with `HairSegment`'s register variables restored (`core/README.md`); FPC against
-  the carved painter came to 0.949 to 1.024 times FPC against TyControls.
-
+  dcc32, recorded only, is the slower on the two large workloads. These numbers are with `HairSegment`'s
+  register variables restored (`core/README.md`); FPC against the carved painter came to 0.960 to 1.040
+  times FPC against TyControls.
   Pinned: `--paint --bench` requires dcc64 no slower than FPC on each workload.
 - Canvas parameters are `TObject` (`BeginPaint`, `BeginPaintScaled`, `BeginPaintOn`, `BeginPaintOnScaled`,
   `TyCanvasDeviceScale`, `TyCanvasRect`, `TyDrawRasterBitmap`, `TyRegisterRasterCanvas`), where TyControls
@@ -725,23 +725,28 @@ here.
   not pinned.
 - `tyadvchart_paint.dpr` and `tyadvchart_paint.lpi`, with the `tyadvchart_paint.*.inc` files: the paint
   scenes, one neutral source. FPC builds it with the `.lpi` against TyControls' own painter on BGRABitmap
-  (lazbuild, with a private Lazarus configuration that links TyControls, BGRABitmap and this tree's
-  packages), dcc32 and dcc64 against `painter/`. `tyadvchart_paint scenes DIR` draws every scene and
-  writes it as raw RGBA; `tyadvchart_paint text DIR` writes the text transcript; `--bench` draws the
-  workloads. The first two run in processes of their own (BGRABitmap's font cache, Bugs found upstream).
-  The 209 scenes come from TyControls' tests (`test.painter.vector`, 60 in `.vector.inc`;
+  (lazbuild, with a private Lazarus configuration that links TyControls, BGRABitmap and this tree's packages)
+  and with the chart's own units from `source/` and `source/lazarus/` (the probe makes the `.lpi`'s relative
+  path absolute in its copy), dcc32 and dcc64 against `painter/` and `chart/`. `tyadvchart_paint scenes DIR`
+  draws every scene and writes it as raw RGBA; `tyadvchart_paint text DIR` writes the text transcript;
+  `--bench` draws the workloads. The first two run in processes of their own (BGRABitmap's font cache, Bugs
+  found upstream). The 231 scenes come from TyControls' tests (`test.painter.vector`, 60 in `.vector.inc`;
   `test.devicescale.painter` at a device scale of 2, 18 in `.scale.inc`), from the chart's (canvasblend,
-  shadows, linescanvas, textdash, multiline, fontstyle; 41 in `.chart.inc`), from what those leave out
-  (71 in `.gaps.inc`: each of the 25 blend operators, the dash's phase, the caps and joins with the miter
-  limit, radial ramps in a frame, the four repeats of a pattern, path clips nested in the state stack, the
-  shadows of fills and strokes, `CastShadowOf`, the tooltip's chrome, hairlines, the pen's own matrix,
-  the kept stroke and the stroke by distance) and text (19 in `.text.inc`: Chinese, right to left, turned,
-  ellipsised, several lines). The text transcript (`.texttranscript.inc`) runs the painter's text
-  routines on the cases of `.textcases.inc` (fonts, sizes, weights, PPIs, wrap widths and 71 strings, which
+  shadows, linescanvas, textdash, multiline, fontstyle; 41 in `.chart.inc`), from what those leave out (71 in
+  `.gaps.inc`: each of the 25 blend operators, the dash's phase, the caps and joins with the miter limit,
+  radial ramps in a frame, the four repeats of a pattern, path clips nested in the state stack, the shadows of
+  fills and strokes, `CastShadowOf`, the tooltip's chrome, hairlines, the pen's own matrix, the kept stroke
+  and the stroke by distance), text (19 in `.text.inc`: Chinese, right to left, turned, ellipsised, several
+  lines) and the chart's large batches drawn through its Render (22 in `.large.inc`: bars thin, wide, across,
+  clipped, with a pen and an alpha; circles filled, stroked and as rings; a dense scatter's small squares;
+  rects, squares, round rects, triangles, diamonds; lines, curves, polylines; candles; four of them at 2x).
+  The text transcript (`.texttranscript.inc`) runs the painter's text routines on the cases of
+  `.textcases.inc` (fonts, sizes, weights, PPIs, wrap widths and 71 strings, which
   `tyadvchart_paint.mkcases.py` writes) with the measuring memo off on both sides, then prints what the
-  painter answers through its own members (`.api.inc`), among them a fill of 60,001 copies of one rect,
-  whose 240,004 edges start on two rows. `.bench.inc` holds the five workloads.
-- `expected/paint.text.txt`: FPC's text transcript (58,321 lines). `expected/paint.dcc32.txt` and
+  painter answers through its own members (`.api.inc`), among them a fill of 60,001 copies of one rect, whose
+  240,004 edges start on two rows, and how often Render takes the large-batch fast path for a batch filled and
+  stroked. `.bench.inc` holds the seven workloads.
+- `expected/paint.text.txt`: FPC's text transcript (58,322 lines). `expected/paint.dcc32.txt` and
   `paint.dcc64.txt`: the scenes that do not pass under that compiler, one per line, `<scene>`, tab, mad,
   tab, the share of isolated differences in per cent (both with three decimals), tab, the reason; empty
   today.
@@ -756,16 +761,17 @@ feature not done may not be pinned. The text transcript is compared line by line
 `--paint` also requires that every member of the painter the chart references (84) and every blend
 operator `tyControls.PainterMath` knows (25) is named in a scene source.
 
-How `--paint --bench` measures: five workloads at 1200 x 800 (a typical frame; 5 polylines of 2000
-points; 20,000 scatter symbols; 600 bars; 300 captions at 12 px), each drawn 3 times to warm up and 15
-times measured, the median of the 15 taken. Four programs: FPC against TyControls' painter, dcc64,
-dcc32 (recorded only), and FPC against TyControls carved by `scripts/core-copy-check.py carve` (the
-copy's `PainterMath` taking the moved routines). dcc64 must be no slower than FPC on each workload, and
-the carved FPC no slower than 1.05 times FPC. One pass of each program was not steady on a desktop
-machine (over three runs the carved FPC's ratio to FPC for one workload moved between 0.84 and 1.28,
-and the workload that broke the rule changed from run to run), so the four programs run five times in
-turn (`BENCH_ROUNDS`), the two FPC programs back to back, and each workload takes the least of a
-program's five medians. The numbers of one run are under Known differences, The painter.
+How `--paint --bench` measures: seven workloads at 1200 x 800 (a typical frame; 5 polylines of 2000 points;
+20,000 scatter symbols; 600 bars; 300 captions at 12 px; and through the chart's Render a bar series in large
+mode of 20,000 bars and a scatter in large mode of 50,000 circles), each drawn 3 times to warm up and 15 times
+measured, the median of the 15 taken. Four programs: FPC against TyControls' painter, dcc64, dcc32 (recorded
+only), and FPC against TyControls carved by `scripts/core-copy-check.py carve` (the copy's `PainterMath`
+taking the moved routines). dcc64 must be no slower than FPC on each workload, and the carved FPC no slower
+than 1.05 times FPC. One pass of each program was not steady on a desktop machine (over three runs the carved
+FPC's ratio to FPC for one workload moved between 0.84 and 1.28, and the workload that broke the rule changed
+from run to run), so the four programs run five times in turn (`BENCH_ROUNDS`), the two FPC programs back to
+back, and each workload takes the least of a program's five medians. The numbers of one run are under Known
+differences, The painter.
 
 ## Running
 
@@ -781,7 +787,7 @@ python -B scripts/delphi-probe.py --all      # every neutral unit of source/, th
                                              # painter/ and chart/
 python -B scripts/delphi-probe.py --paint --pcp DIR          # the paint scenes and the text transcript
                                                              # with FPC, dcc32 and dcc64
-python -B scripts/delphi-probe.py --paint --bench --pcp DIR  # the five workloads, five rounds
+python -B scripts/delphi-probe.py --paint --bench --pcp DIR  # the seven workloads, five rounds
 python -B scripts/delphi-probe.py            # the units that need only the RTL
 ```
 
@@ -826,10 +832,6 @@ lacks is phase 3's, the frameworks, VCL and FMX together:
   canvas (reading the ground under text, `PrepareTextGround`), and helpers that turn a `TTyBitmap` into
   the framework's own bitmap and back.
 - PNG and JPEG codecs (`TyRegisterBitmapCodec`), from the framework packages.
-- A large-batch path for Delphi. Without one a large series draws 5 to 300 times slower than on Lazarus,
-  and opening Render's tiles alone is not enough (Known differences, The painter). A Delphi build of a
-  bench like `tools/advchart-bench` (Lazarus only today) should show a large series near Lazarus's speed
-  before phase 3 is done.
 - What the control does with BGRABitmap or the LCL that the neutral names do not cover: the export's JPEG
   writer (FPImage's `TFPWriterJPEG`) and WebP writer (`TBGRAWriterWebP`), in
   `tyControls.AdvanceChart.Control.Export.inc` and the control unit's uses clause, and the drawing of a
